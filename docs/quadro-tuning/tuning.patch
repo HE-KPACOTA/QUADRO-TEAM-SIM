@@ -1,0 +1,2092 @@
+diff --git a/index.html b/index.html
+index d7bf13a..643ed79 100644
+--- a/index.html
++++ b/index.html
+@@ -99,6 +99,7 @@
+                   <select id="set-mode">
+                     <option value="acro" data-i18n="pauseAcro"></option>
+                     <option value="angle" data-i18n="pauseAngle"></option>
++                    <option value="horizon" data-i18n="horizon"></option>
+                     <option value="hover" data-i18n="pauseHover"></option>
+                   </select>
+                 </span>
+diff --git a/map-editor/src/native.js b/map-editor/src/native.js
+index a515683..d7ff105 100644
+--- a/map-editor/src/native.js
++++ b/map-editor/src/native.js
+@@ -2,6 +2,8 @@
+ // simulator, but keep the test session and map editor controls separate.
+ import { MathUtils } from 'three';
+ import { config } from '../../src/config.js';
++import { savedDrone } from '../../src/fleet/catalog.js';
++import { loadBank } from '../../src/tune/profiles.js';
+ import { Quad } from '../../src/physics/Quad.js';
+ import { InputManager } from '../../src/input/InputManager.js';
+ import { KeyboardInput } from '../../src/input/keyboard.js';
+@@ -75,6 +77,8 @@ export function startFlight({ camera, ground, boxes, spawn, water, timer }) {
+   const cfg = structuredClone(config);
+   loadSettings(cfg);
+   const quad = new Quad(cfg, ground, boxes);
++  const tuning = loadBank(savedDrone().id, cfg.rates);
++  quad.setTune(tuning.profiles[tuning.active]);
+   const tilt = MathUtils.degToRad(cfg.camera.fpvTilt);
+   const controller = new AbortController();
+   const { signal } = controller;
+diff --git a/src/flight/picker.js b/src/flight/picker.js
+index efb6b4f..67c2bd6 100644
+--- a/src/flight/picker.js
++++ b/src/flight/picker.js
+@@ -1,4 +1,5 @@
+ import './picker.css';
++import { linkGarage } from '../tune/bind.js';
+ import { installGarage } from '../fleet/garage.js';
+ import { t } from '../i18n/index.js';
+ 
+@@ -73,6 +74,7 @@ export function installPicker(cfg, launch) {
+     </div>`;
+   document.getElementById('start-overlay').append(root);
+   const garage = installGarage(root);
++  const refreshTune = linkGarage(garage, cfg);
+   const opener = document.getElementById('btn-start');
+   opener.setAttribute('aria-controls', root.id);
+   opener.setAttribute('aria-haspopup','dialog');
+@@ -157,6 +159,7 @@ export function installPicker(cfg, launch) {
+     fault = issue || fault;
+     paint();
+     garage.open(!!issue);
++    refreshTune();
+     root.showModal();
+     root.scrollTop=0;
+   }
+diff --git a/src/i18n/be.js b/src/i18n/be.js
+index 986354c..3a6a130 100644
+--- a/src/i18n/be.js
++++ b/src/i18n/be.js
+@@ -33,6 +33,7 @@ export default {
+   flightMode: 'Рэжым палёту',
+   angle: 'Выраўноўванне',
+   acro: 'Акрабатыка',
++  horizon: 'Гарызонт',
+   hover: 'Завісанне',
+   quality: 'Якасць графікі',
+   low: 'Нізкая',
+diff --git a/src/i18n/en.js b/src/i18n/en.js
+index c52e375..150ee1e 100644
+--- a/src/i18n/en.js
++++ b/src/i18n/en.js
+@@ -33,6 +33,7 @@ export default {
+   flightMode: 'Flight mode',
+   angle: 'Angle',
+   acro: 'Acro',
++  horizon: 'Horizon',
+   hover: 'Hover',
+   quality: 'Graphics quality',
+   low: 'Low',
+diff --git a/src/i18n/ru.js b/src/i18n/ru.js
+index 1ef2328..f80efe6 100644
+--- a/src/i18n/ru.js
++++ b/src/i18n/ru.js
+@@ -33,6 +33,7 @@ export default {
+   flightMode: 'Режим полёта',
+   angle: 'Стабилизация',
+   acro: 'Акробатика',
++  horizon: 'Горизонт',
+   hover: 'Зависание',
+   quality: 'Качество графики',
+   low: 'Низкое',
+diff --git a/src/main.js b/src/main.js
+index a694504..4ba1c2c 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -4,6 +4,7 @@ import { config } from './config.js';
+ import { World } from './world/World.js';
+ import { Quad } from './physics/Quad.js';
+ import { InputManager } from './input/InputManager.js';
++import { tuneForFlight } from './tune/bind.js';
+ import { keepDrone } from './fleet/catalog.js';
+ import { DroneModel } from './drone/DroneModel.js';
+ import { CameraRig } from './cameras/CameraRig.js';
+@@ -25,6 +26,7 @@ export function startFlight(audio, session = null, droneId) {
+   const input = new InputManager(config, quad);
+   const pad = session?.world?.doc?.list?.find(obj => obj.type === 'pad' && !obj.hidden);
+   const model = new DroneModel(world.textures, droneId, pad);
++  tuneForFlight(quad, model.id);
+   scene.add(model.group);
+   const rig = new CameraRig(config, model.group, world.terrain, model.chaseScale);
+   rendering.setCamera(rig.active);
+@@ -71,6 +73,7 @@ export function startFlight(audio, session = null, droneId) {
+   resetDrone();
+ 
+   const menu = new Menu(config, {
++    droneId: model.id,
+     quad, input, rig, audio,
+     onQuality: (preset) => {
+       world.applyQuality(preset);
+diff --git a/src/physics/Quad.js b/src/physics/Quad.js
+index 2eb3fc0..b0237c4 100644
+--- a/src/physics/Quad.js
++++ b/src/physics/Quad.js
+@@ -1,9 +1,13 @@
+ // The flight model. One rigid body integrated at 240 Hz:
+ // - acro: Betaflight-style rates -> target body angular velocity
+ // - angle: tilt controller on top of the same rate loop
++// - horizon: self-level at center, Acro at large deflections
+ // - hover: angle + vertical-velocity throttle assist
+ // Body frame: +X right, +Y up, -Z forward (camera convention).
+ 
++import { RateLoop } from '../tune/loop.js';
++import { levelShare, rateDps, throttleCurve } from '../tune/curves.js';
++import { makeProfile } from '../tune/profiles.js';
+ import * as THREE from 'three';
+ import { clamp } from '../world/noise.js';
+ import { collideSphere } from './collision.js';
+@@ -13,6 +17,8 @@ const D2R = Math.PI / 180;
+ export class Quad {
+   constructor(cfg, terrain, colliders) {
+     this.cfg = cfg;
++    this.loop = new RateLoop();
++    this.setTune(makeProfile(0, cfg.rates));
+     this.terrain = terrain;
+     this.colliders = colliders;
+ 
+@@ -40,7 +46,13 @@ export class Quad {
+     this._e = new THREE.Euler();
+   }
+ 
++  setTune(profile) {
++    this.tune = structuredClone(profile);
++    this.loop.reset();
++  }
++
+   reset(spawnX, spawnZ, groundY, yawDeg) {
++    this.loop.reset();
+     this.pos.set(spawnX, groundY + 0.12, spawnZ);
+     this.vel.set(0, 0, 0);
+     this.quat.setFromEuler(this._e.set(0, yawDeg * D2R, 0));
+@@ -52,9 +64,10 @@ export class Quad {
+     this.onGround = true;
+   }
+ 
+-  disarm() { this.armed = false; }
++  disarm() { this.armed = false; this.loop.reset(); }
+   arm() {
+     if (this.crashed) return false;
++    if (!this.armed) this.loop.reset();
+     this.armed = true;
+     return true;
+   }
+@@ -62,16 +75,13 @@ export class Quad {
+   get speed() { return this.vel.length(); }
+   get altitude() { return this.pos.y - this.terrain.getHeight(this.pos.x, this.pos.z); }
+ 
+-  _bfRate(x, r) {
+-    const ax = Math.abs(x);
+-    const cmd = x * ax * ax * ax * r.expo + x * (1 - r.expo);
+-    let rate = 200 * r.rcRate * cmd;
+-    if (r.superRate > 0) rate /= clamp(1 - Math.abs(cmd) * r.superRate, 0.01, 1);
+-    return rate * D2R;
+-  }
+-
+   step(dt, sticks) {
+     const P = this.cfg.physics;
++    const tuning = this.tune;
++    if (this.loopMode !== this.mode) {
++      this.loop.reset();
++      this.loopMode = this.mode;
++    }
+     this.time += dt;
+     const mg = P.mass * P.gravity;
+     const maxThrust = P.thrustToWeight * mg;
+@@ -91,9 +101,7 @@ export class Quad {
+         const hoverFrac = (mg / maxThrust) / clamp(up.y, 0.35, 1);
+         motorTarget = clamp(hoverFrac + (vzT - this.vel.y) * H.velP * (mg / maxThrust), 0, 1);
+       } else {
+-        const e = P.throttleExpo;
+-        const t = sticks.throttle;
+-        motorTarget = clamp(t * (1 - e) + t * t * t * e, 0, 1);
++        motorTarget = throttleCurve(sticks.throttle, tuning);
+         motorTarget = Math.max(motorTarget, 0.04); // idle
+       }
+     }
+@@ -103,17 +111,14 @@ export class Quad {
+     // ---------- target body rates ----------
+     const wT = this._wT;
+     if (this.armed && !this.crashed) {
+-      const R = this.cfg.rates;
++      const yawRate = -rateDps(sticks.yaw, tuning, 'yaw') * D2R;
++      const pitchRate = -rateDps(sticks.pitch, tuning, 'pitch') * D2R;
++      const rollRate = -rateDps(sticks.roll, tuning, 'roll') * D2R;
+       if (this.mode === 'acro') {
+-        wT.set(
+-          -this._bfRate(sticks.pitch, R.pitch),
+-          -this._bfRate(sticks.yaw, R.yaw),
+-          -this._bfRate(sticks.roll, R.roll)
+-        );
++        wT.set(pitchRate, yawRate, rollRate);
+       } else {
+-        // tilt controller: build desired up vector in the heading frame
+-        const A = this.cfg.angle;
+-        const maxT = A.maxTilt * D2R;
++        const horizon = this.mode === 'horizon';
++        const maxT = tuning.angleLimit * D2R;
+         const tp = sticks.pitch * maxT;
+         const tr = sticks.roll * maxT;
+         const upD = this._upD.set(
+@@ -130,24 +135,37 @@ export class Quad {
+         upD.set(wx, upD.y, wz);
+         // world -> body
+         upD.applyQuaternion(this._qi.copy(this.quat).invert());
+-        // error axis = bodyUp x desiredUp = (upD.z, 0, -upD.x) (small-angle)
++        // Tilt error about the two body axes. Horizon progressively
++        // trades auto-level for direct body rates away from stick center.
++        const level = horizon ? levelShare(sticks, tuning) : 1;
++        const strength = (horizon ? tuning.horizonStrength : tuning.angleStrength) * .14;
++        const radial = Math.hypot(upD.x, upD.z);
++        const correction = level * strength * Math.atan2(radial, upD.y);
++        const side = radial > 1e-8 ? upD.x / radial : 0;
++        const forward = radial > 1e-8 ? upD.z / radial : (upD.y < 0 ? 1 : 0);
+         wT.set(
+-          upD.z * A.strength,
+-          -this._bfRate(sticks.yaw, this.cfg.rates.yaw),
+-          -upD.x * A.strength
++          correction * forward + pitchRate * (1 - level),
++          yawRate,
++          -correction * side + rollRate * (1 - level)
+         );
+       }
+ 
+-      // prop-wash wobble: descending into your own wash at throttle
++      // Prop wash disturbs the body independently of the commanded
++      // rates. This lets the controller reject it instead of tracking it.
+       const vUp = this.vel.dot(up);
+       const wash = this.motor * clamp((-vUp - 1.8) / 4.5, 0, 1) * P.propwash;
+       if (wash > 0) {
+         const t = this.time;
+-        wT.x += wash * (Math.sin(t * 41.3) + Math.sin(t * 23.7)) * 1.4;
+-        wT.z += wash * (Math.sin(t * 37.1 + 1.7) + Math.sin(t * 19.3)) * 1.4;
++        this.omega.x += wash * dt * 20 * (Math.sin(t * 41.3) + Math.sin(t * 23.7)) * 1.4;
++        this.omega.z += wash * dt * 20 * (Math.sin(t * 37.1 + 1.7) + Math.sin(t * 19.3)) * 1.4;
+       }
+ 
+-      this.omega.lerp(wT, dt / (P.rateTau + dt));
++      const loop = this.loop;
++      loop.begin(dt, motorTarget, tuning);
++      const w = this.omega;
++      w.x = loop.axis('pitch', dt, wT.x, w.x, sticks.pitch, tuning, this.onGround);
++      w.y = loop.axis('yaw', dt, wT.y, w.y, sticks.yaw, tuning, this.onGround);
++      w.z = loop.axis('roll', dt, wT.z, w.z, sticks.roll, tuning, this.onGround);
+     } else {
+       this.omega.multiplyScalar(Math.exp(-1.6 * dt));
+     }
+@@ -187,7 +205,7 @@ export class Quad {
+         const impact = -vn;
+         if (impact > P.crashSpeed && this.armed && !this.crashed) {
+           this.crashed = true;
+-          this.armed = false;
++          this.disarm();
+           this.justCrashed = true;
+           this.omega.x += Math.sin(this.time * 999) * 14;
+           this.omega.z += Math.cos(this.time * 777) * 14;
+diff --git a/src/tune/bench.js b/src/tune/bench.js
+new file mode 100644
+index 0000000..f74c7ef
+--- /dev/null
++++ b/src/tune/bench.js
+@@ -0,0 +1,47 @@
++import { RateLoop } from './loop.js';
++import { rateDps, throttleCurve } from './curves.js';
++
++// An isolated rate loop, with exactly the same gains, filters and tick as
++// the game. This is a repeatable step response, not recorded telemetry.
++export function stepResponse(profile, axis, stickThrottle) {
++  const pid = new RateLoop(), points = [];
++  let velocity = 0;
++  const dt = 1 / 240, angle = Math.PI / 180;
++  const demand = rateDps(.6, profile, axis);
++  const power = Math.max(.04, throttleCurve(stickThrottle, profile));
++  for (let k = 0; k <= 144; k++) {
++    const on = k >= 12 && k < 84;
++    const goal = on ? demand : 0;
++    pid.begin(dt, on ? power : .18, profile);
++    velocity = pid.axis(axis, dt, goal * angle, velocity, on ? .6 : 0, profile, false);
++    points.push({ goal, response: velocity / angle });
++  }
++  return points;
++}
++
++export function paintBench(svg, profile, axis, throttle, t) {
++  const data = stepResponse(profile, axis, throttle);
++  const values = data.map(d => d.response);
++  const target = data[12].goal;
++  const peak = Math.max(...values);
++  const hi = Math.max(50, Math.ceil(Math.max(peak, target) / 50) * 50);
++  const lo = Math.min(-hi * .15, Math.min(...values));
++  const y = v => (12 + (hi - v) * 147 / (hi - lo)).toFixed(2);
++  const x = n => (40 + 337 * n / 144).toFixed(2);
++  const line = key => data.map((sample, n) => (n ? 'L' : 'M') + x(n) + ',' + y(sample[key])).join('');
++  const grid = [];
++  for (let i = 0; i <= 6; i++) {
++    const xx = x(i * 24);
++    grid.push(`<path d="M${xx} 12V159"/><text x="${xx}" y="178" text-anchor="middle">${i * 100}</text>`);
++  }
++  for (let i = 0; i <= 4; i++) {
++    const v = hi * i / 4;
++    grid.push(`<path d="M40 ${y(v)}H377"/><text x="32" y="${+y(v)+4}" text-anchor="end">${Math.round(v)}</text>`);
++  }
++  svg.innerHTML = `<g stroke="#dfe4eb">${grid.join('')}</g>
++    <path d="${line('goal')}" fill="none" stroke="#6b778a" stroke-dasharray="6 4" stroke-width="2"/>
++    <path d="${line('response')}" fill="none" stroke="#e00420" stroke-linejoin="round" stroke-width="2.6"/>`;
++  const hint = t('targetRate') + ' ' + Math.round(target) + ' · ' + t('peak') + ' ' + Math.round(peak) + ' ' + t('unit');
++  svg.setAttribute('aria-label', hint);
++  return hint;
++}
+diff --git a/src/tune/bind.js b/src/tune/bind.js
+new file mode 100644
+index 0000000..e6bcf77
+--- /dev/null
++++ b/src/tune/bind.js
+@@ -0,0 +1,97 @@
++import { findDrone } from '../fleet/catalog.js';
++import { loadBank, saveBank, limits } from './profiles.js';
++import { openTuning } from './editor.js';
++import { words } from './text.js';
++
++export function tuneForFlight(quad, id) {
++  const bank = loadBank(id, quad.cfg.rates);
++  quad.setTune(bank.profiles[bank.active]);
++}
++
++export function linkGarage(garage, cfg) {
++  const target = document.getElementById('fleet');
++  const btn = document.createElement('button');
++  btn.id = 'qt-open';
++  btn.innerHTML = '<span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h4m4 0h10M3 12h10m4 0h4M3 19h4m4 0h10"/><circle cx="9" cy="5" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="19" r="2"/></svg><strong></strong></span><b></b>';
++  target.append(btn);
++  const temporary = new Set();
++  function refresh() {
++    const id = garage.selected();
++    const bank = loadBank(id, cfg.rates);
++    const t = words();
++    btn.querySelector('strong').textContent = t('open');
++    const name = (bank.active + 1) + ' · ' + bank.profiles[bank.active].name;
++    btn.querySelector('b').textContent = temporary.has(id) ? t('temp') : name;
++    btn.title = findDrone(id).name + ' · ' + name;
++  }
++  btn.onclick = () => {
++    const drone = findDrone(garage.selected());
++    openTuning(cfg, drone, (_, ok) => {
++      if (!ok) temporary.add(drone.id);
++      else temporary.delete(drone.id);
++      refresh();
++    });
++  };
++  document.getElementById('fleet-list').addEventListener('click', refresh);
++  document.addEventListener('quadro:language', refresh);
++  refresh();
++  return refresh;
++}
++
++// Existing pause controls now edit the active profile's roll axis. Avoid
++// writing the active drone's parameters into the legacy shared rates.
++export function linkPause(cfg, quad, droneId) {
++  const drone = findDrone(droneId);
++  const btn = document.createElement('button');
++  btn.id = 'qt-pause';
++  document.querySelector('.pause-flight h4').append(btn);
++  const inputs = ['set-rcrate','set-super','set-expo'].map(id=>document.getElementById(id));
++  const keys = () => quad.tune.type === 'actual' ? ['center','max','actualExpo'] : ['rcRate','superRate','expo'];
++  function paint(field, key) {
++    const [min,max,step] = limits[key];
++    const value = Number(field.value);
++    const output = value.toFixed(step === 1 ? 0 : 2);
++    const text = document.documentElement.lang === 'en' ? output : output.replace('.',',');
++    field.style.setProperty('--fill', (100 * (value - min) / (max - min)) + '%');
++    field.nextElementSibling.value = text;
++    field.setAttribute('aria-valuetext',text);
++  }
++  function refresh() {
++    const t = words();
++    btn.textContent = t('open');
++    btn.title = drone.name + ' · ' + quad.tune.name;
++    const labels = {rcRate:'RC Rate',superRate:'Super Rate',expo:'Expo',center:t('center'),max:t('max'),actualExpo:'Expo'};
++    inputs.forEach((field, i) => {
++      const key = keys()[i];
++      const [min,max,step] = limits[key];
++      Object.assign(field, { min, max, step, value:quad.tune.rates.roll[key] });
++      field.previousElementSibling.textContent = labels[key] + ' · R';
++      const label = t('roll') + ' · ' + labels[key];
++      field.setAttribute('aria-label', label);
++      field.parentElement.title = label;
++      paint(field, key);
++    });
++  }
++  function saved(bank, ok) {
++    quad.setTune(bank.profiles[bank.active]);
++    refresh();
++    const note = document.getElementById('pause-save');
++    note.dataset.i18n = ok ? 'saved' : 'temporary';
++    note.textContent = words()(ok ? 'saved' : 'temp');
++    note.hidden = false;
++  }
++  inputs.forEach((field,i) => {
++    field.addEventListener('input', () => {
++      const bank = loadBank(drone.id, cfg.rates);
++      const r = bank.profiles[bank.active].rates.roll;
++      const key = keys()[i];
++      r[key] = field.valueAsNumber;
++      if (key === 'max') r.max = Math.max(r.center,r.max);
++      if (key === 'center') r.center = Math.min(r.center,r.max);
++      saved(bank, saveBank(drone.id, bank));
++    });
++  });
++  document.addEventListener('quadro:language',refresh);
++  btn.onclick = () => openTuning(cfg, drone, saved);
++  refresh();
++}
+diff --git a/src/tune/chart.css b/src/tune/chart.css
+new file mode 100644
+index 0000000..13a74f9
+--- /dev/null
++++ b/src/tune/chart.css
+@@ -0,0 +1,61 @@
++.qt-graphs {
++  display: grid;
++  gap: 12px;
++  min-width: 0;
++  color: #141920;
++  font: 600 13px/1.2 system-ui, sans-serif;
++  font-variant-numeric: tabular-nums;
++  container-type: inline-size;
++}
++.qt-graphs .qt-plot {
++  box-sizing: border-box;
++  margin: 0;
++  padding: 11px 12px 9px;
++  min-width: 0;
++  border: 1px solid #dce1e8;
++  border-radius: 12px;
++  background: #fff;
++}
++.qt-graphs .qt-plot-title,
++.qt-graphs .qt-legend {
++  display: flex;
++  justify-content: space-between;
++  align-items: center;
++  gap: 4px;
++}
++.qt-graphs .qt-plot-title strong {
++  font: italic 850 17px/1.25 system-ui, sans-serif;
++  letter-spacing: -.025em;
++}
++.qt-graphs .qt-plot-title small {
++  margin-left: 5px;
++  color: #5a6674;
++  font: 650 12px/1 system-ui, sans-serif;
++}
++.qt-graphs .qt-plot-title span { color: #505d6b; font-size: 12px; }
++.qt-graphs .qt-plot-title .qt-gas-read { color: #995000; font-size: 13px; font-weight: 750; }
++.qt-graphs .qt-plot canvas {
++  display: block;
++  width: 100%;
++  height: clamp(119px, 16dvh, 154px);
++  margin: 7px 0 0;
++  touch-action: pan-y;
++  cursor: crosshair;
++}
++.qt-graphs .qt-plot canvas[data-curve=throttle] { height: clamp(93px, 12.5dvh, 119px); }
++.qt-graphs .qt-plot canvas:focus-visible { outline: 2px solid #255ed7; outline-offset: 2px; border-radius: 4px; }
++.qt-graphs .qt-legend { margin-top: 5px; font-size: 12px; }
++.qt-graphs .qt-legend > span { display: flex; align-items: center; gap: 5px; }
++.qt-graphs .qt-legend > span::before {
++  content: '';
++  width: 8px;
++  height: 8px;
++  background-color: var(--swatch);
++  border-radius: 50%;
++}
++.qt-graphs .qt-legend b { color: var(--swatch); font-weight: 800; }
++@container (max-width: 360px) {
++  .qt-graphs .qt-plot { padding: 10px 9px 8px; }
++  .qt-graphs .qt-legend > span { display: grid; grid-template-columns: auto auto; gap: 2px 4px; }
++  .qt-graphs .qt-legend b { grid-column: 2; }
++}
+diff --git a/src/tune/chart.js b/src/tune/chart.js
+new file mode 100644
+index 0000000..1e04d37
+--- /dev/null
++++ b/src/tune/chart.js
+@@ -0,0 +1,186 @@
++import { rateDps, throttleCurve } from './curves.js';
++
++const axes = ['roll', 'pitch', 'yaw'];
++const paints = ['#dd132d', '#128449', '#255ed7', '#d87a00'];
++const copy = {
++  ru: ['Рейты', '°/с', 'Газ', 'Стик', 'Крен', 'Тангаж', 'Рыскание', 'Пульт'],
++  be: ['Рэйты', '°/с', 'Газ', 'Сцік', 'Крэн', 'Тангаж', 'Рысканне', 'Пульт'],
++  en: ['Rates', '°/s', 'Throttle', 'Stick', 'Roll', 'Pitch', 'Yaw', 'Radio'],
++};
++const clamp = (x, lo) => Math.min(1, Math.max(lo, Number.isFinite(x) ? x : 0));
++const pct = n => Math.round(n * 100) + '%';
++
++export function mountCharts(host, lang) {
++  const [rates, unit, throttle, stick, roll, pitch, yaw, radio] = copy[lang] || copy.ru;
++  const labels = [roll, pitch, yaw];
++  const root = document.createElement('div');
++  root.className = 'qt-graphs';
++  root.innerHTML = `
++    <figure class="qt-plot">
++      <figcaption class="qt-plot-title">
++        <strong>${rates}<small>${unit}</small></strong><span></span>
++      </figcaption>
++      <canvas data-curve="rates" aria-label="${rates}, ${stick}"></canvas>
++      <div class="qt-legend">${labels.map((label, i) =>
++        '<span style="--swatch:' + paints[i] + '">' + label + '<b></b></span>').join('')}</div>
++    </figure>
++    <figure class="qt-plot">
++      <figcaption class="qt-plot-title">
++        <strong>${throttle}</strong><span class="qt-gas-read"></span>
++      </figcaption>
++      <canvas data-curve="throttle" aria-label="${throttle}, ${stick}"></canvas>
++    </figure>`;
++  host.append(root);
++  const fields = root.querySelectorAll('.qt-legend b');
++  const controller = new AbortController();
++  let profile, live;
++
++  function plot(canvas, gas) {
++    // Cache the sampled curve and grid. Only redraw indicators on radio input.
++    const ctx = canvas.getContext('2d');
++    const plate = document.createElement('canvas');
++    const grid = plate.getContext('2d');
++    const readout = canvas.previousElementSibling.querySelector('span');
++    const low = gas ? 0 : -1;
++    const series = gas ? [3] : [0, 1, 2];
++    let span, width, height, manual = 0, probing = false;
++    const left = 40, top = 8;
++    const X = x => left + width * (x - low) / (1 - low);
++    const Y = y => top + height * (1 - y / span) / (1 - low);
++    const calculate = (x, i) => gas ? throttleCurve(x, profile) : rateDps(x, profile, axes[i]);
++
++    function drawGrid() {
++      const w = canvas.clientWidth, h = canvas.clientHeight;
++      if (!profile || w < left + 24 || h < 40) { width = 0; return; }
++      const scale = Math.min(3, window.devicePixelRatio || 1);
++      plate.width = canvas.width = Math.round(w * scale);
++      plate.height = canvas.height = Math.round(h * scale);
++      grid.setTransform(scale, 0, 0, scale, 0, 0);
++      ctx.setTransform(scale, 0, 0, scale, 0, 0);
++      width = w - left - 11;
++      height = h - top - 22;
++      const peak = Math.max(...series.map(i => calculate(1, i)));
++      const step = peak <= 300 ? 50 : peak <= 1000 ? 100 : 200;
++      span = gas ? 1 : Math.max(step, Math.ceil(peak / step) * step);
++      grid.fillStyle = '#f9fafc';
++      grid.fillRect(left, top, width, height);
++      grid.font = '550 11px system-ui, sans-serif';
++      grid.textBaseline = 'middle';
++      grid.lineWidth = 1;
++      for (let j = 0; j <= 10; j++) {
++        const f = j / 10;
++        const a = left + width * f, b = top + height * f;
++        grid.strokeStyle = (!gas && j === 5) ? '#99a5b2' : '#e1e6ed';
++        grid.beginPath();
++        grid.moveTo(a, top); grid.lineTo(a, top + height);
++        grid.moveTo(left, b); grid.lineTo(left + width, b);
++        grid.stroke();
++        if (j % 5) continue;
++        const y = span * (1 - (1 - low) * f);
++        grid.fillStyle = '#596777';
++        grid.textAlign = 'right';
++        grid.fillText(gas ? pct(y) : String(Math.round(y)), left - 7, b);
++        grid.textAlign = j === 0 ? 'left' : j === 10 ? 'right' : 'center';
++        grid.fillText(pct(low + f * (1 - low)), a, h - 8);
++      }
++      // Distinct line patterns keep identical roll/pitch curves readable.
++      for (const i of series) {
++        grid.strokeStyle = paints[i];
++        grid.lineWidth = [2.7, 2.4, 2, 2.5][i];
++        grid.setLineDash([[], [6, 5], [2, 4], []][i]);
++        grid.beginPath();
++        for (let j = 0; j <= 200; j++) {
++          const x = low + (1 - low) * j / 200;
++          grid.lineTo(X(x), Y(calculate(x, i)));
++        }
++        grid.stroke();
++      }
++      indicators();
++    }
++
++    function indicators() {
++      if (!profile || !width) return;
++      ctx.clearRect(0, 0, canvas.width, canvas.height);
++      ctx.drawImage(plate, 0, 0, canvas.clientWidth, canvas.clientHeight);
++      const rc = live && !probing;
++      const spoken = [];
++      if (!gas) readout.textContent = rc ? radio : stick + ' ' + pct(manual);
++      for (const i of series) {
++        const x = rc ? clamp(live[gas ? 'throttle' : axes[i]], low) : manual;
++        const y = calculate(x, i);
++        const pointX = X(x), pointY = Y(y);
++        if (gas) readout.textContent = pct(x) + '  →  ' + pct(y);
++        else {
++          fields[i].textContent = Math.round(y);
++          spoken.push(labels[i] + ' ' + fields[i].textContent + ' ' + unit);
++        }
++        if (!rc && i === series[0]) {
++          ctx.strokeStyle = '#68748685';
++          ctx.lineWidth = 1;
++          ctx.beginPath();
++          ctx.moveTo(pointX, top); ctx.lineTo(pointX, top + height);
++          ctx.stroke();
++        }
++        ctx.fillStyle = paints[i];
++        ctx.strokeStyle = '#fff';
++        ctx.lineWidth = 1.2;
++        ctx.beginPath();
++        ctx.arc(pointX, pointY, [6.8, 5, 3.2, 4.8][i], 0, 2 * Math.PI);
++        ctx.fill(); ctx.stroke();
++      }
++      const current = rc ? clamp(live[gas ? 'throttle' : 'roll'], low) : manual;
++      canvas.setAttribute('aria-valuenow', Math.round(current * 100));
++      canvas.setAttribute('aria-valuetext', [readout.textContent, ...spoken].join(', '));
++    }
++
++    canvas.tabIndex = 0;
++    canvas.setAttribute('role', 'slider');
++    canvas.setAttribute('aria-valuemin', 100 * low);
++    canvas.setAttribute('aria-valuemax', 100);
++    const listen = (event, handler) => canvas.addEventListener(event, handler, { signal: controller.signal });
++    function probe(e) {
++      if (!width || !e.isPrimary) return;
++      const rect = canvas.getBoundingClientRect();
++      manual = clamp(low + (1 - low) * ((e.clientX - rect.left) * canvas.clientWidth / rect.width - left) / width, low);
++      probing = true;
++      indicators();
++    }
++    function release() { probing = false; indicators(); }
++    listen('pointerdown', probe);
++    listen('pointermove', probe);
++    listen('pointerleave', release);
++    listen('pointercancel', release);
++    listen('blur', release);
++    listen('keydown', e => {
++      const delta = e.shiftKey ? .1 : .01;
++      const next = { ArrowRight: manual + delta, ArrowUp: manual + delta, ArrowLeft: manual - delta,
++        ArrowDown: manual - delta, Home: low, End: 1 }[e.key];
++      if (!Number.isFinite(next)) return;
++      e.preventDefault();
++      manual = clamp(next, low);
++      probing = true;
++      indicators();
++    });
++    const resize = new ResizeObserver(drawGrid);
++    resize.observe(canvas);
++    return { drawGrid, indicators, stop: () => resize.disconnect() };
++  }
++
++  const charts = [...root.querySelectorAll('canvas')].map((c, i) => plot(c, i === 1));
++  const channels = [...axes, 'throttle'];
++  return {
++    update(next) { profile = next; charts.forEach(c => c.drawGrid()); },
++    sample(sticks) {
++      if (!sticks && !live) return;
++      if (live && sticks && channels.every(key => live[key] === sticks[key])) return;
++      // Some input readers update the same object between samples.
++      live = sticks && { roll: sticks.roll, pitch: sticks.pitch, yaw: sticks.yaw, throttle: sticks.throttle };
++      charts.forEach(c => c.indicators());
++    },
++    destroy() {
++      controller.abort();
++      charts.forEach(c => c.stop());
++      root.remove();
++    },
++  };
++}
+diff --git a/src/tune/curves.js b/src/tune/curves.js
+new file mode 100644
+index 0000000..06cd727
+--- /dev/null
++++ b/src/tune/curves.js
+@@ -0,0 +1,35 @@
++// Inputs are calibrated, normalized stick values. Rates are degrees/second.
++// Keep all consumers (physics, graph, bench and Max Vel) on this same path.
++const bound = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
++export function rateDps(x, profile, axis) {
++  const r = profile.rates[axis];
++  const stick = bound(x, -1, 1);
++  const a = Math.abs(stick);
++  if (profile.type === 'actual') {
++    const bend = a * (1 - r.actualExpo + r.actualExpo * a ** 4);
++    return stick * (r.center + (r.max - r.center) * bend);
++  }
++  const rc = r.rcRate + Math.max(0, r.rcRate - 2) * 14.54;
++  const expo = 1 - r.expo + r.expo * a ** 3;
++  const degrees = 200 * rc * stick * expo / Math.max(.01, 1 - a * r.superRate);
++  return bound(degrees, -1998, 1998);
++}
++
++// Classic Mid + Expo, continuous across the midpoint. Hover has its own
++// vertical speed controller, whose neutral is always half stick.
++export function throttleCurve(t, profile) {
++  const mid = profile.throttleMid;
++  const offset = bound(t, 0, 1) - mid;
++  const fraction = offset / (offset < 0 ? mid : 1 - mid);
++  return bound(mid + offset * (1 - profile.throttleExpo * (1 - fraction * fraction)), 0, 1);
++}
++
++export function attenuation(t, profile) {
++  const over = (1000 * (t + 1) - profile.tpaBreakpoint) / (2000 - profile.tpaBreakpoint);
++  return 1 - profile.tpa * bound(over, 0, 1);
++}
++
++export function levelShare(sticks, profile) {
++  const travel = Math.max(Math.abs(sticks.roll), Math.abs(sticks.pitch));
++  return bound(1 - 100 * travel / profile.horizonTransition, 0, 1);
++}
+diff --git a/src/tune/editor.css b/src/tune/editor.css
+new file mode 100644
+index 0000000..b4e08c2
+--- /dev/null
++++ b/src/tune/editor.css
+@@ -0,0 +1,158 @@
++#qt-dialog {
++  --qt-red:#df0019; --qt-line:#dce1e8; --qt-ink:#13161d;
++  color-scheme:light; color:var(--qt-ink); background:#fff;
++  border:none; border-radius:17px; margin:auto; padding:0;
++  width:min(1220px,96vw); max-width:96vw; max-height:95dvh; overflow:auto;
++  font:570 15px/1.26 system-ui,sans-serif; font-variant-numeric:tabular-nums;
++  box-shadow:0 12px 64px #0e162654; overscroll-behavior:contain;
++}
++#qt-dialog::backdrop { background:#16223980; backdrop-filter:blur(8px); }
++#qt-dialog *,#qt-dialog *::before { box-sizing:border-box; }
++#qt-dialog :is(h2,h3,p) { margin:0; }
++#qt-dialog [hidden] { display:none!important; }
++#qt-form { padding:clamp(16px,2vw,27px); padding-bottom:0; }
++#qt-dialog :is(button,input,select) {
++  letter-spacing:-.01em; min-width:0; min-height:36px; border-radius:7px;
++  background:#fff; border:1px solid #cdd3dc; font:inherit; font-weight:690;
++  padding:6px 9px; color:var(--qt-ink); text-align:left; margin:0;
++}
++#qt-dialog :is(button,select) { cursor:pointer; }
++#qt-dialog input[type=number] { width:100%; text-align:center; font-variant-numeric:tabular-nums; padding:5px 3px; }
++#qt-dialog input[type=number]:invalid { border-color:#c60016; background:#fff2f3; }
++#qt-dialog button { display:flex; align-items:center; justify-content:center; gap:7px; padding-inline:13px; font-weight:750; }
++#qt-dialog :is(button,select,input):hover { border-color:var(--qt-red); }
++#qt-dialog button:hover { color:#b30017; }
++#qt-dialog :focus-visible { outline:3px solid #2362c47a; outline-offset:1px; }
++#qt-dialog .qt-icon { width:18px; height:18px; stroke:currentColor; stroke-width:2.3; stroke-linecap:round; stroke-linejoin:round; fill:none; }
++#qt-dialog .qt-top,#qt-dialog .qt-row,#qt-dialog footer,#qt-confirm {
++  display:flex; gap:10px; align-items:center; justify-content:space-between;
++}
++#qt-dialog .qt-top { border-bottom:1px solid var(--qt-line); padding-bottom:14px; }
++#qt-dialog h2 {
++  font:950 clamp(22px,2.4vw,31px)/1.07 system-ui,sans-serif; letter-spacing:-.04em;
++  transform:skewX(-11deg); text-transform:uppercase; margin:0 5px;
++}
++#qt-dialog h2::before { display:inline-block; content:''; width:.21em; height:.76em; margin-right:.6em; background:var(--qt-red); box-shadow:.32em 0 var(--qt-red); }
++#qt-dialog h2 em { display:inline-block; color:var(--qt-red); font-style:normal; margin-left:.34em; }
++#qt-dialog .qt-tabs { display:flex; background:#eceef2; padding:4px; border-radius:10px; gap:2px; }
++#qt-dialog .qt-tabs button { border:0; background:transparent; min-height:37px; padding-inline:17px; }
++#qt-dialog button[aria-pressed=true], #qt-dialog #qt-save {
++  background:linear-gradient(#ef0a22,#d00016); color:white; box-shadow:0 3px 6px #9e24332b;
++}
++#qt-dialog .qt-profiles {
++  display:grid; grid-template-columns:1fr 1.18fr auto auto; gap:12px;
++  align-items:end; margin:14px 0;
++}
++#qt-dialog .qt-profiles label,#qt-dialog #qt-confirm label {
++  display:flex; gap:9px; align-items:center; font-size:14px; font-weight:700; color:#4c5462; min-width:0;
++}
++#qt-dialog .qt-profiles :is(select,input) { flex:1; width:0; font-size:15px; }
++#qt-dialog .qt-profiles svg { color:var(--qt-red); }
++#qt-confirm { background:#fff4ed; padding:10px 12px; margin-bottom:12px; flex-wrap:wrap; border-radius:9px; }
++#qt-confirm label { flex-wrap:wrap; }
++#qt-confirm #qt-dest { max-width:min(210px,65vw); }
++#qt-confirm :is(label,span) { margin-right:auto; }
++#qt-content { display:grid; grid-template-columns:minmax(0,1.63fr) minmax(0,1fr); gap:15px; padding-bottom:16px; }
++#qt-dialog .qt-stack { display:flex; flex-direction:column; gap:12px; }
++#qt-dialog .qt-card { min-width:0; border:1px solid var(--qt-line); border-radius:12px; padding:14px 16px; }
++#qt-dialog h3 { font:850 italic 19px/1.2 system-ui,sans-serif; letter-spacing:-.035em; }
++#qt-dialog .qt-row>select { font-size:14px; padding-block:4px; min-height:31px; }
++#qt-dialog .qt-settings { width:100%; margin-top:10px; border-collapse:collapse; table-layout:fixed; }
++#qt-dialog .qt-settings th:first-child { width:20%; }
++#qt-dialog .qt-settings tr th:first-child { text-align:left; }
++#qt-dialog .qt-settings :is(th,td) { padding:5px; text-align:center; }
++#qt-dialog .qt-settings thead { color:#556071; font-size:13px; }
++#qt-dialog .qt-settings tbody tr { border-top:1px solid #ebedf1; }
++#qt-dialog .qt-settings tbody th { font-size:14px; letter-spacing:-.02em; }
++#qt-dialog .qt-settings tbody th::before { display:inline-block; content:''; width:9px; height:9px; margin-right:7px; background:var(--axis); border-radius:50%; }
++#qt-dialog .qt-settings output { color:var(--axis); font-weight:850; }
++#qt-dialog .qt-roll { --axis:#dd132d; }
++#qt-dialog .qt-pitch { --axis:#128449; }
++#qt-dialog .qt-yaw { --axis:#255ed7; }
++#qt-dialog .qt-pair { display:grid; grid-template-columns:1fr 1fr; gap:8px 20px; margin-top:12px; }
++#qt-dialog .qt-pair.qt-single { grid-template-columns:1fr; margin-top:0; }
++#qt-dialog .qt-pair label { display:grid; grid-template-columns:minmax(0,1fr) minmax(76px,29%); gap:4px; align-items:center; min-width:0; }
++#qt-dialog .qt-pair span,#qt-dialog .qt-power { letter-spacing:-.02em; font-weight:680; font-size:14px; }
++#qt-dialog .qt-card p,#qt-dialog .qt-instruction,#qt-dialog #qt-status { margin-top:10px; font-size:13px; color:#525e6f; font-weight:530; line-height:1.38; }
++#qt-dialog .qt-instruction { margin:0; background:#f2f5f8; padding:11px 15px; border-radius:9px; }
++#qt-dialog .qt-key { display:flex; align-items:center; gap:14px; color:#4d5665; font-size:12px; margin-top:12px; }
++#qt-dialog .qt-key span::before { content:''; display:inline-block; width:15px; margin-right:5px; vertical-align:middle; border-top:2px dashed #6b778a; }
++#qt-dialog .qt-key span+span::before { border-top:3px solid var(--qt-red); }
++#qt-dialog .qt-key b { margin-left:auto; }
++#qt-bench { width:100%; max-height:200px; margin:6px 0; display:block; }
++#qt-bench text { fill:#5b6470; stroke:none; font:580 12px system-ui,sans-serif; }
++#qt-peak { display:block; font-size:15px; }
++#qt-dialog .qt-power { display:flex; align-items:center; gap:8px; margin-top:8px; }
++#qt-dialog .qt-power output { min-width:42px; text-align:right; }
++#qt-dialog #qt-power { flex:1; padding:0; margin:0; cursor:pointer; accent-color:var(--qt-red); min-height:23px; }
++#qt-dialog footer { position:sticky; bottom:0; z-index:2; background:white; border-top:1px solid var(--qt-line); padding:14px 0; }
++#qt-dialog #qt-status { margin:0 auto 0 0; }
++#qt-dialog #qt-status.qt-error { color:#bd0014; }
++#qt-dialog footer button { font:850 italic 18px system-ui,sans-serif; min-height:48px; gap:15px; padding-inline:24px; }
++#qt-dialog #qt-save { border:0; min-width:210px; }
++#qt-dialog #qt-save:hover { background:#c70017; }
++#qt-dialog kbd { font:700 13px system-ui,sans-serif; border:1.5px solid currentColor; border-radius:5px; padding:1px 5px; }
++#qt-dialog #qt-cancel kbd { color:var(--qt-red); }
++#qf-dialog #qt-open,#menu #qt-pause {
++  display:flex; min-height:39px; justify-content:space-between; align-items:center; gap:8px; border-radius:8px;
++  border:1px solid #e30a23; padding:7px 12px; font:800 15px system-ui,sans-serif; letter-spacing:-.02em;
++  background:white; color:#d20019; cursor:pointer;
++}
++#qf-dialog #qt-open:hover,#menu #qt-pause:hover { background:#fff3f4; }
++#qt-open span { display:flex; align-items:center; gap:8px; flex:none; }
++#qf-dialog #qt-open svg { width:20px; height:20px; }
++#qt-open b { color:#404958; overflow:hidden; font-weight:650; font-size:13px; text-overflow:ellipsis; white-space:nowrap; }
++#menu #qt-pause { margin-left:auto; font-size:1.05cqw; padding:.32cqw .65cqw; min-height:2cqw; border-radius:.4cqw; }
++@media (max-width:999px) {
++  #qt-dialog .qt-profiles { grid-template-columns:1fr 1fr auto auto; gap:8px; }
++  #qt-dialog .qt-profiles label { display:grid; grid-template-columns:minmax(0,1fr); gap:4px; }
++  #qt-dialog .qt-profiles :is(select,input) { width:100%; }
++  #qt-dialog .qt-top { flex-wrap:wrap; }
++  #qt-content { grid-template-columns:minmax(0,1fr); }
++  #qt-dialog aside.qt-stack { display:grid; grid-template-columns:1.3fr 1fr; align-items:start; }
++  #qt-dialog .qt-graphs { grid-template-columns:1fr 1fr; }
++  #qt-dialog .qt-graphs canvas[data-curve] { height:142px; }
++  #qt-dialog .qt-graphs .qt-legend { flex-wrap:wrap; }
++  #qt-dialog .qt-card { padding:12px; }
++}
++@media(min-width:1000px) and (max-height:810px) {
++  #qt-dialog .qt-card { padding:10px 13px; }
++  #qt-dialog .qt-pair { margin-top:7px; gap:6px 16px; }
++  #qt-dialog .qt-settings { margin-top:4px; }
++  #qt-dialog .qt-settings :is(th,td) { padding:3px 4px; }
++  #qt-form { padding-top:14px; }
++  #qt-dialog .qt-profiles { margin:10px 0; }
++  #qt-dialog .qt-top { padding-bottom:10px; }
++  #qt-dialog .qt-card p { margin-top:6px; }
++  #qt-dialog #qt-bench { max-height:161px; }
++  #qt-dialog #qt-content { padding-bottom:10px; }
++  #qt-dialog footer { padding:10px 0; }
++  #qt-dialog .qt-stack { gap:9px; }
++}
++@media(max-width:720px) {
++  #qt-dialog .qt-profiles { grid-template-columns:repeat(2,minmax(0,1fr)); margin:10px 0; }
++  #qt-dialog .qt-tabs { width:100%; }
++  #qt-dialog .qt-tabs button { flex:1; font-size:14px; padding:6px 5px; }
++  #qt-dialog aside.qt-stack,#qt-dialog .qt-graphs { grid-template-columns:minmax(0,1fr); }
++  #qt-dialog .qt-pair { grid-template-columns:minmax(0,1fr); }
++  #qt-dialog .qt-settings, #qt-dialog .qt-settings tbody { display:block; }
++  #qt-dialog .qt-settings thead { display:none; }
++  #qt-dialog .qt-settings tr { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:5px 0; }
++  #qt-dialog .qt-settings tbody th:first-child { grid-column:1/-1; width:100%; }
++  #qt-dialog .qt-settings td { display:grid; gap:3px; padding:4px; align-content:start; }
++  #qt-dialog .qt-settings td::before { content:attr(data-h); font-size:12px; color:#505968; }
++  #qt-dialog .qt-settings output { line-height:36px; }
++  #qt-dialog kbd, #qt-dialog #qt-save svg { display:none; }
++  #qt-dialog footer { display:grid; grid-template-columns:1fr 1fr; padding:9px 0; gap:7px; }
++  #qt-dialog #qt-status { grid-column:1/-1; font-size:12px; }
++  #qt-dialog #qt-save { min-width:0; }
++  #qt-dialog footer button { font-size:16px; padding:5px; min-height:42px; }
++  #qt-dialog .qt-profiles button { padding:6px; font-size:14px; gap:5px; }
++  #qt-dialog .qt-row { flex-wrap:wrap; }
++  #qt-dialog h3 { font-size:17px; }
++  #qt-dialog .qt-key { gap:7px; }
++  #qt-dialog #qt-form { padding-inline:12px; }
++}
++@media(max-width:840px) {
++  #menu #qt-pause { font-size:13px; padding:5px 9px; min-height:32px; border-radius:6px; }
++}
+diff --git a/src/tune/editor.js b/src/tune/editor.js
+new file mode 100644
+index 0000000..4dbda1e
+--- /dev/null
++++ b/src/tune/editor.js
+@@ -0,0 +1,269 @@
++import { axes, loadBank, saveBank, makeProfile, limits } from './profiles.js';
++import { rateDps } from './curves.js';
++import { words } from './text.js';
++import { mountCharts } from './chart.js';
++import { paintBench } from './bench.js';
++import { GamepadInput } from '../input/gamepad.js';
++import './editor.css';
++import './chart.css';
++
++const titles = {
++  p:'P', i:'I', dMin:'D Min', dMax:'D Max', ff:'FF', ffTransition:'FF Transition',
++  tpa:'TPA', antiGravity:'Anti-Gravity', rcRate:'RC Rate', superRate:'Super Rate',
++  expo:'RC Expo', actualExpo:'Expo', throttleExpo:'Throttle Expo', throttleMid:'Throttle Mid',
++};
++const icon = d => `<svg class="qt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
++const num = (key, value, label, prefix = '') => {
++  const [min, max, step] = limits[key];
++  return `<input id="qt-${prefix}${key}" type="number" step="${step}" min="${min}" max="${max}"
++    inputmode="${step < 1 ? 'decimal' : 'numeric'}" data-key="${key}" aria-label="${label}"
++    value="${value.toFixed(step === 1 ? 0 : 2)}" required>`;
++};
++
++function table(p, group, t) {
++  const pid = group === 'pid';
++  const keys = pid ? ['p','i','dMax','dMin','ff'] :
++    p.type === 'actual' ? ['center','max','actualExpo'] : ['rcRate','superRate','expo'];
++  const header = key => titles[key] || t(key);
++  return `<table class="qt-settings"><thead><tr><th>${t('axis')}</th>
++    ${keys.map(k=>`<th>${header(k)}</th>`).join('')}${pid?'':`<th>Max ${t('unit')}</th>`}
++    </tr></thead><tbody>${axes.map(axis=>`<tr class="qt-${axis}">
++      <th scope="row">${t(axis)}</th>
++      ${keys.map(key=>`<td data-h="${header(key)}">${num(key,p[group][axis][key],
++        t(axis)+' '+header(key),group+'-'+axis+'-')}</td>`).join('')}
++      ${pid?'':`<td data-h="Max ${t('unit')}"><output id="qt-max-${axis}"></output></td>`}
++    </tr>`).join('')}</tbody></table>`;
++}
++
++function section(p, tab, t) {
++  const field = (key, label = titles[key] || t(key)) =>
++    `<label><span>${label}</span>${num(key,p[key],label)}</label>`;
++  if (tab === 'rates') return `<div class="qt-stack">
++      <section class="qt-card"><div class="qt-row"><h3>${t('axes')}</h3>
++        <select id="qt-type" aria-label="${t('rateType')}">
++          <option value="betaflight">Betaflight</option><option value="actual">Actual</option>
++        </select></div>
++        ${table(p,tab,t)}<p>${t(p.type==='actual'?'actualHint':'bfHint')}</p>
++      </section>
++      <section class="qt-card"><h3>${t('throttle')}</h3>
++        <div class="qt-pair">${field('throttleMid')}${field('throttleExpo')}</div>
++        <p>${t('gasHint')}</p>
++      </section>
++      <p class="qt-instruction">${t('live')}</p>
++    </div><aside id="qt-charts"></aside>`;
++  return `<div class="qt-stack">
++    <section class="qt-card"><h3>${t('axes')}</h3>${table(p, tab, t)}<p>${t('explain')}</p></section>
++    <section class="qt-card"><h3>${t('stab')}</h3>
++      <div class="qt-pair">
++        ${field('angleStrength','Angle · '+t('strength'))}${field('angleLimit','Angle · '+t('limit'))}
++        ${field('horizonStrength','Horizon · '+t('strength'))}${field('horizonTransition','Horizon · '+t('trans'))}
++      </div>
++    </section>
++    <section class="qt-card"><h3>${t('tune')}</h3><div class="qt-pair">
++      ${field('tpa')}${field('tpaBreakpoint')}${field('antiGravity')}${field('antiThreshold')}
++    </div></section>
++  </div>
++  <aside class="qt-stack"><section class="qt-card">
++    <div class="qt-row"><h3>${t('signals')}</h3><select id="qt-test-axis" aria-label="${t('axis')}">
++      ${axes.map(a=>`<option value="${a}">${t(a)}</option>`).join('')}</select></div>
++    <div class="qt-key"><span>${t('targetRate')}</span><span>${t('measured')}</span><b>${t('unit')} · ${t('milliseconds')}</b></div>
++    <svg id="qt-bench" viewBox="0 0 396 186" role="img"></svg>
++    <strong id="qt-peak"></strong>
++    <label class="qt-power">${t('testThrottle')}<input id="qt-power" type="range" min="0" max="100" step="1"><output id="qt-percent"></output></label>
++    <p>${t('test')}</p>
++  </section>
++  <section class="qt-card"><div class="qt-pair qt-single">${field('ffTransition')}</div>
++    <p>${t('compensation')}</p></section></aside>`;
++}
++const slotTitle = (p, i) => (i + 1) + ' · ' + p.name;
++
++export function openTuning(cfg, drone, onSave, initialTab = 'pid') {
++  if (document.getElementById('qt-dialog')) return;
++  const bank = loadBank(drone.id, cfg.rates);
++  const lang = document.documentElement.lang;
++  const t = words(lang);
++  const pad = new GamepadInput(cfg);
++  const root = document.createElement('dialog');
++  root.id = 'qt-dialog';
++  root.setAttribute('aria-labelledby', 'qt-title');
++  root.innerHTML = `<form id="qt-form" novalidate>
++    <div class="qt-top"><h2 id="qt-title">${t('title')}<em></em></h2>
++      <div class="qt-tabs">
++        <button type="button" id="qt-pid">${t('pid')}</button>
++        <button type="button" id="qt-rates">${t('rates')}</button>
++      </div>
++    </div>
++    <div class="qt-profiles">
++      <label>${t('slot')}<select id="qt-slot"></select></label>
++      <label>${t('name')}<input id="qt-name" maxlength="24" type="text" autocomplete="off" required></label>
++      <button type="button" id="qt-copy">${icon('M8 8h13v13H8z M16 5V3H3v13h2')}${t('copy')}</button>
++      <button type="button" id="qt-reset">${icon('M3 9a9 9 0 1 1 1 9 M3 3v6h6')}${t('reset')}</button>
++    </div>
++    <div id="qt-confirm" hidden></div>
++    <div id="qt-content"></div>
++    <footer><span id="qt-status" role="status"></span>
++      <button type="button" id="qt-cancel">${t('cancel')}<kbd>Esc</kbd></button>
++      <button id="qt-save" type="submit">${icon('M3 12l6 6L21 5')}${t('save')}<kbd>Enter</kbd></button>
++    </footer>
++  </form>`;
++  document.body.append(root);
++  const $ = id => root.querySelector('#qt-' + id);
++  $('title').querySelector('em').textContent = drone.name;
++  let tab = initialTab, charts, timer, axis = 'roll', power = 55;
++  const profile = () => bank.profiles[bank.active];
++  function status(text = t('drafts'), error = false) {
++    $('status').textContent = text;
++    $('status').classList.toggle('qt-error', error);
++  }
++  function options(select, omit = -1) {
++    select.replaceChildren();
++    bank.profiles.forEach((p,i) => {
++      if (i !== omit) select.add(new Option(slotTitle(p,i),i));
++    });
++  }
++  function preview() {
++    const p = profile();
++    if (tab === 'rates') {
++      for (const a of axes) $('max-' + a).value = Math.round(rateDps(1, p, a));
++      charts.update(p);
++    } else {
++      $('percent').value = power + '%';
++      $('peak').textContent = paintBench($('bench'), p, axis, power / 100, t);
++    }
++  }
++  function stop() {
++    clearInterval(timer);
++    charts?.destroy();
++    charts = null;
++  }
++  function draw() {
++    stop();
++    $('confirm').hidden = true;
++    const p = profile();
++    options($('slot'));
++    $('slot').value = bank.active;
++    $('name').value = p.name;
++    for (const a of ['pid','rates']) $(a).setAttribute('aria-pressed',String(tab===a));
++    $('content').innerHTML = section(p, tab, t);
++    if (tab === 'rates') {
++      $('type').value = p.type;
++      $('type').onchange = e => {
++        if (!valid()) { e.target.value = p.type; return; }
++        p.type = e.target.value;
++        draw(); $('type').focus({preventScroll:true});
++      };
++      charts = mountCharts($('charts'), lang);
++      timer = setInterval(() => {
++        try { pad.poll(); charts.sample(pad.connected ? pad : null); }
++        catch { charts.sample(null); }
++      },50);
++    } else {
++      $('test-axis').value = axis;
++      $('test-axis').onchange = e => { axis = e.target.value; preview(); };
++      $('power').value = power;
++      $('power').oninput = e => { power = e.target.valueAsNumber; preview(); };
++    }
++    preview();
++    status();
++  }
++  function valid() {
++    const p = profile();
++    for (const a of axes) {
++      const bad = tab === 'pid' ? p.pid[a].dMin > p.pid[a].dMax : p.rates[a].center > p.rates[a].max;
++      if (bad) {
++        const input = $(tab === 'pid' ? 'pid-' + a + '-dMin' : 'rates-' + a + '-center');
++        if (input) {
++          status(t(tab === 'pid' ? 'dError' : 'cError'), true);
++          input.focus();
++          return false;
++        }
++      }
++    }
++    $('name').setCustomValidity($('name').value.trim() ? '' : t('name'));
++    if (!$('form').reportValidity()) { status(t('error'),true); return false; }
++    return true;
++  }
++  $('content').oninput = e => {
++    const field = e.target;
++    const key = field.dataset.key;
++    if (!key) return;
++    if (!field.validity.valid) { status(t('error'),true); return; }
++    const p = profile();
++    const [,group,a] = field.id.split('-');
++    const target = group === 'pid' || group === 'rates' ? p[group][a] : p;
++    target[key] = field.valueAsNumber;
++    status();
++    preview();
++  };
++  $('name').oninput = e => {
++    e.target.setCustomValidity('');
++    profile().name = e.target.value;
++    $('slot').options[bank.active].text = slotTitle(profile(), bank.active);
++    status();
++  };
++  $('slot').onchange = e => {
++    if (!valid()) { e.target.value = bank.active; return; }
++    bank.active = Number(e.target.value);
++    draw();
++  };
++  for (const a of ['pid','rates']) $(a).onclick = () => {
++    if (tab === a || !valid()) return;
++    tab = a; draw();
++  };
++
++  function dismiss() {
++    if (!$('confirm').hidden) { $('confirm').hidden = true; return; }
++    root.close();
++  }
++  $('reset').onclick = () => {
++    const box = $('confirm');
++    box.hidden = false;
++    box.innerHTML = `<span>${t('resetQ')}</span><button type="button" id="qt-doReset">${t('reset')}</button>
++      <button type="button" id="qt-stop">${t('cancel')}</button>`;
++    $('stop').onclick = dismiss;
++    $('doReset').onclick = () => {
++      bank.profiles[bank.active] = makeProfile(bank.active);
++      draw(); status(t('resetOk'));
++    };
++  };
++  $('copy').onclick = () => {
++    if (!valid()) return;
++    const box = $('confirm');
++    box.hidden = false;
++    box.innerHTML = `<label>${t('target')} <select id="qt-dest"></select></label>
++      <button type="button" id="qt-rate-copy">${t('copyRates')}</button>
++      <button type="button" id="qt-full-copy">${t('copyAll')}</button>
++      <button type="button" id="qt-stop">${t('cancel')}</button>`;
++    options($('dest'), bank.active);
++    $('stop').onclick = dismiss;
++    function copy(full) {
++      if (!valid()) return;
++      const n = Number($('dest').value);
++      const source = structuredClone(profile());
++      const target = bank.profiles[n];
++      if (full) bank.profiles[n] = { ...source, name:target.name };
++      else Object.assign(target, { type:source.type, rates:source.rates });
++      box.hidden = true;
++      status(t('copied')+' '+(n+1));
++    }
++    $('rate-copy').onclick = () => copy(false);
++    $('full-copy').onclick = () => copy(true);
++  };
++  $('cancel').onclick = () => root.close();
++  $('form').onsubmit = e => {
++    e.preventDefault();
++    if (!$('confirm').hidden || !valid()) return;
++    const ok = saveBank(drone.id, bank);
++    const saved = loadBank(drone.id, cfg.rates);
++    root.close();
++    onSave?.(saved, ok);
++  };
++  root.addEventListener('keydown', e => {
++    e.stopPropagation();
++    if (e.key === 'Escape') { e.preventDefault(); if (!e.repeat) dismiss(); }
++  });
++  root.oncancel = e => { e.preventDefault(); dismiss(); };
++  root.onclose = () => { stop(); root.remove(); };
++  draw();
++  root.showModal();
++}
+diff --git a/src/tune/loop.js b/src/tune/loop.js
+new file mode 100644
+index 0000000..eddbd08
+--- /dev/null
++++ b/src/tune/loop.js
+@@ -0,0 +1,83 @@
++import { attenuation } from './curves.js';
++
++const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
++const rad = Math.PI / 180;
++
++// Simulation units: angular velocity in rad/s, acceleration in rad/s².
++// The gains map UI numbers onto this game's actuator, not firmware constants.
++class Channel {
++  constructor(yaw) {
++    this.yaw = yaw;
++    this.reset();
++  }
++
++  reset() {
++    this.sum = this.dRate = this.dCommand = this.drive = 0;
++    this.last = this.command = null;
++  }
++
++  advance(dt, goal, measured, stick, g, scale, boost, transition, grounded) {
++    const error = goal - measured;
++    const derivative = this.last === null ? 0 : (measured - this.last) / dt;
++    const change = this.command === null ? 0 : (goal - this.command) / dt;
++    this.last = measured;
++    this.command = goal;
++    this.dRate += dt / (.010 + dt) * (derivative - this.dRate);
++    this.dCommand += dt / (.018 + dt) * (change - this.dCommand);
++    // Dynamic D rises with both commanded and measured acceleration.
++    const action = clamp((Math.abs(this.dRate) + .4 * Math.abs(this.dCommand)) / 230, 0, 1);
++    const d = g.dMin + (g.dMax - g.dMin) * action;
++    const strength = this.yaw ? .62 : 1;
++    const pTerm = .76 * strength * g.p * error;
++    const damping = .011 * d * this.dRate;
++    const ffWeight = transition > 0 ? Math.min(1, Math.abs(stick) / transition) : 1;
++    const ff = .0052 * g.ff * clamp(this.dCommand, -500, 500) * ffWeight;
++    const base = (pTerm - damping) * scale + ff;
++    const limit = this.yaw ? 260 : 405;
++    if (grounded || g.i === 0) {
++      this.sum = 0;
++    } else {
++      const proposed = clamp(this.sum + error * dt * 3.8 * g.i * boost, -72, 72);
++      // Don't integrate deeper into saturation. Always allow unwinding.
++      if ((base + proposed) * Math.sign(error) <= limit) this.sum = proposed;
++    }
++    const requested = clamp(base + this.sum, -limit, limit);
++    this.drive += dt / (.012 + dt) * (requested - this.drive);
++    const accel = this.drive - 1.15 * measured;
++    return clamp(measured + dt * accel, -2500 * rad, 2500 * rad);
++  }
++}
++
++export class RateLoop {
++  constructor() {
++    this.roll = new Channel(false);
++    this.pitch = new Channel(false);
++    this.yaw = new Channel(true);
++    this.reset();
++  }
++
++  reset() {
++    this.roll.reset();
++    this.pitch.reset();
++    this.yaw.reset();
++    this.reference = null;
++    this.boost = 1;
++    this.scale = 1;
++  }
++
++  // Anti-gravity threshold is a throttle excursion in 1000..2000 units
++  // relative to a short (~100 ms) moving reference.
++  begin(dt, throttle, tuning) {
++    this.reference ??= throttle;
++    const jump = 1000 * Math.abs(throttle - this.reference);
++    this.reference += dt / (.1 + dt) * (throttle - this.reference);
++    this.boost = jump > tuning.antiThreshold ? tuning.antiGravity :
++      1 + (this.boost - 1) * Math.exp(-dt / .085);
++    this.scale = attenuation(throttle, tuning);
++  }
++
++  axis(name, dt, goal, measured, stick, tuning, grounded) {
++    return this[name].advance(dt, goal, measured, stick, tuning.pid[name],
++      this.scale, this.boost, tuning.ffTransition, grounded);
++  }
++}
+diff --git a/src/tune/profiles.js b/src/tune/profiles.js
+new file mode 100644
+index 0000000..aa829a6
+--- /dev/null
++++ b/src/tune/profiles.js
+@@ -0,0 +1,107 @@
++// All gains are simulator parameters. Both rate curves are kept in every
++// profile, so switching the curve type does not discard the other settings.
++export const axes = ['roll', 'pitch', 'yaw'];
++export const limits = {
++  p: [0, 200, 1], i: [0, 200, 1], dMin: [0, 200, 1], dMax: [0, 200, 1], ff: [0, 500, 1],
++  rcRate: [.01, 2.55, .01], superRate: [0, .99, .01], expo: [0, 1, .01],
++  center: [0, 1000, 1], max: [10, 1998, 1], actualExpo: [0, 1, .01],
++  angleStrength: [0, 200, 1], angleLimit: [1, 85, 1],
++  horizonStrength: [0, 200, 1], horizonTransition: [1, 100, 1],
++  ffTransition: [0, 1, .01], tpa: [0, .95, .01], tpaBreakpoint: [1000, 1990, 1],
++  antiGravity: [1, 10, .01], antiThreshold: [0, 1000, 1],
++  throttleMid: [.05, .95, .01], throttleExpo: [0, 1, .01],
++};
++
++const controls = {
++  angleStrength: 50, angleLimit: 55, horizonStrength: 50, horizonTransition: 100,
++  ffTransition: 0, tpa: .2, tpaBreakpoint: 1650, antiGravity: 3.5,
++  antiThreshold: 350, throttleMid: .5, throttleExpo: 0,
++};
++const presets = [
++  { name: 'Classic', type: 'betaflight', center: 130, max: 540, yawMax: 470, actualExpo: .35 },
++  { name: 'Smooth', type: 'actual', center: 80, max: 420, yawMax: 360, actualExpo: .55 },
++  { name: 'Sport', type: 'actual', center: 180, max: 850, yawMax: 700, actualExpo: .28 },
++];
++
++function number(key, value, fallback) {
++  if (!Number.isFinite(value)) return fallback;
++  const [min, max, step] = limits[key];
++  const scale = 1 / step;
++  return Math.round(Math.max(min, Math.min(max, value)) * scale) / scale;
++}
++
++function fields(defaults, source) {
++  const result = {};
++  for (const [key, fallback] of Object.entries(defaults)) {
++    result[key] = number(key, source?.[key], fallback);
++  }
++  return result;
++}
++
++export function makeProfile(index = 0, legacyRates) {
++  const preset = presets[Number.isInteger(index) ? index : 0] ?? presets[0];
++  const { name, type, center, max, yawMax, actualExpo } = preset;
++  const pid = {}, rates = {};
++  for (const axis of axes) {
++    const yaw = axis === 'yaw';
++    pid[axis] = { p: yaw ? 100 : 60, i: 45, dMin: yaw ? 0 : 25, dMax: yaw ? 0 : 35, ff: 90 };
++    const bf = fields({ rcRate: .7, superRate: yaw ? .7 : .74, expo: .1 },
++      preset === presets[0] ? legacyRates?.[axis] : undefined);
++    rates[axis] = { ...bf, center, max: yaw ? yawMax : max, actualExpo };
++  }
++  return { name, type, pid, rates, ...controls };
++}
++
++// Build a fresh tree from known fields for both reads and saves. No shared
++// nested references between editor drafts, active flights or stored profiles.
++function normalize(bank, legacyRates) {
++  const active = Number.isInteger(bank?.active) && bank.active >= 0 && bank.active < presets.length
++    ? bank.active : 0;
++  const profiles = presets.map((_, index) => {
++    const profile = makeProfile(index, legacyRates);
++    const source = Array.isArray(bank?.profiles) && bank.profiles[index];
++    if (!source || typeof source !== 'object') return profile;
++    if (typeof source.name === 'string') {
++      const clean = source.name.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
++      profile.name = [...clean].slice(0, 24).join('').trim() || profile.name;
++    }
++    if (source.type === 'actual' || source.type === 'betaflight') profile.type = source.type;
++    Object.assign(profile, fields(controls, source));
++    for (const axis of axes) {
++      const gains = fields(profile.pid[axis], source.pid?.[axis]);
++      gains.dMin = Math.min(gains.dMin, gains.dMax);
++      profile.pid[axis] = gains;
++      const rates = fields(profile.rates[axis], source.rates?.[axis]);
++      rates.center = Math.min(rates.center, rates.max);
++      profile.rates[axis] = rates;
++    }
++    return profile;
++  });
++  return { active, profiles };
++}
++
++const prefix = 'quadro.tune.v1.';
++const temporary = new Map();
++
++export function loadBank(droneId, legacyRates) {
++  const key = prefix + droneId;
++  let saved = temporary.get(key);
++  // A failed write must win over the older disk copy for this session.
++  if (!saved) {
++    try { saved = JSON.parse(localStorage.getItem(key)); } catch { /* Missing access or invalid JSON. */ }
++  }
++  return normalize(saved, legacyRates);
++}
++
++export function saveBank(droneId, bank) {
++  const key = prefix + droneId;
++  const snapshot = normalize(bank);
++  try {
++    localStorage.setItem(key, JSON.stringify(snapshot));
++    temporary.delete(key);
++    return true;
++  } catch {
++    temporary.set(key, snapshot);
++    return false;
++  }
++}
+diff --git a/src/tune/text.js b/src/tune/text.js
+new file mode 100644
+index 0000000..90876ee
+--- /dev/null
++++ b/src/tune/text.js
+@@ -0,0 +1,67 @@
++const text = {
++  title: ['Настройка дрона','Наладка дрона','Drone setup'],
++  open: ['PID и рейты','PID і рэйты','PID & rates'],
++  pid: ['PID-регулятор','PID-рэгулятар','PID controller'],
++  rates: ['Рейты и газ','Рэйты і газ','Rates & throttle'],
++  slot: ['Профиль','Профіль','Profile'],
++  name: ['Название профиля','Назва профілю','Profile name'],
++  copy: ['Копировать','Капіяваць','Copy'],
++  target: ['Заменить настройки в профиле','Замяніць налады ў профілі','Replace settings in profile'],
++  copyRates: ['Только рейты','Толькі рэйты','Rates only'],
++  copyAll: ['Весь профиль','Увесь профіль','Full profile'],
++  copied: ['Скопировано в профиль','Скапіявана ў профіль','Copied to profile'],
++  reset: ['Сбросить','Скінуць','Reset'],
++  resetQ: ['Вернуть исходные значения этого профиля?','Вярнуць зыходныя значэнні гэтага профілю?','Reset this profile to its defaults?'],
++  resetOk: ['Профиль сброшен','Профіль скінуты','Profile reset'],
++  cancel: ['Отмена','Скасаваць','Cancel'],
++  save: ['Сохранить','Захаваць','Save'],
++  saved: ['Сохранено','Захавана','Saved'],
++  temp: ['До перезагрузки','Да перазагрузкі','Until reload'],
++  error: ['Проверьте значения полей','Праверце значэнні палёў','Check the highlighted values'],
++  drafts: ['Изменения вступят в силу после сохранения.','Змены набудуць моц пасля захавання.','Save to apply your changes.'],
++  axes: ['Настройки по осям','Налады па восях','Axis settings'],
++  roll: ['Крен','Крэн','Roll'],
++  pitch: ['Тангаж','Тангаж','Pitch'],
++  yaw: ['Рыскание','Рысканне','Yaw'],
++  axis: ['Ось','Вось','Axis'],
++  unit: ['°/с','°/с','°/s'],
++  milliseconds: ['мс','мс','ms'],
++  signals: ['Отклик регулятора','Водгук рэгулятара','Controller response'],
++  targetRate: ['Цель','Мэта','Target'],
++  measured: ['Отклик','Водгук','Response'],
++  test: ['Тест Acro при отклонении стика на 60%.','Тэст Acro пры адхіленні сціка на 60%.','Acro test at 60% stick travel.'],
++  testThrottle: ['Газ на стенде','Газ на стэндзе','Test throttle'],
++  peak: ['Пик','Пік','Peak'],
++  rateType: ['Тип рейтов','Тып рэйтаў','Rate type'],
++  stab: ['Стабилизация','Стабілізацыя','Self-level'],
++  strength: ['Сила','Сіла','Strength'],
++  limit: ['Угол, °','Вугал, °','Limit, °'],
++  trans: ['Переход, %','Пераход, %','Transition, %'],
++  throttle: ['Кривая газа','Крывая газу','Throttle curve'],
++  tune: ['Компенсация','Кампенсацыя','Compensation'],
++  center: ['Центр','Цэнтр','Center'],
++  max: ['Максимум','Максімум','Max rate'],
++  tpaBreakpoint: ['Порог TPA','Парог TPA','TPA breakpoint'],
++  antiThreshold: ['Порог Anti-Gravity','Парог Anti-Gravity','Anti-gravity threshold'],
++  dError: ['D Min не может превышать D Max.','D Min не можа перавышаць D Max.','D Min must not exceed D Max.'],
++  cError: ['Центр не может превышать максимум.','Цэнтр не можа перавышаць максімум.','Center cannot exceed maximum.'],
++  explain: ['P исправляет ошибку скорости, I компенсирует устойчивое отклонение, D гасит колебания. FF ускоряет реакцию на движение стика.',
++    'P выпраўляе памылку хуткасці, I кампенсуе ўстойлівае адхіленне, D гасіць ваганні. FF паскарае рэакцыю на рух сціка.',
++    'P corrects rate error, I removes persistent drift and D damps oscillations. FF responds to stick movement.'],
++  bfHint: ['RC Rate задаёт чувствительность. Super Rate усиливает отклик у края стика, Expo смягчает центр.',
++    'RC Rate задае адчувальнасць. Super Rate узмацняе водгук ля краю сціка, Expo змякчае цэнтр.',
++    'RC Rate sets sensitivity. Super Rate increases response near full stick. Expo softens the center.'],
++  actualHint: ['Укажите чувствительность в центре и предельную скорость в °/с. Expo меняет изгиб между ними.',
++    'Задайце адчувальнасць у цэнтры і мяжу хуткасці ў °/с. Expo змяняе выгін паміж імі.',
++    'Set center sensitivity and maximum rotation in °/s. Expo shapes the curve between them.'],
++  gasHint: ['Mid задаёт середину плавного участка. Expo уменьшает чувствительность рядом с ней. В Hover работает удержание высоты.',
++    'Mid задае сярэдзіну плаўнага ўчастка. Expo змяншае адчувальнасць побач з ёй. У Hover працуе ўтрыманне вышыні.',
++    'Mid places the soft zone. Expo reduces sensitivity around it. Hover uses altitude assist instead.'],
++  live: ['Проведите по графику или двигайте стиками пульта.','Правядзіце па графіку або рухайце сцікамі пульта.','Drag over a chart or move the sticks on your radio.'],
++  compensation: ['TPA ослабляет P и D выше порога газа. Anti-Gravity усиливает I при резкой смене газа. FF Transition смягчает FF у центра.',
++    'TPA аслабляе P і D вышэй за парог газу. Anti-Gravity узмацняе I пры рэзкай змене газу. FF Transition змякчае FF каля цэнтра.',
++    'TPA reduces P and D above its throttle threshold. Anti-gravity boosts I during throttle changes. FF Transition softens FF near center.'],
++};
++
++export const words = (lang = document.documentElement.lang) =>
++  key => text[key]?.[({ ru: 0, be: 1, en: 2 })[lang] ?? 0] ?? key;
+diff --git a/src/ui/Menu.js b/src/ui/Menu.js
+index 0befb95..813cb02 100644
+--- a/src/ui/Menu.js
++++ b/src/ui/Menu.js
+@@ -4,6 +4,7 @@
+ 
+ import { decimal, normalizeLanguage, t } from '../i18n/index.js';
+ import { installController, controllerText } from './Controller.js';
++import { linkPause } from '../tune/bind.js';
+ import { bindPauseKeys, paintRange } from './Pause.js';
+ 
+ const STORE_KEY = 'fpvsim.settings.v1';
+@@ -74,7 +75,7 @@ export function saveSettings(cfg, mode) {
+ }
+ 
+ export class Menu {
+-  constructor(cfg, { quad, input, rig, onQuality, onReset, audio }) {
++  constructor(cfg, { droneId, quad, input, rig, onQuality, onReset, audio }) {
+     this.cfg = cfg;
+     this.quad = quad;
+     this.input = input;
+@@ -108,16 +109,7 @@ export class Menu {
+     this.modeSel.value = quad.mode;
+     this.modeSel.addEventListener('change', () => { quad.mode = this.modeSel.value; save(); });
+ 
+-    bindRange('set-rcrate', () => cfg.rates.roll.rcRate, (v) => {
+-      cfg.rates.roll.rcRate = cfg.rates.pitch.rcRate = cfg.rates.yaw.rcRate = v;
+-    });
+-    bindRange('set-super', () => cfg.rates.roll.superRate, (v) => {
+-      cfg.rates.roll.superRate = cfg.rates.pitch.superRate = v;
+-      cfg.rates.yaw.superRate = Math.max(0, v - 0.07);
+-    });
+-    bindRange('set-expo', () => cfg.rates.roll.expo, (v) => {
+-      cfg.rates.roll.expo = cfg.rates.pitch.expo = cfg.rates.yaw.expo = v;
+-    });
++    linkPause(cfg, quad, droneId);
+     bindRange('set-tilt', () => cfg.camera.fpvTilt, (v) => { cfg.camera.fpvTilt = v; rig.applySettings(); });
+     bindRange('set-fov', () => cfg.camera.fpvFov, (v) => { cfg.camera.fpvFov = v; });
+ 
+diff --git a/src/ui/Pause.js b/src/ui/Pause.js
+index 4d06d42..7833e37 100644
+--- a/src/ui/Pause.js
++++ b/src/ui/Pause.js
+@@ -21,7 +21,7 @@ export function bindPauseKeys(menu, reset) {
+   // KeyboardInput listens on window in the bubbling phase. Intercept the two
+   // pause shortcuts first so one R means one reset, even on a focused slider.
+   window.addEventListener('keydown', event => {
+-    if (menu.controller.open) return;
++    if (menu.controller.open || document.getElementById('qt-dialog')?.open) return;
+     if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+     if (document.getElementById('start-overlay')?.classList.contains('hidden') === false) return;
+     const escape = event.key === 'Escape';
+diff --git a/src/ui/preflight.html b/src/ui/preflight.html
+index 9afc580..8b421ed 100644
+--- a/src/ui/preflight.html
++++ b/src/ui/preflight.html
+@@ -30,6 +30,7 @@
+       <select id="qm-mode">
+         <option value="angle" data-i18n="angle"></option>
+         <option value="acro" data-i18n="acro"></option>
++        <option value="horizon" data-i18n="horizon"></option>
+         <option value="hover" data-i18n="hover"></option>
+       </select>
+     </label>
+diff --git a/tests/browser/tuning.spec.js b/tests/browser/tuning.spec.js
+new file mode 100644
+index 0000000..2fbc6b9
+--- /dev/null
++++ b/tests/browser/tuning.spec.js
+@@ -0,0 +1,203 @@
++import { test, expect } from '@playwright/test';
++
++const bank = (page, id) => page.evaluate(drone =>
++  JSON.parse(localStorage.getItem('quadro.tune.v1.' + drone)), id);
++
++async function openTune(page, drone) {
++  await page.locator('#fleet [data-drone="' + drone + '"]').click();
++  await page.locator('#qt-open').click();
++  await expect(page.locator('#qt-dialog')).toBeVisible();
++}
++
++test('PID · отдельные профили для каждого дрона, отмена и повторная загрузка', async ({ page }) => {
++  await page.goto('/');
++  await page.locator('#btn-start').click();
++  await page.locator('#qf-sprint').click();
++  await page.locator('#qf-race').click();
++  await openTune(page, 'pyro');
++  const slot = page.locator('#qt-slot');
++  const p = page.locator('#qt-pid-roll-p');
++  await slot.selectOption('1');
++  await page.locator('#qt-name').fill('Спринт');
++  await p.fill('83');
++  await page.locator('#qt-save').click();
++  await expect(page.locator('#qt-dialog')).toBeHidden();
++  await expect(page.locator('#qf-race')).toHaveAttribute('aria-pressed', 'true');
++  const saved = await bank(page, 'pyro');
++  expect(saved.active).toBe(1);
++  expect(saved.profiles[1]).toMatchObject({ name: 'Спринт', pid: { roll: { p: 83 } } });
++  expect(saved.profiles[0].pid.roll.p).toBe(60);
++
++  await openTune(page, 'void');
++  await expect(slot).toHaveValue('0');
++  await slot.selectOption('1');
++  await expect(p).toHaveValue('60');
++  await p.fill('39');
++  await page.locator('#qt-save').click();
++  expect((await bank(page, 'void')).profiles[1].pid.roll.p).toBe(39);
++  await openTune(page, 'pyro');
++  await expect(p).toHaveValue('83');
++  await p.fill('127');
++  await slot.selectOption('2');
++  await page.keyboard.press('Escape');
++  await expect(page.locator('#qt-dialog')).toBeHidden();
++  await expect(page.locator('#qf-dialog')).toBeVisible();
++  expect(await bank(page, 'pyro')).toEqual(saved);
++  await page.reload();
++  await page.locator('#btn-start').click();
++  await openTune(page, 'pyro');
++  await expect(slot).toHaveValue('1');
++  await expect(p).toHaveValue('83');
++  await expect(page.locator('#qt-name')).toHaveValue('Спринт');
++  expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
++});
++
++test('Рейты · расчёт скорости для Betaflight и Actual, сохранение без перезаписи других осей', async ({ page }) => {
++  await page.goto('/');
++  await page.locator('#btn-start').click();
++  await openTune(page, 'type-r');
++  await page.locator('#qt-rates').click();
++  const type = page.locator('#qt-type');
++  const limit = page.locator('#qt-max-roll');
++  await type.selectOption('betaflight');
++  await page.locator('#qt-rates-roll-rcRate').fill('0.70');
++  await page.locator('#qt-rates-roll-superRate').fill('0.74');
++  await page.locator('#qt-rates-roll-expo').fill('0.10');
++  await expect(limit).toContainText('538');
++  await type.selectOption('actual');
++  await page.locator('#qt-rates-roll-max').fill('612');
++  await expect(limit).toContainText('612');
++  await page.locator('#qt-save').click();
++  const saved = await bank(page, 'type-r');
++  const profile = saved.profiles[saved.active];
++  expect(profile.type).toBe('actual');
++  expect(profile.rates.roll).toMatchObject({ rcRate: .7, superRate: .74, expo: .1, max: 612 });
++  expect(profile.rates.pitch.max).not.toBe(612);
++  expect(profile.rates.yaw.max).not.toBe(612);
++  await openTune(page, 'type-r');
++  await page.locator('#qt-rates').click();
++  await expect(type).toHaveValue('actual');
++  await type.selectOption('betaflight');
++  await expect(limit).toContainText('538');
++  await page.locator('#qt-cancel').click();
++  expect(await bank(page, 'type-r')).toEqual(saved);
++});
++
++test('Настройка · три языка и обе вкладки на экране шириной 370 пикселей', async ({ page }) => {
++  await page.setViewportSize({ width: 370, height: 720 });
++  await page.goto('/');
++  const dialog = page.locator('#qt-dialog');
++  for (const [lang, label] of [['ru', /сохран/i], ['be', /захав/i], ['en', /save/i]]) {
++    await page.locator('#qm-options-btn').click();
++    await page.locator('#qm-language-' + lang).check();
++    await page.locator('#qm-done').click();
++    await page.locator('#btn-start').click();
++    await openTune(page, 'solovey');
++    await expect(page.locator('#qt-save')).toContainText(label);
++    for (const tab of ['#qt-pid', '#qt-rates']) {
++      await page.locator(tab).click();
++      await expect(page.locator(tab === '#qt-pid' ? '#qt-pid-roll-p' : '#qt-type')).toBeVisible();
++      expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
++      await page.locator('#qt-save').click({ trial: true });
++    }
++    await page.locator('#qt-cancel').click();
++    await page.locator('#qf-back').click();
++  }
++});
++
++test('Полёт · профиль ангара, смена PID на паузе и изоляция клавиш R, F, M, C', async ({ page }) => {
++  await page.setViewportSize({ width: 840, height: 540 });
++  await page.addInitScript(() => localStorage.setItem('fpvsim.settings.v1',
++    JSON.stringify({ quality: 'low', mode: 'acro', audio: false })));
++  await page.goto('/');
++  await page.locator('#btn-start').click();
++  await openTune(page, 'pyro');
++  await page.locator('#qt-slot').selectOption('2');
++  await page.locator('#qt-pid-roll-p').fill('74');
++  await page.locator('#qt-save').click();
++  await page.locator('#qf-start').click();
++  await page.waitForFunction(() => window.__sim?.quad.time > 0, undefined, { timeout: 60_000 });
++  const quad = await page.evaluateHandle(() => window.__sim.quad);
++  expect(await quad.evaluate(q => [q.tune.pid.roll.p, q.tune.type])).toEqual([74, 'actual']);
++  await page.keyboard.press('Escape');
++  await expect(page.locator('#menu')).toBeVisible();
++  const frozen = await quad.evaluate(q => [q.time, q.osdReset]);
++  await page.locator('#qt-pause').click();
++  await expect(page.locator('#qt-slot')).toHaveValue('2');
++  await page.locator('#qt-slot').selectOption('0');
++  await page.locator('#qt-name').fill('');
++  await page.locator('#qt-name').pressSequentially('rfmc');
++  await expect(page.locator('#qt-name')).toHaveValue('rfmc');
++  await page.locator('#qt-pid-roll-p').fill('41');
++  expect(await quad.evaluate(q => q.tune.pid.roll.p)).toBe(74);
++  await page.locator('#qt-save').click();
++  await expect(page.locator('#qt-dialog')).toBeHidden();
++  await expect(page.locator('#menu')).toBeVisible();
++  expect(await quad.evaluate(q => [q.time, q.osdReset])).toEqual(frozen);
++  await page.locator('#btn-resume').click();
++  await expect.poll(() => quad.evaluate(q => q.time)).toBeGreaterThan(frozen[0]);
++  expect(await quad.evaluate(q => [
++    window.__sim.quad === q, q.tune.pid.roll.p, q.tune.name, q.mode, q.armed, window.__sim.rig.mode,
++  ])).toEqual([true, 41, 'rfmc', 'acro', false, 'fpv']);
++  expect((await bank(page, 'pyro')).active).toBe(0);
++  await quad.dispose();
++});
++
++test('Копирование в другой слот, проверка границ, восстановление и сохранение клавишей Enter', async ({page}) => {
++  await page.goto('/');
++  await page.locator('#btn-start').click();
++  await openTune(page,'vader');
++  const q = key => page.locator('#qt-' + key);
++  await q('pid-roll-p').fill('87');
++  await q('pid-pitch-dMin').fill('55');
++  await q('save').click();
++  await expect(q('dialog')).toBeVisible();
++  expect(await bank(page,'vader')).toBeNull();
++  await q('pid-pitch-dMax').fill('60');
++  await q('rates').click();
++  await q('rates-roll-rcRate').fill('1.10');
++  await q('copy').click();
++  await q('dest').selectOption('1');
++  await q('rate-copy').click();
++  await q('copy').click();
++  await q('dest').selectOption('2');
++  await q('full-copy').click();
++  await q('slot').selectOption('1');
++  await expect(q('rates-roll-rcRate')).toHaveValue(/^1\.10?$/);
++  await q('pid').click();
++  await expect(q('pid-roll-p')).toHaveValue('60');
++  await q('slot').selectOption('2');
++  await expect(q('pid-roll-p')).toHaveValue('87');
++  await q('reset').click();
++  await q('doReset').click();
++  await expect(q('pid-roll-p')).toHaveValue('60');
++  await q('name').press('Enter');
++  await expect(q('dialog')).toBeHidden();
++  const data = await bank(page,'vader');
++  expect(data.profiles.map(p => p.type)).toEqual(['betaflight','betaflight','actual']);
++  expect(data.profiles[0].pid.pitch.dMax).toBe(60);
++  expect(data.profiles[1].rates.roll.rcRate).toBe(1.1);
++});
++
++test('Horizon выбирается в меню, отказ записи не теряет настройки текущей сессии', async ({page}) => {
++  await page.addInitScript(() => {
++    const set = Storage.prototype.setItem;
++    Storage.prototype.setItem = function (key,value) {
++      if (key.startsWith('quadro.tune.v1.')) throw new Error('test: no writes');
++      return set.call(this, key, value);
++    };
++  });
++  await page.goto('/');
++  await page.locator('#qm-options-btn').click();
++  await page.locator('#qm-mode').selectOption('horizon');
++  await page.locator('#qm-done').click();
++  await page.locator('#btn-start').click();
++  await openTune(page,'moth26');
++  await page.locator('#qt-horizonTransition').fill('70');
++  await page.locator('#qt-save').click();
++  expect(await bank(page,'moth26')).toBeNull();
++  await expect(page.locator('#qt-open')).toContainText('До перезагрузки');
++  await openTune(page,'moth26');
++  await expect(page.locator('#qt-horizonTransition')).toHaveValue('70');
++  expect(await page.evaluate(()=>JSON.parse(localStorage['fpvsim.settings.v1']).mode)).toBe('horizon');
++});
+diff --git a/tests/unit/tune-flight.test.js b/tests/unit/tune-flight.test.js
+new file mode 100644
+index 0000000..2844465
+--- /dev/null
++++ b/tests/unit/tune-flight.test.js
+@@ -0,0 +1,213 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { config } from '../../src/config.js';
++import { Quad } from '../../src/physics/Quad.js';
++import { axes, limits, makeProfile } from '../../src/tune/profiles.js';
++import { attenuation, levelShare, rateDps, throttleCurve } from '../../src/tune/curves.js';
++
++const dt = config.physics.dt;
++const degrees = 180 / Math.PI;
++const neutral = { roll: 0, pitch: 0, yaw: 0, throttle: .35 };
++const terrain = { getHeight: () => 0, getNormal: () => assert.fail('Unexpected ground contact') };
++
++function close(value, expected, tolerance = 1e-8) {
++  assert.ok(Math.abs(value - expected) <= tolerance, `${value} ≠ ${expected} ± ${tolerance}`);
++}
++
++function fly(profile, mode = 'acro') {
++  const q = new Quad(structuredClone(config), terrain, []);
++  q.reset(0, 0, 750, 0);
++  q.mode = mode;
++  q.setTune(profile);
++  assert.ok(q.arm());
++  return q;
++}
++
++function step(q, count, input = {}) {
++  const sticks = { ...neutral, ...input };
++  for (let i = 0; i < count; i++) q.step(dt, sticks);
++}
++
++// Identical stick step, changing one setting per run. Read actual body
++// rotation in degrees per second, not the setpoint or the graph.
++function response(profile, input = {}, mode = 'acro') {
++  const q = fly(profile, mode);
++  step(q, 24);
++  step(q, 6, { roll: .45, ...input });
++  return -q.omega.z * degrees;
++}
++
++test('Betaflight · максимальная скорость из обоих примеров и нелинейный отклик', () => {
++  const p = makeProfile();
++  close(rateDps(1, p, 'roll'), 538.46, .005);
++  close(rateDps(1, p, 'pitch'), 538.46, .005);
++  close(rateDps(-1, p, 'yaw'), -466.67, .005);
++  close(rateDps(.5, p, 'roll'), 101.3888888889);
++  Object.assign(p.rates.roll, { rcRate: 1, superRate: .6, expo: 0 });
++  Object.assign(p.rates.yaw, { rcRate: .96, superRate: .6, expo: 0 });
++  close(rateDps(1, p, 'roll'), 500);
++  close(rateDps(1, p, 'yaw'), 480);
++  p.rates.roll.superRate = .99;
++  close(rateDps(2, p, 'roll'), 1998);
++});
++
++test('Actual · чувствительность у центра, Expo, предельная скорость и симметрия', () => {
++  const p = makeProfile(1);
++  Object.assign(p.rates.pitch, { center: 100, max: 700, actualExpo: .6 });
++  close(rateDps(1e-8, p, 'pitch') / 1e-8, 100, .0001);
++  close(rateDps(.5, p, 'pitch'), 115.625);
++  close(rateDps(-1, p, 'pitch'), -700);
++  p.rates.pitch.actualExpo = 0;
++  close(rateDps(.5, p, 'pitch'), 200);
++  for (const profile of [p, makeProfile()]) {
++    for (const axis of axes) {
++      let prev = 0;
++      for (let i = 0; i <= 100; i++) {
++        const speed = rateDps(i / 100, profile, axis);
++        assert.ok(speed >= prev);
++        close(rateDps(-i / 100, profile, axis), -speed);
++        prev = speed;
++      }
++    }
++  }
++});
++
++test('Acro · профиль меняет скорость по выбранной оси с сохранением других осей', () => {
++  for (const profile of [makeProfile(), makeProfile(1)]) {
++    for (const [axis, component] of [['roll', 'z'], ['pitch', 'x'], ['yaw', 'y']]) {
++      const q = fly(profile);
++      step(q, 24);
++      step(q, 16, { [axis]: .35 });
++      assert.ok(q.omega[component] < 0);
++      close(q.omega.length(), Math.abs(q.omega[component]));
++    }
++  }
++  assert.ok(response(makeProfile(2)) > response(makeProfile(1)));
++});
++
++test('PID · изменения P, I, D Min, D Max и Feedforward по отдельности меняют отклик крена', () => {
++  const reference = response(makeProfile());
++  for (const [key, value, direction] of [
++    ['p', 25, -1], ['i', 0, -1], ['dMin', 0, 1], ['dMax', 100, -1], ['ff', 0, -1],
++  ]) {
++    const p = makeProfile();
++    p.pid.roll[key] = value;
++    const actual = response(p);
++    assert.ok((actual - reference) * direction > .01, `${key}: ${actual} / ${reference}`);
++  }
++  const p = makeProfile();
++  p.ffTransition = 1;
++  assert.ok(response(p) < reference);
++  p.pid.roll.ff = 0;
++  close(response(p), response({ ...p, ffTransition: 0 }));
++});
++
++test('TPA · линейное ослабление выше порога, Anti-gravity реагирует на скачок газа', () => {
++  const p = { ...makeProfile(), tpa: .5, tpaBreakpoint: 1500 };
++  close(attenuation(.25, p), 1);
++  close(attenuation(.5, p), 1);
++  close(attenuation(.75, p), .75);
++  close(attenuation(1, p), .5);
++  const noTpa = { ...p, tpa: 0 };
++  close(response(p), response(noTpa));
++  const punch = { throttle: 1 };
++  assert.ok(response(p, punch) < response(noTpa, punch));
++  const noBoost = { ...p, antiGravity: 1 };
++  close(response(p), response(noBoost));
++  assert.ok(response(p, punch) > response(noBoost, punch));
++  close(response({ ...p, antiThreshold: 900 }, punch), response(noBoost, punch));
++});
++
++test('Газ · кривая проходит через Mid и обе границы, Expo влияет на тягу вне Hover', () => {
++  const linear = makeProfile();
++  const shaped = { ...linear, throttleMid: .3, throttleExpo: .8 };
++  for (const t of [0, .3, 1]) close(throttleCurve(t, shaped), t);
++  close(throttleCurve(.15, shaped), .24);
++  close(throttleCurve(.65, shaped), .44);
++  for (const mode of ['acro', 'angle', 'horizon', 'hover']) {
++    const a = fly(linear, mode), b = fly(shaped, mode);
++    step(a, 240, { throttle: .5 });
++    step(b, 240, { throttle: .5 });
++    if (mode === 'hover') {
++      close(a.motor, b.motor);
++      close(a.vel.y, b.vel.y);
++      close(b.vel.y, 0, .05);
++    } else {
++      assert.ok(a.motor > b.motor && a.vel.y > b.vel.y);
++    }
++  }
++});
++
++test('Angle и Hover · ограничение наклона и возврат в горизонт при отпускании стика', () => {
++  for (const mode of ['angle', 'hover']) {
++    const p = { ...makeProfile(), angleLimit: 25 };
++    const q = fly(p, mode);
++    step(q, 240, { roll: 1, throttle: .5 });
++    close(-2 * Math.atan2(q.quat.z, q.quat.w) * degrees, 25, 1);
++    step(q, 240, { throttle: .5 });
++    close(q.quat.z, 0, .01);
++    assert.ok(response(p, {}, mode) > response({ ...p, angleStrength: 20 }, {}, mode));
++  }
++});
++
++test('Horizon · центр выравнивает дрон, за границей перехода действует Acro', () => {
++  const p = { ...makeProfile(), horizonTransition: 80 };
++  close(levelShare(neutral, p), 1);
++  close(levelShare({ ...neutral, pitch: -.4, roll: .1 }, p), .5);
++  close(levelShare({ ...neutral, roll: .9 }, p), 0);
++  close(response(p, { roll: .9 }, 'horizon'), response(p, { roll: .9 }, 'acro'));
++  const q = fly(p, 'horizon');
++  q.quat.setFromAxisAngle({ x: 0, y: 0, z: 1 }, .55);
++  step(q, 240);
++  close(q.quat.z, 0, .01);
++  const weak = { ...p, horizonStrength: 10 };
++  assert.ok(response(weak, {}, 'horizon') < response(p, {}, 'horizon'));
++});
++
++test('Сброс, разоружение и смена профиля очищают интегратор и фильтры', () => {
++  const p = makeProfile();
++  const q = fly(p);
++  const fresh = fly(p);
++  p.pid.roll.p = 5;
++  assert.equal(q.tune.pid.roll.p, 60);
++  step(q, 24);
++  step(q, 12, { roll: .5, pitch: -.2, yaw: .35, throttle: .9 });
++  assert.notEqual(q.loop.roll.sum, 0);
++  q.disarm();
++  assert.deepEqual(q.loop, fresh.loop);
++  q.arm();
++  step(q, 12, { pitch: -.3 });
++  q.setTune(makeProfile(1));
++  assert.deepEqual(q.loop, fresh.loop);
++  step(q, 18, { roll: .4 });
++  q.reset(0, 0, 750, 0);
++  assert.deepEqual(q.loop, fresh.loop);
++  assert.equal(q.tune.name, 'Smooth');
++  assert.equal(q.omega.length(), 0);
++  assert.ok(q.arm());
++  step(q, 24);
++  step(q, 6, { roll: .45 });
++  close(-q.omega.z * degrees, response(makeProfile(1)));
++});
++
++test('Граничные параметры · четыре режима сохраняют конечные величины при резких манёврах', () => {
++  for (const type of ['betaflight', 'actual']) {
++    for (const bound of [0, 1]) {
++      const profile = { ...makeProfile(), type };
++      for (const group of [profile, ...Object.values(profile.pid), ...Object.values(profile.rates)]) {
++        for (const field of Object.keys(group)) if (limits[field]) group[field] = limits[field][bound];
++      }
++      const q = fly(profile);
++      for (const mode of ['acro', 'horizon', 'angle', 'hover']) {
++        q.mode = mode;
++        for (let i = 0; i < 240; i++) {
++          q.step(dt, { roll: i % 12 < 6 ? -1 : 1, pitch: Math.sin(i / 8),
++            yaw: Math.cos(i / 5), throttle: i % 30 < 15 ? 0 : 1 });
++          assert.ok([...q.pos.toArray(), ...q.vel.toArray(), ...q.omega.toArray(), q.motor].every(Number.isFinite));
++          assert.ok(q.motor >= 0 && q.motor <= 1);
++          close(q.quat.length(), 1);
++        }
++      }
++    }
++  }
++});
+diff --git a/tests/unit/tune-profiles.test.js b/tests/unit/tune-profiles.test.js
+new file mode 100644
+index 0000000..276662f
+--- /dev/null
++++ b/tests/unit/tune-profiles.test.js
+@@ -0,0 +1,135 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { axes, limits, makeProfile, loadBank, saveBank } from '../../src/tune/profiles.js';
++
++function fakeStorage(t) {
++  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
++  t.after(() => {
++    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
++    else delete globalThis.localStorage;
++  });
++  const values = new Map();
++  const storage = {
++    values, blocked: false,
++    getItem: key => values.get(key) ?? null,
++    setItem(key, value) {
++      if (this.blocked) throw new Error('No quota');
++      values.set(key, value);
++    },
++  };
++  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
++  return storage;
++}
++
++test('Начальные профили · три независимых набора и две кривые на каждой оси', t => {
++  const storage = fakeStorage(t);
++  const bank = loadBank('type-r');
++  assert.equal(bank.active, 0);
++  const [classic, smooth, sport] = bank.profiles;
++  assert.deepEqual(bank.profiles.map(p => p.type), ['betaflight', 'actual', 'actual']);
++  assert.deepEqual(classic.pid.roll, { p: 60, i: 45, dMin: 25, dMax: 35, ff: 90 });
++  assert.equal(classic.pid.yaw.p, 100);
++  assert.equal(classic.rates.roll.superRate, .74);
++  assert.equal(classic.rates.yaw.superRate, .7);
++  for (const axis of axes) assert.ok(smooth.rates[axis].max < sport.rates[axis].max);
++  classic.pid.roll.p = 5;
++  classic.rates.pitch.expo = .9;
++  assert.equal(classic.pid.pitch.p, 60);
++  assert.equal(sport.pid.roll.p, 60);
++  assert.deepEqual(loadBank('type-r').profiles[0], makeProfile());
++  assert.equal(storage.values.size, 0);
++});
++
++test('Миграция · берём только старые RC Rate, Super Rate и Expo до первого сохранения', t => {
++  const storage = fakeStorage(t);
++  const legacy = { yaw: { rcRate: 1.04, superRate: .4, expo: .22, max: 1, center: 2 } };
++  storage.values.set('fpvsim.settings.v1', JSON.stringify({ rates: legacy }));
++  const bank = loadBank('pyro', legacy);
++  assert.deepEqual(bank.profiles[0].rates.yaw, {
++    ...makeProfile().rates.yaw, rcRate: 1.04, superRate: .4, expo: .22,
++  });
++  assert.deepEqual(bank.profiles[1], makeProfile(1));
++  assert.equal(storage.values.size, 1);
++  bank.profiles[0].rates.yaw.rcRate = .97;
++  assert.equal(saveBank('pyro', bank), true);
++  assert.equal(loadBank('pyro', legacy).profiles[0].rates.yaw.rcRate, .97);
++  assert.equal(storage.values.get('fpvsim.settings.v1'), JSON.stringify({ rates: legacy }));
++});
++
++test('Сохранение · у каждой модели свои профили, правки черновика не меняют сохранённую версию', t => {
++  const storage = fakeStorage(t);
++  const bank = loadBank('void');
++  bank.active = 2;
++  const selected = bank.profiles[2];
++  selected.name = 'Крывая №2 · «Лес»!';
++  selected.pid.roll.p = 75;
++  selected.rates.yaw.max = 975;
++  selected.rates.pitch.rcRate = 1.3;
++  assert.equal(saveBank('void', bank), true);
++  assert.deepEqual([...storage.values.keys()], ['quadro.tune.v1.void']);
++  const restored = loadBank('void');
++  assert.deepEqual(restored, bank);
++  selected.pid.roll.p = 5;
++  restored.profiles[2].rates.yaw.max = 200;
++  const next = loadBank('void');
++  assert.equal(next.profiles[2].pid.roll.p, 75);
++  assert.equal(next.profiles[2].rates.yaw.max, 975);
++  assert.equal(loadBank('vader').active, 0);
++  assert.deepEqual(loadBank('vader').profiles[2], makeProfile(2));
++});
++
++test('Валидация · нечитаемый JSON, неверные типы и взаимные ограничения полей', t => {
++  const { values } = fakeStorage(t);
++  const key = 'quadro.tune.v1.moth26';
++  values.set(key, '{');
++  assert.deepEqual(loadBank('moth26').profiles[0], makeProfile());
++  assert.equal(values.get(key), '{');
++  values.set(key, JSON.stringify({ active: -1, profiles: [{
++    type: 'invalid', name: '🚁'.repeat(30), pid: { pitch: { p: '32', dMin: 70, dMax: 35 } },
++    rates: { yaw: { center: 400, max: 200, superRate: 1.01 } },
++    throttleMid: 10, tpaBreakpoint: 5000, antiGravity: null,
++  }, null, { name: '  ' }, {}] }));
++  const bank = loadBank('moth26');
++  const p = bank.profiles[0];
++  assert.equal(bank.active, 0);
++  assert.equal(bank.profiles.length, 3);
++  assert.equal(bank.profiles[2].name, 'Sport');
++  assert.equal(p.type, 'betaflight');
++  assert.equal(p.name, '🚁'.repeat(24));
++  assert.equal(p.pid.pitch.p, 60);
++  assert.equal(p.pid.pitch.dMin, 35);
++  assert.equal(p.rates.yaw.center, 200);
++  assert.equal(p.rates.yaw.superRate, .99);
++  assert.equal(p.throttleMid, .95);
++  assert.equal(p.tpaBreakpoint, 1990);
++  assert.equal(p.antiGravity, 3.5);
++  p.pid.yaw.p = NaN;
++  p.rates.pitch.max = 6000;
++  p.rates.roll.actualExpo = .334;
++  p.throttleMid = 0;
++  p.tpa = Infinity;
++  saveBank('moth26', bank);
++  const saved = JSON.parse(values.get(key)).profiles[0];
++  assert.equal(saved.pid.yaw.p, 100);
++  assert.equal(saved.rates.pitch.max, limits.max[1]);
++  assert.equal(saved.rates.roll.actualExpo, .33);
++  assert.equal(saved.throttleMid, .05);
++  assert.equal(saved.tpa, .2);
++});
++
++test('Запрет сохранения · свежий профиль доступен в памяти поверх старого, запись можно повторить', t => {
++  const storage = fakeStorage(t);
++  const bank = loadBank('solovey');
++  assert.equal(saveBank('solovey', bank), true);
++  storage.blocked = true;
++  bank.active = 1;
++  assert.equal(saveBank('solovey', bank), false);
++  bank.active = 2;
++  assert.equal(loadBank('solovey').active, 1);
++  assert.equal(loadBank('type-r').active, 0);
++  storage.blocked = false;
++  assert.equal(saveBank('solovey', bank), true);
++  assert.equal(loadBank('solovey').active, 2);
++  storage.values.delete('quadro.tune.v1.solovey');
++  assert.equal(loadBank('solovey').active, 0);
++});

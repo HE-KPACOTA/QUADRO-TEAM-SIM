@@ -1,0 +1,16 @@
+.lb-root{display:grid;min-width:0;gap:18px;grid-template-columns:minmax(0,1fr)}
+.lb-root :is(h1,h2,h3){margin:0}.lb-root .pane h3{margin:0 0 16px}
+.lb-wide{justify-content:space-between}.lb-root small,.lb-filter,.lb-cards small{display:block;color:#a6afc0;font-size:12px;line-height:1.55}
+.lb-filter{display:grid;gap:5px;flex:1;min-width:116px;max-width:100%}.lb-filter select{min-width:0;width:100%;text-overflow:ellipsis}
+.lb-controls{align-items:flex-end!important}.lb-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
+.lb-cards>.pane{display:grid;gap:6px;align-content:space-between;padding:15px}.lb-cards b{font-size:clamp(18px,1.65vw,27px);line-height:1.1;letter-spacing:-.03em}
+.lb-cards>.pane:nth-child(3) b{color:#ffd37a}.lb-cards>.pane:nth-child(4) b{color:#6fe1bb}.lb-cards>.pane:last-child b{color:#ff6277}
+.lb-table{overflow:auto;max-height:53vh;margin-bottom:12px}.lb-table table{min-width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}
+.lb-table .btn{font-size:inherit;padding:5px 8px}.lb-table tr:last-child td{border-bottom:0}
+.lb-unit img{width:128px;height:85px;object-fit:contain}.lb-unit .btn{margin-left:auto}
+.lb-empty{text-align:center;padding:clamp(18px,4vw,48px)}
+.lb-line{display:grid;grid-template-columns:90px minmax(40px,1fr) 35px;align-items:center;gap:9px;font-size:13px;margin:12px 0}
+.lb-line meter{width:100%;height:13px;accent-color:#58d4b6}.lb-line meter::-webkit-meter-optimum-value{background:#58d4b6}.lb-line:last-child meter::-webkit-meter-optimum-value{background:#fa425d}
+.lb-bars{height:111px;display:flex;align-items:end;gap:6px;border-bottom:1px solid #444d5c;margin-bottom:8px}
+.lb-bars span{flex:1;background:linear-gradient(to top,#b10e29,#ff405a);border-radius:4px 4px 0 0}.lb-bars span:hover{filter:brightness(1.35)}
+@media(max-width:570px){.lb-filter{flex-basis:40%}.lb-unit img{width:83px;height:62px}.lb-root h1{font-size:27px}.lb-cards{grid-template-columns:1fr 1fr}.lb-cards>.pane:last-child{grid-column:span 2}}

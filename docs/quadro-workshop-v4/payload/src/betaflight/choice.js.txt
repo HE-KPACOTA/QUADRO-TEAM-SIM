@@ -1,0 +1,82 @@
+import './only.css';
+
+const words = {
+  title:['Полётный контроллер','Палётны кантролер','Flight controller'],
+  wait:['Проверка локального сервера…','Праверка лакальнага сервера…','Checking the local server…'],
+  unavailable:['SITL недоступен. В корне игры выполните npm run bf:setup, перезапустите локальный сервер и повторите проверку.',
+    'SITL недаступны. У корані гульні выканайце npm run bf:setup, перазапусціце лакальны сервер і паўтарыце праверку.',
+    'SITL is unavailable. Run npm run bf:setup in the project root, restart the local server and try again.'],
+  busy:['SITL занят. Закройте другой сеанс полёта и повторите проверку.',
+    'SITL заняты. Закрыйце іншы сеанс палёту і паўтарыце праверку.',
+    'SITL is busy. Close the other flight session and try again.'],
+  desk:['SITL доступен. Для запуска нужна исправная сборка.', 'SITL даступны. Для запуску патрэбна спраўная зборка.', 'SITL online. A valid build is required to fly.'],
+  retry:['Повторить проверку','Паўтарыць праверку','Check again'],
+  ready:['Готов к полёту. P или CH5 — ARM · M или CH6 — Acro / Angle · B — настройка PID в Betaflight Configurator.',
+    'Гатовы да палёту. P ці CH5 — ARM · M ці CH6 — Acro / Angle · B — налады PID у Betaflight Configurator.',
+    'Ready. P or CH5 to arm · M or CH6 for Acro / Angle · B for PID tuning in Betaflight Configurator.'],
+};
+
+export function addControllerPicker(root, repaint) {
+  const box = document.createElement('div');
+  box.id = 'qf-controller';
+  box.innerHTML = '<strong></strong><span id="qf-fc">Betaflight SITL</span>' +
+    '<small role="status" id="qf-status"></small>' +
+    '<button type="button" id="qf-retry" aria-describedby="qf-status" hidden></button>';
+  root.querySelector('#qf-msg').before(box);
+  const retry = box.querySelector('button');
+  const message = box.querySelector('small');
+  let active = null, info = 'wait', invalid = false;
+
+  function paint() {
+    const lang = {ru:0,be:1,en:2}[document.documentElement.lang] ?? 0;
+    const failed = info === 'unavailable' || info === 'busy';
+    box.dataset.state = info;
+    box.firstChild.textContent = words.title[lang];
+    message.textContent = words[invalid && info==='ready' ? 'desk' : info][lang];
+    message.classList.toggle('qf-error', failed);
+    retry.textContent = words.retry[lang];
+    retry.disabled = retry.hidden = !failed;
+  }
+
+  function cancel() {
+    active?.abort();
+    active = null;
+    info = 'wait';
+  }
+
+  async function check() {
+    if (!root.open) return false;
+    cancel();
+    const request = new AbortController();
+    active = request;
+    paint();
+    repaint();
+    const timer = setTimeout(() => request.abort(), 4000);
+    let status;
+    try {
+      if (['localhost','127.0.0.1','[::1]'].includes(location.hostname)) {
+        const response = await fetch('/__quadro_bf/status', {
+          cache:'no-store', signal:request.signal, redirect:'error',
+        });
+        if (response.ok) status = await response.json();
+      }
+    } catch { /* Missing bridge, invalid JSON or timeout all block launch. */ }
+    finally { clearTimeout(timer); }
+    if (!root.open || active !== request) return false;
+    active = null;
+    info = request.signal.aborted || status?.ready !== true || typeof status.busy !== 'boolean'
+      ? 'unavailable' : status.busy ? 'busy' : 'ready';
+    paint();
+    repaint();
+    return info === 'ready';
+  }
+
+  retry.onclick = check;
+  document.addEventListener('quadro:language',paint);
+  paint();
+  return { check, cancel, blocked:() => info !== 'ready',
+    workshopBlocked(value) {
+      if (invalid !== value) { invalid = value; paint(); }
+    },
+  };
+}

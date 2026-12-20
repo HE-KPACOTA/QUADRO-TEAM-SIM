@@ -1,0 +1,3457 @@
+diff --git a/docs/cycles/005-betaflight.md b/docs/cycles/005-betaflight.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..7ca52d804f31414bbc4f0e3c655deef305890620
+--- /dev/null
++++ b/docs/cycles/005-betaflight.md
+@@ -0,0 +1,36 @@
++# 005 · Полёт с Betaflight SITL в окне QUADRO
++
++**18 декабря 2026 года · PENDING для физического Mac и пульта.** Основа — рабочая копия QUADRO после Savok Racing. Исходный HEAD компьютера игрока неизвестен. Проверка выполнялась на изолированной копии в Linux x64. Артефакты компиляции и пользовательские данные в патч не включены.
++
++## Plan
++
++Перед полётом игрок выбирает один контроллер. Classic остаётся исходным вариантом. В SITL команды пульта и показания датчиков принимает прошивка. QUADRO показывает результат в прежней сцене. Контрольные точки — ARM на низком газе, направление осей, отсутствие двойного интегрирования, сброс и восстановление связи, отдельные PID, класс гонки и время попытки.
++
++## Build
++
++- src/flight, src/start.js, src/main.js, src/input и src/ui соединяют выбор контроллера с полётом. src/betaflight отвечает за сессию, координаты, радио и FPV. В режиме SITL вычислитель движения Classic не шагает. На выходе сохраняются имеющиеся сцены, камеры, модели и звук.
++- vite.config.js и tools/betaflight поднимают локальную сессию с нативными OFS и SITL. Мост принимает статическую геометрию один раз за сеанс. Смена старта пересчитывает координаты. Настройки контроллера находятся за пределами каталога Vite.
++- Изменения настроек OSD, режимов и PID выполняются в прошивке. В игре остаются варианты Acro и Angle. Специальный режим Hover из Classic не переносится на FC.
++- Таймер принимает время и позиции из симуляции. Ведомость рекордов «Савка» отделена от Classic.
++
++## Test
++
++| Сценарий | Результат в сборочной среде |
++|---|---|
++| npm run bf:setup | Собраны Betaflight 2026.6.2 SITL и Open FPV Sim, gRPC 18. Проверены SHA ревизий, proto и исполняемые файлы |
++| npm run bf:doctor | У всех шести моделей прошли калибровка, проверка CRSF, OSD, LQ 100, SmartAudio, приём напряжения и тока, ARM, подъём, DISARM |
++| VOID, фиксированные входы | У двух пошаговых прогонов совпали три отсчёта состояния. При потере связи сохранена первая фаза failsafe, затем моторы остановились. После восстановления аппарат оставался разоружённым |
++| VOID, EEPROM | Roll P 45 → 46. Значение 46 прочитано после MSP_REBOOT и после новой сессии. Временный профиль удалён |
++| Направления осей VOID | Положительный pitch даёт скорость к северу, roll к востоку, yaw поворачивает вправо при нулевом курсе старта |
++| npm run bf:window | Chromium, Low, синтетический TX16S, VOID на «Спринте». Клавиша P, подъём, пауза, продолжение, DISARM, R, B. Настоящий ответ BTFL через локальные WebSocket и TCP |
++| «Савок», стадион | В отдельном прогоне Chromium подтверждены вход по пробелу, отсчёт, ARM, выход по X и перезапуск R с возвратом приглашения. Осмотрены кадры гонки и повторного старта. Целый круг пилотом не проходился |
++| Клиент | Пробный запуск Electron на Linux в режиме Low, взлёт и отключение моторов с клавиатуры, пауза. На программной отрисовке под нагрузкой наблюдался RX LOSS |
++| Обычная игра | Для контроля используйте npm run qa, node --test map-editor/tests/*.test.js и npm test --prefix desktop-mac. Отдельно проверяйте работу Classic без сборки SITL |
++
++## Review
++
++При самопроверке найден неработающий LQ в OSD ранней сборки. Включён USE_CRSF_LINK_STATISTICS и добавлена проверка в bf:doctor. Для зависшего рендера оставлен контроль потери ввода через 1,5 с. Ожидание запуска карты отслеживается отдельно. Повторный запуск больше не передаёт всё описание города. На программном рендерере при параллельной компиляции наблюдались тайм-ауты Playwright на снятии кадра и нажатии кнопки. Проверяйте тяжёлые сцены отдельно от компиляции.
++
++## Report
++
++Перед окончательным принятием запустите обе проверки SITL на Mac в терминале arm64. В реальном клиенте с физическим пультом проверьте CH5, CH6, калибровку, направления, переход на клавиатуру после отключения и возврат. Отдельно проверьте графический Configurator с временным тестовым профилем. Повторите одинаковый полёт в Classic и SITL и сравните время кадра по docs/QA.md. Данные этого компьютера в Linux не измерялись.
+diff --git a/package.json b/package.json
+index de6fbe6c2634063769693e3e5297bd088baa4730..8098267b3c76f9ad613c813e12397a5c9a350c7a 100644
+--- a/package.json
++++ b/package.json
+@@ -4,6 +4,9 @@
+   "version": "0.1.0",
+   "type": "module",
+   "scripts": {
++    "bf:setup": "node tools/betaflight/setup.mjs && npm ci --prefix tools/betaflight --ignore-scripts --no-audit --no-fund",
++    "bf:doctor": "node tools/betaflight/setup.mjs --doctor && node tools/betaflight/smoke.mjs",
++    "bf:window": "node tools/betaflight/window.mjs",
+     "dev": "vite",
+     "build": "vite build",
+     "preview": "vite preview",
+diff --git a/src/betaflight/choice.js b/src/betaflight/choice.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..560a563da4d95fd1a1c6cdfdcbd1d59b33ee163b
+--- /dev/null
++++ b/src/betaflight/choice.js
+@@ -0,0 +1,52 @@
++const words = {
++  title:['Полётный контроллер','Палётны кантролер','Flight controller'],
++  wait:['Проверка локального сервера…','Праверка лакальнага сервера…','Checking the local server…'],
++  unavailable:['Нужен локальный сервер с SITL. В корне игры выполните npm run bf:setup и перезапустите сервер.',
++    'Патрэбны лакальны сервер з SITL. Выканайце npm run bf:setup і перазапусціце сервер.',
++    'Local SITL server required. Run npm run bf:setup in the project and restart the server.'],
++  busy:['Сеанс уже открыт. Закройте его и повторите выбор.','Сеанс ужо адкрыты. Закрыйце яго і паўтарыце выбар.',
++    'A session is open. Close it and reselect SITL.'],
++  ready:['P или CH5 — ARM · M или CH6 — Acro / Angle · B — Configurator. Отдельные PID и OSD.',
++    'P ці CH5 — ARM · M ці CH6 — Acro / Angle · B — Configurator. Асобныя PID і OSD.',
++    'P or CH5 to arm · M or CH6 for Acro / Angle · B for Configurator. Separate PID and OSD.'],
++};
++export function addControllerPicker(root, repaint) {
++  const box = document.createElement('label');
++  box.id = 'qf-controller';
++  box.innerHTML = '<strong></strong><select id="qf-fc"><option value="classic">QUADRO Classic</option>' +
++    '<option value="sitl">Betaflight SITL</option></select><small role="status"></small>';
++  root.querySelector('#qf-msg').before(box);
++  const select = box.querySelector('select');
++  const message = box.querySelector('small');
++  const enabled = () => select.value === 'sitl';
++  let ticket = 0, info = '';
++  function paint() {
++    const lang = {ru:0,be:1,en:2}[document.documentElement.lang] ?? 0;
++    box.firstChild.textContent = words.title[lang];
++    message.textContent = words[info]?.[lang] || '';
++    message.classList.toggle('qf-error', ['unavailable','busy'].includes(info));
++    root.querySelector('#qt-open').disabled = enabled();
++  }
++  async function check() {
++    const request = ++ticket;
++    info = enabled() ? 'wait' : '';
++    paint();
++    repaint();
++    if (!enabled()) return;
++    let status;
++    try {
++      if (['localhost','127.0.0.1','[::1]'].includes(location.hostname)) {
++        const response = await fetch('/__quadro_bf/status', {cache:'no-store',signal:AbortSignal.timeout(4000)});
++        if (response.ok) status = await response.json();
++      }
++    } catch { /* The same bundle can also be hosted statically. */ }
++    if (request !== ticket) return;
++    info = status?.ready !== true ? 'unavailable' : status.busy ? 'busy' : 'ready';
++    paint();
++    repaint();
++  }
++  select.onchange = check;
++  document.addEventListener('quadro:language',paint);
++  paint();
++  return {enabled,check,blocked:() => enabled() && info !== 'ready'};
++}
+diff --git a/src/betaflight/flight.js b/src/betaflight/flight.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..1025e76fe5a84ada1a0d4598f913a48797cbb3a7
+--- /dev/null
++++ b/src/betaflight/flight.js
+@@ -0,0 +1,162 @@
++import { Radio, applySample } from './pilot.js';
++import { makeFrame, encodeWorld } from './world.js';
++import { FirmwareOsd } from './osd.js';
++
++const strings = {
++  wait:['Подготовка карты и калибровка…','Падрыхтоўка карты і каліброўка…','Preparing world and calibrating…'],
++  down:['Сеанс прерван · Esc → Главное меню','Сеанс перарваны · Esc → Галоўнае меню','Disconnected · Esc → Main menu'],
++  unplug:['Пульт отключён · подключите его или R для клавиатуры','Пульт адлучаны · падключыце яго або R для клавіятуры','Controller unplugged · reconnect or R for keyboard'],
++  conf:['B — вернуться к полёту','B — вярнуцца да палёту','B to resume flight'],
++  help:['Газ вниз · P / CH5 — ARM · B — Configurator','Газ уніз · P / CH5 — ARM · B — Configurator','Throttle down · P / CH5 to arm · B for Configurator'],
++  reboot:['Перезапуск FC · опустите CH5','Перазапуск FC · апусціце CH5','FC reboot · lower CH5'],
++};
++function label(id) {
++  return strings[id][{ru:0,be:1,en:2}[document.documentElement.lang] ?? 0];
++}
++
++export class FlightLink {
++  constructor(quad,world,drone,activeTimer) {
++    this.quad = quad;
++    this.world = world;
++    this.drone = drone;
++    this.timer = activeTimer;
++    quad.sitl = true;
++    quad.mode = quad.mode === 'acro' ? 'acro' : 'angle';
++    this.radio = new Radio(quad);
++    this.gen = 0;
++    this.osd = new FirmwareOsd();
++    this.banner = document.createElement('span');
++    this.banner.id = 'bf-status';
++    this.banner.style.cssText = 'position:fixed;left:2vw;top:11.5%;z-index:4;border-radius:4px;' +
++      'padding:5px 9px;background:#121721c9;color:white;font:650 clamp(11px,1vw,15px)/1.4 system-ui;' +
++      'font-variant-numeric:tabular-nums;white-space:pre-line;max-width:92vw;pointer-events:none';
++    document.body.append(this.banner);
++    const url = new URL('/__quadro_bf/flight', location.href);
++    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
++    const socket = this.socket = new WebSocket(url);
++    socket.onopen = () => this.send(this.payload);
++    socket.onmessage = e => {
++      try {
++        const {gen,type,value} = JSON.parse(e.data);
++        if (gen === this.gen && !this.error) this.receive(type,value);
++      } catch (e) { this.fail(e.message); }
++    };
++    socket.onclose = e => this.fail(this.error || 'SITL offline ('+e.code+')');
++    window.addEventListener('pagehide', () => socket.close(), {once:true});
++    document.addEventListener('keydown', e => {
++      if (e.code !== 'KeyB' || e.defaultPrevented || e.repeat || e.altKey || e.ctrlKey || e.metaKey ||
++        document.querySelector('dialog[open]') || !this.ready || this.quad.armed || this.radio.armed ||
++        this.timer() || this.quad.crashed || this.radio.lost || this.paused) return;
++      e.preventDefault();
++      this.send({type:'config',open:!this.config});
++    });
++  }
++
++  fail(detail) {
++    this.error = String(detail);
++    this.ready = false;
++    this.radio.reset();
++    this.socket.close();
++    this.quad.armed = false;
++    this.quad.motor = 0;
++    this.osd.reset();
++    this.banner.textContent = 'SITL · '+label('down')+'\n'+this.error;
++  }
++
++  send(message) {
++    if (this.socket.readyState === 1) this.socket.send(JSON.stringify({...message,gen:this.gen}));
++  }
++
++  reset(spawn,input) {
++    this.radio.reset();
++    this.config = this.state = null;
++    this.ready = false;
++    this.paused = true;
++    this.quad.fc = null;
++    this.quad.time = this.restarting = 0;
++    input.keyboard.throttle = 0;
++    input.keyboard.keys.clear();
++    input._rcArmPending = false;
++    this.osd.reset();
++    if (this.error) return;
++    this.banner.textContent = 'SITL · '+label('wait');
++    // The scene is static for this socket. On reset send only the new pad
++    // and floor, keeping the large collision mesh local to the same pilot.
++    const data = encodeWorld(this.world,spawn,this.gen > 0);
++    this.basis = makeFrame(spawn,data.groundOffset);
++    this.gen++;
++    this.payload = {type:'load',drone:this.drone,world:data};
++    this.send(this.payload);
++  }
++
++  receive(type,value) {
++    const {quad,radio} = this;
++    if (type === 'failure') return this.fail(value);
++    if (type === 'config') {
++      this.config = value;
++      radio.disarm();
++    } else if (type === 'ready') {
++      this.payload = null;
++      quad.restHeight = value.profile.height;
++      quad.battery = {
++        capacityMah:value.profile.capacityMah, cells:value.profile.cells, racing:!!this.timer(),
++        get empty() { return this.fraction <= 0; },
++        reset() { this.fraction = 1; this.usedMah = 0; },
++      };
++      quad.battery.reset();
++      radio.ready = this.ready = true;
++      this.state = value.state;
++      applySample(quad,this.state,this.basis,0);
++    } else if (type === 'osd') this.osd.receive(value);
++    else if (type === 'lost') radio.disarm();
++    else if (type === 'event') {
++      if (value.kind === 13 && (this.state?.collisionSpeedMps ?? 0) > 2) quad.justCrashed = true;
++      if (value.kind === 2) {
++        this.restarting = value.timeS + 4.5;
++        radio.disarm();
++      }
++    } else if (type === 'state' && this.ready && value.timeS > this.state.timeS && !quad.crashed) {
++      const dt = value.timeS - this.state.timeS;
++      this.state = value;
++      applySample(quad,value,this.basis,dt);
++      if (this.world.outside?.(quad.pos)) {
++        quad.crashed = quad.justCrashed = true;
++        quad.armed = false;
++        quad.motor = 0;
++        radio.disarm();
++        this.pauseNow();
++        return;
++      }
++      // Only count simulated seconds. Neither loading nor FIR/OSD latency adds race time.
++      if (!quad.battery.empty) this.timer()?.sample(quad.pos,dt);
++    }
++  }
++
++  pauseNow() {
++    if (!this.ready || this.config) return;
++    this.paused = true;
++    this.send({type:'control',paused:true,loss:this.radio.lost,arm:this.radio.armed,
++      angle:this.quad.mode === 'angle',roll:0,pitch:0,yaw:0,throttle:0});
++  }
++
++  update(input,paused) {
++    if (!this.ready) return;
++    const {quad,radio,state} = this;
++    this.paused = paused || quad.crashed;
++    const packet = radio.sample(input,this.paused);
++    if (!this.config && this.socket.bufferedAmount < 16384) this.send(packet);
++    const down = state.radio?.linkUp !== true;
++    const telem = state.fcTelemetry;
++    const mode = !down && telem && telem.telemetryAgeS != null && telem.telemetryAgeS < 1
++      ? telem.flightMode : '—';
++    const info = this.config ? this.config.url+'\n'+this.config.tcp+'\n'+label('conf') :
++      quad.crashed ? 'RESET · R' : radio.lost ? label('unplug') :
++      state.timeS < this.restarting ? label('reboot') : down ? 'RX LOSS' :
++      quad.armed ? mode+' · LQ '+Math.round(state.radio.lqPct)+'%' :
++      this.timer() ? mode+' · '+(input.warn || 'P / CH5') :
++      (input.warn || label('help'));
++    const text = 'SITL · '+info;
++    if (this.banner.textContent !== text) this.banner.textContent = text;
++    this.banner.style.background = down || quad.crashed ? '#b40018' : '#121721c9';
++  }
++}
+diff --git a/src/betaflight/osd.js b/src/betaflight/osd.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..f98f4e4d449e78bd2aebc78a15bd88d0b3dee66b
+--- /dev/null
++++ b/src/betaflight/osd.js
+@@ -0,0 +1,230 @@
++// OFS v18 OsdFrame is a complete, committed MSP DisplayPort screen. The
++// radio telemetry, Classic OSD and menus do not supply any of these cells.
++const CELL_W = 12, CELL_H = 18, PAGE_H = 16 * CELL_H;
++const COLORS = ['#fff', '#fff', '#ffb824', '#ff4545'];
++const SYSTEM = ['', 'GVOLT', 'VVTX', 'BRATE', 'DLY', 'DIST', 'LQ', 'GDVR', 'VDVR', 'WARN', 'VTEMP', 'FAN'];
++const clamp01 = n => Math.max(0, Math.min(1, n || 0));
++
++export function displayCell(packed, timeS) {
++  const ch = packed & 255;
++  const sys = (packed >> 11) & 31;
++  if ((!sys && ch === 32) || ((packed & 1024) && Math.floor(timeS * 2) % 2)) return null;
++  const severity = (packed >> 8) & 3;
++  return { ch, sys, severity, u: (ch % 16) * CELL_W,
++    v: (ch >> 4) * CELL_H + (severity ? PAGE_H : 0) };
++}
++
++function sysText(sys, state) {
++  const lag = state.video?.latencyMs, lq = state.radio?.lqPct;
++  let value = '--';
++  if (sys === 4 && Number.isFinite(lag)) value = lag + 'ms';
++  if (sys === 6 && Number.isFinite(lq)) value = Math.round(lq) + '%';
++  return (SYSTEM[sys] || 'SYS') + ' ' + value;
++}
++
++function surface(w, h) {
++  const canvas = document.createElement('canvas');
++  canvas.width = w;
++  canvas.height = h;
++  return canvas;
++}
++
++// Pre-tint only the white pixels of the bold face. Never read the game
++// framebuffer back to JavaScript. The atlas is served by the local OFS bridge.
++function tint(image, rgb) {
++  const result = surface(image.width, image.height);
++  const ctx = result.getContext('2d');
++  ctx.drawImage(image, 0, 0);
++  const pixels = ctx.getImageData(0, 0, image.width, image.height);
++  const color = parseInt(rgb.slice(1), 16);
++  for (let i = 0; i < pixels.data.length; i += 4) {
++    if (pixels.data[i] < 128) continue;
++    pixels.data[i] = color >> 16;
++    pixels.data[i + 1] = (color >> 8) & 255;
++    pixels.data[i + 2] = color & 255;
++  }
++  ctx.putImageData(pixels, 0, 0);
++  return result;
++}
++
++export function paintGrid(ctx, frame, state, atlas) {
++  if (!frame?.present) return;
++  const { rows, cols, cells } = frame;
++  if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows < 1 || cols < 1 ||
++      rows > 64 || cols > 128 || cells?.length !== rows * cols) return;
++  const w = ctx.canvas.width / cols, h = ctx.canvas.height / rows;
++  ctx.save();
++  ctx.imageSmoothingEnabled = false;
++  ctx.font = Math.max(1, Math.floor(h * .74)) + 'px "QUADRO OSD", monospace';
++  ctx.textBaseline = 'middle';
++  ctx.lineWidth = Math.max(2, h / 10);
++  ctx.strokeStyle = '#000';
++  for (let i = 0; i < cells.length; i++) {
++    const cell = displayCell(cells[i], state.timeS);
++    if (!cell) continue;
++    const { ch, sys, severity, u, v } = cell;
++    const x = Math.round((i % cols) * w), y = Math.round(Math.floor(i / cols) * h);
++    const image = atlas[severity];
++    if (image && !sys) {
++      ctx.drawImage(image, u, v, CELL_W, CELL_H, x, y,
++        Math.round((i % cols + 1) * w) - x, Math.round((Math.floor(i / cols) + 1) * h) - y);
++    } else {
++      const text = sys ? sysText(sys, state) : (ch >= 33 && ch <= 126 ? String.fromCharCode(ch) : '·');
++      ctx.fillStyle = COLORS[severity];
++      ctx.strokeText(text, x, y + h / 2, w * text.length);
++      ctx.fillText(text, x, y + h / 2, w * text.length);
++    }
++  }
++  ctx.restore();
++}
++
++function grainTile() {
++  const tile = surface(384, 256);
++  const ctx = tile.getContext('2d');
++  const noise = ctx.createImageData(tile.width, tile.height);
++  let seed = 0x7d80b;
++  for (let p = 0; p < noise.data.length; p += 4) {
++    seed = Math.imul(1664525, seed) + 1013904223 | 0;
++    noise.data[p] = noise.data[p + 1] = noise.data[p + 2] = 48 + (seed >>> 25) * 1.2;
++    noise.data[p + 3] = 255;
++  }
++  ctx.putImageData(noise, 0, 0);
++  return tile;
++}
++
++// The picture and glyphs pass through the same receiver. An invalid field
++// leaves the earlier image intact. Sync loss can still deliver rolling snow.
++function transmit(ctx, source, video, k, grain) {
++  const { width: w, height: h } = source;
++  const v = video?.present ? video : {};
++  ctx.save();
++  if (v.sync === 3) {
++    const roll = Math.floor((k * .013 % 1) * h);
++    ctx.drawImage(source, 0, -roll);
++    if (roll) ctx.drawImage(source, 0, h - roll);
++  } else {
++    ctx.drawImage(source, 0, 0);
++    if (v.sync === 2) {
++      const row = Math.floor((k * .007 % 1) * h);
++      for (let y = row; y < Math.min(h, row + h * .09); y += 3) {
++        const shift = Math.floor(w * (.024 + .02 * Math.sin(y + k)));
++        ctx.drawImage(source, 0, y, w, 3, shift, y, w, 3);
++      }
++    }
++  }
++  const noise = clamp01(v.noise);
++  if (noise > 0) {
++    ctx.translate(-((k * 73) % 384), -((k * 109) % 256));
++    ctx.globalAlpha = noise * (.38 + .62 * noise);
++    ctx.fillStyle = grain;
++    ctx.fillRect(0, 0, w + 384, h + 256);
++  }
++  ctx.restore();
++  const count = Math.floor(480 * clamp01(v.sparkles));
++  for (let i = 0; i < count; i++) {
++    const hash = Math.imul((i + k * 499) ^ (i << 12), 0x9e3779b1) >>> 0;
++    ctx.fillStyle = hash & 1 ? '#eee' : '#121212';
++    ctx.fillRect((hash >>> 16) * w / 65536, (hash & 65535) * h / 65536, w * .007, Math.max(1, h / 440));
++  }
++}
++
++// A fixed-size queue of PAL fields. Reuse 2D surfaces instead of reading
++// pixels or recording video. The 16 MP budget includes the output screen.
++export function palFormat(width, height, latencyMs) {
++  const delay = Math.min(50, Math.max(0, Math.floor((Number(latencyMs) || 0) / 20)));
++  const scale = Math.min(1, Math.sqrt(16e6 / ((delay + 2) * width * height)));
++  return { delay, w: Math.max(1, Math.floor(width * scale)), h: Math.max(1, Math.floor(height * scale)) };
++}
++
++export class FirmwareOsd {
++  constructor() {
++    this.screen = surface(1, 1);
++    this.screen.id = 'bf-osd';
++    this.screen.setAttribute('aria-hidden', 'true');
++    this.screen.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none';
++    this.classic = document.createElement('style');
++    this.classic.textContent = '#hud,#qosd-flight{display:none!important}';
++    document.body.append(this.classic, this.screen);
++    this.ctx = this.screen.getContext('2d', { alpha: false });
++    this.grain = this.ctx.createPattern(grainTile(), 'repeat');
++    this.atlas = [];
++    this.image = new Image();
++    this.image.onload = () => {
++      const image = this.image;
++      if (image.width === 16 * CELL_W && image.height === 2 * PAGE_H) {
++        this.atlas = [image, image, tint(image, COLORS[2]), tint(image, COLORS[3])];
++      }
++    };
++    this.image.src = '/__quadro_bf/font.png';
++    this.reset();
++  }
++
++  receive(frame) {
++    if (!Number.isFinite(frame?.timeS)) return;
++    this.frames.push(frame);
++    // StreamOsd transmits on change only. A long-lived screen stays valid
++    // until the FC explicitly releases it (present=false).
++    if (this.frames.length > 72) this.frames.shift();
++  }
++
++  reset() {
++    this.frames = [];
++    this._clear();
++  }
++
++  _clear() {
++    this.screen.hidden = true;
++    this.screen.width = this.screen.height = 1;
++    this.last = -1;
++    this.free = [];
++    this.pending = [];
++  }
++
++  update({ state, fpv, paused, canvas }) {
++    if (!fpv || !Number.isFinite(state?.timeS) || state.timeS < 0 || !canvas?.width || !canvas.height) {
++      if (!this.screen.hidden) this._clear();
++      return;
++    }
++    if (paused) return;
++    const video = state.video;
++    const { w, h, delay } = palFormat(canvas.width, canvas.height, video?.present ? video.latencyMs : 0);
++    const k = Math.floor(state.timeS * 50 + 1e-8);
++    if (k < this.last) this.reset();
++    if (this.delay !== delay || this.screen.width !== w || this.screen.height !== h) {
++      this._clear();
++      this.delay = delay;
++      this.screen.width = w;
++      this.screen.height = h;
++    }
++    if (k === this.last) return;
++    this.last = k;
++    this.screen.hidden = false;
++    if (!video?.present || video.fieldValid !== false) {
++      const source = this.free.pop() || surface(w, h);
++      source.getContext('2d', { alpha: false }).drawImage(canvas, 0, 0, w, h);
++      this.pending.push({ source, state, k });
++    }
++
++    let due;
++    while (this.pending.length && this.pending[0].k <= k - delay) {
++      if (due) this.free.push(due.source);
++      due = this.pending.shift();
++    }
++    if (!due) return;
++    const frame = this.frames.findLast(f => f.timeS <= due.state.timeS + 1e-8);
++    paintGrid(due.source.getContext('2d'), frame, due.state, this.atlas);
++    const link = due.state.video;
++    transmit(this.ctx, due.source, link, due.k, this.grain);
++    const color = link?.present ? clamp01(link.chroma ?? 1) : 1;
++    const filter = color === 1 ? 'none' : 'saturate(' + color + ')';
++    if (this.screen.style.filter !== filter) this.screen.style.filter = filter;
++    this.free.push(due.source);
++  }
++
++  destroy() {
++    this.reset();
++    this.image.onload = null;
++    this.classic.remove();
++    this.screen.remove();
++  }
++}
+diff --git a/src/betaflight/pilot.js b/src/betaflight/pilot.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..948e95e71eff0f83cdfe584a76b1881e73b1ff41
+--- /dev/null
++++ b/src/betaflight/pilot.js
+@@ -0,0 +1,59 @@
++// The input manager owns switch edges. The FC alone owns actual motor outputs.
++// No imperative arm() or Classic integrator runs against the displayed vehicle.
++export class Radio {
++  constructor(quad) {
++    this.quad = quad;
++    this.sitl = true;
++    this.reset();
++  }
++  get crashed() { return this.quad.crashed; }
++  get battery() { return this.quad.battery; }
++  get mode() { return this.quad.mode; }
++  set mode(value) { this.quad.mode = value === 'angle' ? 'angle' : 'acro'; }
++  reset() {
++    this.disarm();
++    this.ready = this.lost = this.held = false;
++  }
++  disarm() { this.armed = false; }
++  arm() {
++    if (!this.ready || this.lost || this.held || this.crashed || this.battery.empty) return false;
++    this.armed = true;
++    this.requestedAt = this.quad.time;
++    return true;
++  }
++  sample(input, paused) {
++    const { connected, name } = input.gamepad;
++    const source = connected ? name : null;
++    if (this.source !== undefined && this.source !== source) {
++      this.disarm();
++      this.lost = !connected;
++      this.held = !!input.gamepad.armLevel;
++    }
++    this.source = source;
++    if (!input.gamepad.armLevel) this.held = false;
++    if (this.quad.battery.empty || this.quad.crashed ||
++      (this.armed && !this.quad.armed && this.quad.time - this.requestedAt > 1.2)) this.disarm();
++    return { type:'control', paused, ...input.sticks, arm:this.armed, angle:this.mode === 'angle', loss:this.lost };
++  }
++}
++
++export function applySample(quad, state, basis, dt) {
++  basis.position(state.positionNedM,quad.pos);
++  basis.velocity(state.velocityNedMps,quad.vel);
++  basis.attitude(state.attitude,quad.quat);
++  basis.rates(state.rateFrdRadps,quad.omega);
++  quad.time = state.timeS;
++  quad.motor = state.motorCmd.reduce((sum,n) => sum + n, 0) / 4;
++  quad.armed = state.motorCmd.some(n => n > .001);
++  quad.onGround = quad.speed < .09 && Math.abs(quad.vel.y) < .045 && quad.motor < .075;
++  if (quad.armed) quad.flightTime += dt;
++  const pack = quad.battery;
++  pack.usedMah += Math.max(0,state.batteryCurrentA) * dt / 3.6;
++  if (Number.isFinite(state.fcTelemetry?.batteryMah)) {
++    pack.usedMah = Math.max(pack.usedMah,state.fcTelemetry.batteryMah);
++  }
++  pack.fraction = Math.max(0,1-pack.usedMah/pack.capacityMah);
++  pack.voltage = state.batteryVoltageV;
++  pack.current = state.batteryCurrentA;
++  quad.fc = state;
++}
+diff --git a/src/betaflight/world.js b/src/betaflight/world.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..86d4bdef8ab7486dd0042a142d435f11c32fb9d2
+--- /dev/null
++++ b/src/betaflight/world.js
+@@ -0,0 +1,50 @@
++import { Quaternion, Vector3 } from 'three';
++
++const rad = Math.PI / 180;
++
++// OFS flies north from (0,0), on a plane below or at the lowest surface.
++// Its FRD and NED axes both map to Three by (x,y,z) -> (y,-z,-x).
++// Only WORLD quantities inherit our pad's heading, a rotation about +Y.
++export function makeFrame({ x, z, ground = 0, yaw = 0 }, groundOffset = 0) {
++  const origin = new Vector3(x, ground - groundOffset, z);
++  const heading = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw * rad);
++  const rates = (v, out = new Vector3()) => out.set(v.y, -v.z, -v.x);
++  const velocity = (v, out) => rates(v, out).applyQuaternion(heading);
++  return {
++    rates, velocity,
++    position: (v, out) => velocity(v, out).add(origin),
++    attitude(q, out = new Quaternion()) {
++      // Basis change by quaternion conjugation rotates the vector part.
++      return out.set(q.y, -q.z, -q.x, q.w).premultiply(heading).normalize();
++    },
++  };
++}
++
++// Send the SAME solids as Classic (including the separate panels of a gate).
++// No imported filenames, scene graph, textures, user strings or gate planes.
++export function encodeWorld(world, { x, z, ground = 0, yaw = 0 }, reuse = false) {
++  const boxes = reuse ? undefined : world.colliders.map(b => [b.x, b.y, b.z, b.hx, b.hy, b.hz, b.yaw ?? 0]);
++  const terrain = world.terrain;
++  let floor = 0, grid = null;
++  if (terrain?.heights?.length) {
++    const heights = reuse ? terrain.heights : Array.from(terrain.heights);
++    let lo = Infinity, hi = -Infinity;
++    for (const h of heights) {
++      lo = Math.min(lo, h);
++      hi = Math.max(hi, h);
++    }
++    floor = lo;
++    if (hi !== lo) {
++      // The unbounded d=0 plane must not fill in the valleys or duplicate
++      // the lowest terrain triangles. Preserve the renderer's two faces/cell.
++      floor -= 1;
++      const n = terrain.res ?? world.doc?.res ?? Math.sqrt(heights.length);
++      const size = terrain.size ?? world.doc?.size ?? terrain.mesh?.geometry?.parameters?.width;
++      grid = { n, size, heights };
++    }
++  } else if (terrain?.getHeight) {
++    floor = terrain.getHeight(x, z);
++  }
++  const pad = {spawn:[x,ground,z,yaw], groundOffset:Math.max(0,ground-floor)};
++  return reuse ? pad : {...pad, boxes, grid};
++}
+diff --git a/src/drone/DroneModel.js b/src/drone/DroneModel.js
+index 6869df4332062957a00a6831a5e2d6366eb33b85..b9a55616660eb085ca220df22158ada87b8f03f5 100644
+--- a/src/drone/DroneModel.js
++++ b/src/drone/DroneModel.js
+@@ -35,7 +35,7 @@ export class DroneModel {
+     // Clear that raised paint at spawn without moving the pilot or physics.
+     const pad=this.pad;
+     const onMark=resting && pad && Math.hypot(quad.pos.x-pad.x, quad.pos.z-pad.z)<.55*pad.k;
+-    const floor=(onMark ? .0205*pad.k : 0)-(quad.cfg?.physics?.colliderRadius ?? .16)-this.bottom;
++    const floor=(onMark ? .0205*pad.k : 0)-(quad.restHeight ?? quad.cfg?.physics?.colliderRadius ?? .16)-this.bottom;
+     this.body.position.y = resting ? floor : this.body.position.y*Math.exp(-dt*20);
+     const spinning = quad.armed && quad.motor > .02;
+     for (let i=0; i<this.props.length; i++) {
+diff --git a/src/flight/picker.css b/src/flight/picker.css
+index 714f75a71788614d0189d5c0f3168571d37e69c6..a4a8fb33374c5c1b135de168d28a031753d63fe0 100644
+--- a/src/flight/picker.css
++++ b/src/flight/picker.css
+@@ -142,3 +142,14 @@
+   border-radius:.14em; box-shadow:0 8px 26px #17243961;
+ }
+ #raceCountdown[data-go=true] { background:#00694b; }
++
++#qf-controller {display:grid; gap:7px; color:var(--ink); font-size:14px}
++#qf-fc {
++  width:100%; min-width:0; border:1.5px solid var(--line); border-radius:8px;
++  padding:9px; color:inherit; background:white; font:700 15px system-ui,sans-serif;
++}
++#qf-fc:focus-visible {outline:3px solid #185bb1; outline-offset:2px}
++#qf-controller small {font:550 13px/1.35 system-ui,sans-serif; color:#545963}
++#qf-controller .qf-error {color:#b00014}
++#qf-controller small:empty {display:none}
++#qf-dialog #qt-open:disabled {opacity:.46; cursor:not-allowed; transform:none}
+diff --git a/src/flight/picker.js b/src/flight/picker.js
+index 7833e1fd8637351ef1ae2837a2e4e9fa191cf6e7..7071a29cb0022fce312e28cdb9301d47ceac8773 100644
+--- a/src/flight/picker.js
++++ b/src/flight/picker.js
+@@ -1,4 +1,5 @@
+ import './picker.css';
++import { addControllerPicker } from '../betaflight/choice.js';
+ import { linkGarage } from '../tune/bind.js';
+ import { droneSpec } from '../fleet/specs.js';
+ import { installGarage } from '../fleet/garage.js';
+@@ -117,6 +118,7 @@ export function installPicker(cfg, launch) {
+ 
+   let choice = {type:'stock'}, ticket = 0, pending = false, fault = '';
+   let race = false;
++  const fc = addControllerPicker(root, paint);
+   function paint() {
+     const {type,doc,filename,course} = choice;
+     const valid = !fault && !pending;
+@@ -128,7 +130,8 @@ export function installPicker(cfg, launch) {
+       $(id).setAttribute('aria-pressed',String(selected && valid));
+     }
+     $('race').disabled = !allowed;
+-    $('free').disabled = $('start').disabled = !valid;
++    $('free').disabled = !valid;
++    $('start').disabled = !valid || fc.blocked();
+     $('start').querySelector('span').textContent = text(race?'go':'begin');
+     $('name').textContent = pending ? t('loading') : fault ? text('error') : type==='file' ? doc.name : text(type);
+     $('source').textContent = filename || (valid ? text('source') : '');
+@@ -200,9 +203,9 @@ export function installPicker(cfg, launch) {
+     if (pending) select('stock');
+   };
+   $('start').onclick = () => {
+-    if (!root.open || pending || fault) return;
++    if (!root.open || pending || fault || fc.blocked()) return;
+     root.close();
+-    launch({doc:choice.doc,race,drone:garage.selected()});
++    launch({doc:choice.doc,race,drone:garage.selected(),sitl:fc.enabled()});
+   };
+   function localize() {
+     root.querySelectorAll('[data-qf]').forEach(n => n.textContent = text(n.dataset.qf));
+@@ -216,6 +219,7 @@ export function installPicker(cfg, launch) {
+   function open(issue='') {
+     fault = issue || fault;
+     garage.open(!!issue);
++    if (fc.enabled()) fc.check();
+     paint();
+     refreshTune();
+     root.showModal();
+diff --git a/src/flight/session.js b/src/flight/session.js
+index b84d9fc1fba3b9ad6138268ad74b051fdce43b3a..dfab8ae2a145b1c1bc0cfd99e20dacb1c3752491 100644
+--- a/src/flight/session.js
++++ b/src/flight/session.js
+@@ -5,7 +5,7 @@ import { worldSteps, issue } from '../../map-editor/src/race/course.js';
+ import { RaceTimer } from '../../map-editor/src/race/timer.js';
+ import { guides } from '../../map-editor/src/race/guides.js';
+ 
+-export async function prepareSession({doc, race, drone}, cfg) {
++export async function prepareSession({doc, race, drone, sitl}, cfg) {
+   const spec = configureDrone(cfg, drone);
+   if (isSavok(doc)) {
+     const point = cityPoint(doc,race);
+@@ -16,6 +16,7 @@ export async function prepareSession({doc, race, drone}, cfg) {
+     const { Trials } = await import('../savok/trials.js');
+     const { cityView } = await import('../savok/trialHud.js');
+     const tracks = await addRaceGates(session.world, spec.mm, spec.radius);
++    if (sitl) for (const track of tracks) track.sitl = true;
+     session.trials = new Trials(tracks, spec);
+     session.draw = cityView(session.trials);
+     return session;
+diff --git a/src/input/InputManager.js b/src/input/InputManager.js
+index 3750007bb3185ec48ca62564fda160d025d02e95..2db566041a7c9fef6cbb232401943cf4df1ff954 100644
+--- a/src/input/InputManager.js
++++ b/src/input/InputManager.js
+@@ -39,14 +39,14 @@ export class InputManager {
+   }
+ 
+   _cycleMode() {
+-    const order = ['acro', 'angle', 'hover'];
++    const order = this.quad.sitl ? ['acro','angle'] : ['acro', 'angle', 'hover'];
+     this.quad.mode = order[(order.indexOf(this.quad.mode) + 1) % order.length];
+   }
+ 
+   _updateArm(toggle, blocked) {
+     const gp = this.gamepad;
+     const source = gp.connected ? gp.name : null;
+-    const changed = this._armSource !== undefined && source !== this._armSource;
++    const changed = (this._armSource !== undefined || this.quad.sitl === true) && source !== this._armSource;
+     this._armSource = source;
+     const on = !!gp.armLevel;
+     const rise = on && !this._prevArmLevel;
+@@ -105,7 +105,7 @@ export class InputManager {
+     }
+     this._updateArm(ke.arm || ge.arm, paused || countdown || ke.reset || ge.reset || ge.restart);
+     if (paused || countdown) {
+-      this._prevModeLevel = gp.modeLevel;
++      this._prevModeLevel = this.quad.sitl && (!this.quad.ready || countdown) ? null : gp.modeLevel;
+       return;
+     }
+     if (ge.restart) this.trainingAction = 'restart';
+diff --git a/src/main.js b/src/main.js
+index 7a85ad8d2a1d8aabf1d06825baa2fef72f338dfb..d557206ed2ceae2f1ce966c915d86db794ac6c33 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -11,11 +11,12 @@ import { DroneModel } from './drone/DroneModel.js';
+ import { CameraRig } from './cameras/CameraRig.js';
+ import { Rendering } from './render/Renderer.js';
+ import { HUD } from './ui/HUD.js';
++import { FlightLink } from './betaflight/flight.js';
+ import { Menu } from './ui/Menu.js';
+ 
+ // Imported only by the explicit flight action. No game objects exist on the title screen.
+ 
+-export function startFlight(audio, session = null, droneId) {
++export function startFlight(audio, session = null, droneId, sitl = false) {
+   if (!session) configureDrone(config, droneId);
+   const canvas = document.getElementById('view');
+   const scene = new THREE.Scene();
+@@ -26,18 +27,19 @@ export function startFlight(audio, session = null, droneId) {
+   session?.world.attach(scene, rendering.renderer);
+   const quad = new Quad(config, world.terrain, world.colliders);
+   quad.mode = config.defaultMode || 'angle';
+-  const input = new InputManager(config, quad);
++  const link = sitl ? new FlightLink(quad, world, droneId, () => timer) : null;
++  const input = new InputManager(config, link?.radio ?? quad);
+   const pad = session?.world?.doc?.list?.find(obj => obj.type === 'pad' && !obj.hidden);
+   const model = new DroneModel(world.textures, droneId, pad);
+-  tuneForFlight(quad, model.id);
++  if (!link) tuneForFlight(quad, model.id);
+   scene.add(model.group);
+   const rig = new CameraRig(config, model.group, world.terrain, model.chaseScale);
+   rendering.setCamera(rig.active);
+-  const hud = new HUD();
++  const hud = link ? null : new HUD();
+   const PDT = config.physics.dt;
+   let prevArmed = false;
+   let acc = 0, last = null, boundary = false;
+-  let warmup = !!timer;
++  let warmup = !!timer, loadingFrame = 0;
+ 
+   const spawnGroundY = config.world.plateauHeight + 0.12; // launch pad top
+   let checkpoint = null;
+@@ -50,6 +52,7 @@ export function startFlight(audio, session = null, droneId) {
+     feedbackTimer = setTimeout(() => { box.hidden = true; }, 2200);
+   }
+   function trainingAction(action) {
++    if (link && (!link.ready || link.config)) return;
+     if (action === 'restart') {
+       checkpoint = null;
+       resetDrone();
+@@ -58,11 +61,12 @@ export function startFlight(audio, session = null, droneId) {
+       if (!quad.onGround || quad.crashed) return notify('land');
+       const { x, y, z } = quad.pos;
+       const yaw = new THREE.Euler().setFromQuaternion(quad.quat, 'YXZ').y * 180 / Math.PI;
+-      checkpoint = { x, z, ground: y - config.physics.colliderRadius, yaw };
++      checkpoint = { x, z, ground: y - (quad.restHeight ?? config.physics.colliderRadius), yaw };
+       notify('savedPoint');
+     }
+   }
+   function resetDrone() {
++    if (link && link.gen && (!link.ready || link.config)) return;
+     const { x, z, ground = spawnGroundY, yaw } = trials?.active?.spawn || checkpoint || session?.world.spawn || config.spawn;
+     quad.reset(x, z, ground, yaw);
+     quad.setRace(!!timer);
+@@ -72,6 +76,7 @@ export function startFlight(audio, session = null, droneId) {
+     acc = 0;
+     last = null;
+     timer?.reset(quad.pos);
++    link?.reset({x,z,ground,yaw}, input);
+     rig.setLosPosition(x + 5, ground + 1.75, z + 6);
+   }
+   resetDrone();
+@@ -86,7 +91,7 @@ export function startFlight(audio, session = null, droneId) {
+     onReset: resetDrone,
+   });
+   canvas.classList.remove('hidden');
+-  hud.show();
++  hud?.show();
+   onResize();
+   requestAnimationFrame(frame);
+ 
+@@ -97,6 +102,7 @@ export function startFlight(audio, session = null, droneId) {
+     // Listen before the keyboard stick handler on window. Never steal the
+     // space bar from a menu, form control, intro, or a suspended tab.
+     document.addEventListener('keydown', event => {
++      if (link && (!link.ready || link.config)) return;
+       if (event.repeat || event.defaultPrevented || event.isComposing ||
+           event.metaKey || event.ctrlKey || event.altKey || event.shiftKey ||
+           menu.open || document.hidden || document.querySelector('dialog[open], #start-overlay:not(.hidden)') ||
+@@ -119,9 +125,10 @@ export function startFlight(audio, session = null, droneId) {
+   // Do not charge a background tab or a paused race.
+   document.addEventListener('visibilitychange', () => {
+     last = null;
+-    if (timer && document.hidden && !menu.open) menu.show();
++    if (document.hidden && !link?.config && (link || timer) && !menu.open) menu.show();
++    if (document.hidden) link?.pauseNow();
+   });
+-  new MutationObserver(() => { last = null; }).observe(menu.root, {
++  new MutationObserver(() => { last = null; if (menu.open) link?.pauseNow(); }).observe(menu.root, {
+     attributes: true, attributeFilter: ['open'],
+   });
+ 
+@@ -133,7 +140,8 @@ export function startFlight(audio, session = null, droneId) {
+     last = menu.open || warmup ? null : now;
+     warmup = false;
+ 
+-    input.update(dt, menu.open, timer?.counting);
++    input.update(dt, menu.open || (link && (!link.ready || !!link.config || link.restarting > quad.time)), timer?.counting);
++    link?.update(input, menu.open || document.hidden);
+     if (menu.open) {
+       menu.sync();
+       if (menu.controller.open) {
+@@ -141,6 +149,12 @@ export function startFlight(audio, session = null, droneId) {
+         return;
+       }
+     }
++    // Warm up WebGL once per load. Avoid rendering the same city repeatedly
++    // while the local FC is starting, especially during a race restart.
++    if (link && !link.ready && !menu.open) {
++      if (loadingFrame === link.gen) return;
++      loadingFrame = link.gen;
++    }
+     trainingAction(input.takeTrainingAction());
+     if (input.takeReset()) resetDrone();
+     if (input.takeCameraCycle()) {
+@@ -148,9 +162,9 @@ export function startFlight(audio, session = null, droneId) {
+       rendering.setCamera(rig.active);
+     }
+ 
+-    if (!menu.open && timer?.counting) {
++    if (!link && !menu.open && timer?.counting) {
+       timer.sample(quad.pos, last === null ? 0 : seconds);
+-    } else if (!menu.open && !boundary && last !== null) {
++    } else if (!link && !menu.open && !boundary && last !== null) {
+       acc += dt;
+       const steps = Math.min(config.physics.maxSubsteps, Math.floor(acc / PDT));
+       // Keep physics bounded while measuring all active race time. Sample each
+@@ -188,11 +202,12 @@ export function startFlight(audio, session = null, droneId) {
+     world.update(now / 1000, quad.pos);
+     rig.update(dt, quad);
+     rendering.update(now / 1000, quad.speed, rig.mode === 'fpv');
+-    hud.update(dt, quad, input, rig.mode);
++    hud?.update(dt, quad, input, rig.mode);
+     audio.update(dt, quad, menu.open);
+ 
+     rendering.render();
+-    session?.draw?.(canvas, rig.active, quad.pos, quad, menu.open);
++    link?.osd.update({state:link.state, fpv:rig.mode === 'fpv', paused:menu.open, canvas});
++    session?.draw?.(canvas, rig.active, quad.pos, quad, menu.open || !!link && (!link.ready || !!link.config));
+   }
+ 
+   // dev/debug hook (used by automated tests too)
+diff --git a/src/savok/trials.js b/src/savok/trials.js
+index ecf7b903624764166048b4faf2749bd758626511..3e7403cdb9ae98bea77ecbea88ec9eaf1d24702a 100644
+--- a/src/savok/trials.js
++++ b/src/savok/trials.js
+@@ -25,7 +25,7 @@ export function approach(tracks, mm, pos) {
+ }
+ 
+ export function recordKey(track) {
+-  return 'quadro.savok.tt.v1.' + track.mm + '.' + track.id;
++  return (track.sitl ? 'quadro.savok.sitl.tt.v1.' : 'quadro.savok.tt.v1.') + track.mm + '.' + track.id;
+ }
+ 
+ export function bestTime(track) {
+diff --git a/src/start.js b/src/start.js
+index bcd63a368bafb69d0b6ca93dbec45b73da5bc5ee..3a61d70dc806702867571adcd7214d4593fd2a39 100644
+--- a/src/start.js
++++ b/src/start.js
+@@ -23,7 +23,7 @@ mountMainMenu(config, async choice => {
+       }
+     }
+     const { startFlight } = await import('./main.js');
+-    startFlight(audio, session, choice.drone);
++    startFlight(audio, session, choice.drone, choice.sitl);
+   } catch (error) {
+     await audio.ctx?.close().catch(() => {});
+     throw error;
+diff --git a/src/ui/Menu.js b/src/ui/Menu.js
+index 813cb023007f49cacd559ca17f2d3acd649a4e2a..88be9799f162c0a21c768914a6a37b41d1665654 100644
+--- a/src/ui/Menu.js
++++ b/src/ui/Menu.js
+@@ -85,7 +85,7 @@ export class Menu {
+ 
+     const save = () => {
+       const note = $('pause-save');
+-      note.dataset.i18n = saveSettings(cfg, quad.mode) ? 'saved' : 'temporary';
++      note.dataset.i18n = saveSettings(cfg, quad.sitl ? cfg.defaultMode : quad.mode) ? 'saved' : 'temporary';
+       note.textContent = t(note.dataset.i18n);
+       note.hidden = false;
+     };
+@@ -109,7 +109,17 @@ export class Menu {
+     this.modeSel.value = quad.mode;
+     this.modeSel.addEventListener('change', () => { quad.mode = this.modeSel.value; save(); });
+ 
+-    linkPause(cfg, quad, droneId);
++    if (quad.sitl) {
++      for (const option of [...this.modeSel.options]) {
++        if (!['angle','acro'].includes(option.value)) option.remove();
++      }
++      for (const id of ['set-rcrate','set-super','set-expo']) $(id).closest('label').style.display = 'none';
++      const text = document.createElement('p');
++      text.style.cssText = 'font:650 14px/1.35 system-ui;margin:12px 0';
++      text.append('Betaflight SITL · PID / Rates / OSD', document.createElement('br'),
++        'DISARM → B · Configurator');
++      this.root.querySelector('.pause-flight h4').after(text);
++    } else linkPause(cfg, quad, droneId);
+     bindRange('set-tilt', () => cfg.camera.fpvTilt, (v) => { cfg.camera.fpvTilt = v; rig.applySettings(); });
+     bindRange('set-fov', () => cfg.camera.fpvFov, (v) => { cfg.camera.fpvFov = v; });
+ 
+diff --git a/tests/unit/bf-osd.test.js b/tests/unit/bf-osd.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..f460db5a3538e584d594b454dcec72fdedd87f46
+--- /dev/null
++++ b/tests/unit/bf-osd.test.js
+@@ -0,0 +1,87 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { displayCell, paintGrid, palFormat, FirmwareOsd } from '../../src/betaflight/osd.js';
++
++test('OFS DisplayPort glyph pages, symbol 0, blink and system markers', () => {
++  assert.deepEqual(displayCell(0, 0), { ch: 0, sys: 0, severity: 0, u: 0, v: 0 });
++  assert.equal(displayCell(32, 0), null);
++  assert.deepEqual(displayCell(0x3ff, 0), { ch: 255, sys: 0, severity: 3, u: 180, v: 558 });
++  assert.equal(displayCell(32 | 6 << 11, 0).sys, 6);
++  assert.equal(displayCell(1024 | 65, .49).ch, 65);
++  assert.equal(displayCell(1024 | 65, .5), null);
++  assert.equal(displayCell(1024 | 65, 1).ch, 65);
++});
++
++test('draws whole frames only and keeps glyphs in their original grid positions', () => {
++  const draws = [];
++  const ctx = {
++    canvas: { width: 900, height: 640 }, save() {}, restore() {},
++    drawImage(...args) { draws.push(args); }, strokeText() {},
++    fillText(...args) { draws.push(args); },
++  };
++  const frame = { cols: 30, rows: 16, present: true, cells: Array(480).fill(32) };
++  frame.cells[479] = 0x141;
++  frame.cells[31] |= 6 << 11;
++  const state = { timeS: 0, radio: { lqPct: 98.6 } };
++  paintGrid(ctx, { ...frame, present: false }, state, []);
++  paintGrid(ctx, { ...frame, rows: 15 }, state, []);
++  assert.deepEqual(draws, []);
++  paintGrid(ctx, frame, state, ['normal', 'bold']);
++  assert.deepEqual(draws, [
++    ['LQ 99%', 30, 60, 180],
++    ['bold', 12, 360, 12, 18, 870, 600, 30, 40],
++  ]);
++});
++
++test('PAL latency is quantized down to 20 ms fields with bounded raster memory', () => {
++  assert.deepEqual(palFormat(1280, 800, 59), { delay: 2, w: 1280, h: 800 });
++  const { w, h, delay } = palFormat(5120, 2880, 5000);
++  assert.equal(delay, 50);
++  assert.ok(w * h * (delay + 2) <= 16e6);
++});
++
++test('image and OSD stay together during delays, drops, pause, release and reload', () => {
++  const osd = Object.create(FirmwareOsd.prototype);
++  const pictures = [];
++  osd.ctx = { save() {}, restore() {}, drawImage(s) { pictures.push(s.value); } };
++  osd.screen = { style: {}, width: 2, height: 1 };
++  osd.delay = 2;
++  osd.last = -1;
++  osd.atlas = [];
++  osd.frames = [];
++  osd.pending = [];
++  osd.free = Array.from({ length: 3 }, () => {
++    const source = { width: 2, height: 1 };
++    const ctx = {
++      canvas: source, save() {}, restore() {}, strokeText() {},
++      drawImage(canvas) { source.value = canvas.value; },
++      fillText(text) { source.value += text; },
++    };
++    source.getContext = () => ctx;
++    return source;
++  });
++  const draw = (k, fieldValid = true, paused = false) => osd.update({
++    state: { timeS: k / 50, video: { present: true, latencyMs: 40, fieldValid } },
++    canvas: { width: 2, height: 1, value: String(k) }, fpv: true, paused,
++  });
++  osd.receive({ timeS: 0, cols: 1, rows: 1, present: true, cells: [65] });
++  draw(0);
++  draw(1, false);
++  assert.deepEqual(pictures, []);
++  osd.receive({ timeS: .04, cols: 1, rows: 1, present: true, cells: [66] });
++  draw(2);
++  draw(3);
++  assert.deepEqual(pictures, ['0A']);
++  osd.receive({ timeS: .08, present: false });
++  draw(4, true, true);
++  assert.deepEqual(pictures, ['0A']);
++  draw(4);
++  draw(5);
++  draw(6);
++  assert.deepEqual(pictures, ['0A', '2B', '3B', '4']);
++  osd.update({ fpv: false });
++  assert.equal(osd.screen.hidden, true);
++  assert.equal(osd.pending.length, 0);
++  osd.reset();
++  assert.equal(osd.frames.length, 0);
++});
+diff --git a/tests/unit/bf-pilot.test.js b/tests/unit/bf-pilot.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..85e7b0324a8e4d4c3e0264b0652fec2ef26145a5
+--- /dev/null
++++ b/tests/unit/bf-pilot.test.js
+@@ -0,0 +1,167 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { Vector3, Quaternion } from 'three';
++import { controls, local, modelId, mspPort, neutral } from '../../tools/betaflight/contract.mjs';
++import { Radio, applySample } from '../../src/betaflight/pilot.js';
++import { FlightLink } from '../../src/betaflight/flight.js';
++import { makeFrame } from '../../src/betaflight/world.js';
++import { recordKey } from '../../src/savok/trials.js';
++import { fleet } from '../../src/fleet/catalog.js';
++
++const sticks = { roll: .3, pitch: -.4, yaw: .45, throttle: 0 };
++const rc = (connected = true, armLevel = false) => ({
++  gamepad: { connected, name: 'TX16S', armLevel }, sticks,
++});
++const frame = makeFrame({ x: 10, z: 25, ground: 6, yaw: 90 }, 3);
++function drone() {
++  return {
++    pos: new Vector3(), vel: new Vector3(), omega: new Vector3(), quat: new Quaternion(),
++    time: 4.5, flightTime: 0, armed: false, crashed: false, mode: 'angle',
++    get speed() { return this.vel.length(); },
++    battery: {
++      capacityMah: 1400, usedMah: 0, fraction: 1,
++      get empty() { return this.fraction <= 0; },
++    },
++  };
++}
++
++function snapshot(timeS) {
++  return {
++    timeS, positionNedM: { x: 5, y: 1, z: -6 }, velocityNedMps: { x: 1, y: 2, z: -3 },
++    attitude: { w: 1, x: 0, y: 0, z: 0 }, rateFrdRadps: { x: 2, y: -3, z: 4 },
++    motorCmd: [.2, .5, .4, .5], batteryVoltageV: 24.7, batteryCurrentA: 14.4,
++    fcTelemetry: { batteryMah: 0, telemetryAgeS: .01, flightMode: 'ANGL' },
++    radio: { linkUp: true, lqPct: 100 },
++  };
++}
++
++test('SITL bridge admits only a loopback peer, local host and matching socket origin', () => {
++  function request(host, origin, remoteAddress = '127.0.0.1') {
++    return { headers: { host, origin }, socket: { remoteAddress, localPort: 5173 } };
++  }
++  for (const host of ['localhost:5173', '127.0.0.1:5173', '[::1]:5173']) {
++    assert.equal(local(request(host, 'http://' + host), true), true);
++    assert.equal(local(request(host), true), false);
++    assert.equal(local(request(host)), true);
++    assert.equal(local(request(host, 'http://' + host, '192.168.0.2'), true), false);
++    assert.equal(local(request(host, 'https://other.invalid'), true), false);
++    assert.equal(local(request(host, 'null'), true), false);
++  }
++  for (const host of ['localhost:8080', '127.0.0.1.example:5173', '0.0.0.0:5173']) {
++    assert.equal(local(request(host, 'http://' + host), true), false);
++  }
++});
++
++test('SITL bridge restricts model IDs and reads the actual MSP port from LoadReply', () => {
++  for (const { id } of fleet) assert.equal(modelId(id), id);
++  for (const id of ['void.toml', '../pyro', null, ['void'], '__proto__']) assert.throws(() => modelId(id));
++  assert.equal(mspPort('tcp://127.0.0.1:5861'), 5861);
++  for (const endpoint of ['', 'tcp://localhost:5761', 'tcp://1.2.3.4:5761', 'tcp://127.0.0.1:65536',
++    'tcp://127.0.0.1:0', 'tcp://127.0.0.1:5761/path', 'ws://127.0.0.1:5761']) {
++    assert.throws(() => mspPort(endpoint));
++  }
++});
++
++test('SITL pilot maps AUX1/2 without accepting arbitrary channels, non-finite or out-of-range values', () => {
++  assert.deepEqual(controls({ ...sticks, arm: true, angle: true, aux: [0, 0, 1, 1] }),
++    { ...sticks, aux: [1, 1, -1, -1] });
++  assert.deepEqual(controls({ ...sticks, arm: 'true', angle: 1 }), { ...sticks, aux: [-1, -1, -1, -1] });
++  assert.deepEqual(controls(neutral()), neutral());
++  for (const field of Object.keys(sticks)) {
++    for (const invalid of [NaN, Infinity, -Infinity, '0', null, -1.01, 1.01, undefined]) {
++      assert.throws(() => controls({ ...sticks, [field]: invalid }));
++    }
++  }
++  assert.throws(() => controls({ ...sticks, throttle: -.01 }));
++});
++
++test('SITL pilot requests ARM without mutating FC state and cancels an unacknowledged request', () => {
++  const quad = drone(), tx = new Radio(quad);
++  assert.equal(tx.arm(), false);
++  tx.ready = true;
++  tx.sample(rc(), false);
++  assert.equal(tx.arm(), true);
++  assert.equal(quad.armed, false);
++  assert.deepEqual(controls(tx.sample(rc(), false)).aux, [1, 1, -1, -1]);
++  tx.mode = 'acro';
++  assert.equal(tx.sample(rc(), false).angle, false);
++  quad.time += 2;
++  assert.equal(tx.sample(rc(), false).arm, false);
++  quad.crashed = true;
++  assert.equal(tx.arm(), false);
++  quad.crashed = false;
++  quad.battery.fraction = 0;
++  assert.equal(tx.arm(), false);
++});
++
++test('SITL pause preserves the radio, USB removal loses it and reconnection with CH5 high cannot arm', () => {
++  const quad = drone(), tx = new Radio(quad);
++  tx.ready = true;
++  tx.sample(rc(), false);
++  assert.equal(tx.arm(), true);
++  quad.armed = true;
++  const paused = tx.sample(rc(true, true), true);
++  assert.equal(paused.paused, true);
++  assert.equal(paused.loss, false);
++  const lost = tx.sample(rc(false), false);
++  assert.equal(lost.loss, true);
++  assert.equal(lost.arm, false);
++  assert.equal(tx.arm(), false);
++  assert.equal(tx.sample(rc(true, true), false).loss, false);
++  assert.equal(tx.arm(), false);
++  tx.sample(rc(), false);
++  assert.equal(tx.arm(), true);
++  tx.reset();
++  assert.equal(tx.ready, false);
++  assert.equal(tx.armed, false);
++});
++
++test('SITL applies FC samples in the pad frame, preserves Three objects and integrates charge once', () => {
++  const quad = drone();
++  const { pos, vel, omega, quat } = quad;
++  applySample(quad, snapshot(5), frame, .5);
++  assert.ok(quad.pos === pos && quad.vel === vel && quad.omega === omega && quad.quat === quat);
++  assert.ok(pos.distanceTo(new Vector3(5, 9, 24)) < 1e-8);
++  assert.ok(vel.distanceTo(new Vector3(-1, 3, -2)) < 1e-8);
++  assert.deepEqual(omega.toArray(), [-3, -4, -2]);
++  assert.ok(new Vector3(0, 0, -1).applyQuaternion(quat).distanceTo(new Vector3(-1, 0, 0)) < 1e-8);
++  assert.equal(quad.armed, true);
++  assert.equal(quad.motor, .4);
++  assert.equal(quad.time, 5);
++  assert.equal(quad.flightTime, .5);
++  assert.equal(quad.battery.usedMah, 2);
++  assert.equal(quad.battery.current, 14.4);
++  assert.equal(quad.battery.voltage, 24.7);
++  const next = snapshot(5.5);
++  next.fcTelemetry.batteryMah = 5;
++  applySample(quad, next, frame, .5);
++  assert.equal(quad.battery.usedMah, 5);
++  assert.equal(quad.battery.fraction, 1 - 5 / 1400);
++  const stop = { ...snapshot(6), batteryCurrentA: 0, motorCmd: [0, 0, 0, 0], fcTelemetry: null };
++  applySample(quad, stop, frame, .5);
++  assert.equal(quad.armed, false);
++  assert.equal(quad.flightTime, 1);
++  assert.equal(quad.battery.usedMah, 5);
++  applySample(quad, { ...snapshot(6.5), batteryCurrentA: 20 }, frame, 300);
++  assert.equal(quad.battery.fraction, 0);
++  assert.equal(quad.battery.empty, true);
++});
++
++test('SITL race samples use monotonic simulation time, ignoring duplicate and stale states', () => {
++  const quad = drone(), samples = [];
++  const link = Object.assign(Object.create(FlightLink.prototype), {
++    ready: true, quad, radio: new Radio(quad), world: {}, basis: frame, state: snapshot(4.5),
++    timer: () => ({ sample: (_pos, dt) => samples.push(dt) }),
++  });
++  for (const t of [4.5, 4.75, 4.75, 4.25, 5.25]) link.receive('state', snapshot(t));
++  assert.deepEqual(samples, [.25, .5]);
++  assert.equal(quad.time, 5.25);
++  assert.equal(quad.flightTime, .75);
++});
++
++test('Savok keeps the Classic time-trial key, splits SITL by course and class', () => {
++  const classic = { id: 'stadium', mm: 200 };
++  const sitl = { ...classic, sitl: true };
++  assert.equal(recordKey(classic), 'quadro.savok.tt.v1.200.stadium');
++  assert.equal(new Set([classic, sitl, { ...sitl, id: 'courtyard' }, { ...sitl, mm: 75 }].map(recordKey)).size, 4);
++});
+diff --git a/tests/unit/bf-profiles.test.js b/tests/unit/bf-profiles.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..379b062819dc616fc49aab4a8b13d4ed651066a0
+--- /dev/null
++++ b/tests/unit/bf-profiles.test.js
+@@ -0,0 +1,75 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import { dirname, join } from 'node:path';
++import { prepareQuad, profileInfo } from '../../tools/betaflight/profiles.mjs';
++import { fleet } from '../../src/fleet/catalog.js';
++import { droneSpec } from '../../src/fleet/specs.js';
++
++async function workspace(t) {
++  const temp = await mkdtemp(join(tmpdir(), 'quadro parts '));
++  t.after(() => rm(temp, { recursive: true, force: true }));
++  const ofs = join(temp, 'source');
++  // Unit fixture for the unmodified files copied from an installed OFS tree.
++  // This test checks wiring only. The native smoke must load real parts.
++  for (const rel of ['README.md', 'imus/tdk-icm-42688p.toml', 'imus/opendrone-imu.toml',
++    'barometers/opendrone-baro.toml', 'vtx/opendrone-smartaudio-1w.toml', 'vtx/opendrone-smartaudio-400.toml']) {
++    const path = join(ofs, 'library', rel);
++    await mkdir(dirname(path), { recursive: true });
++    await writeFile(path, rel);
++  }
++  return { dir: join(temp, 'runtime'), ofs };
++}
++
++const value = (text, key) => JSON.parse(text.split('\n').find(s => s.startsWith(key + ' = ')).slice(key.length + 3));
++
++test('Betaflight fleet uses all-up masses, X geometry, matching ESC telemetry, AETR and separate EEPROM keys', async t => {
++  const { dir, ofs } = await workspace(t);
++  const files = new Set();
++  for (const { id } of fleet) {
++    const file = await prepareQuad({ dir, ofs, droneId: id });
++    files.add(file);
++    const quad = await readFile(file, 'utf8');
++    const spec = droneSpec(id);
++    const profile = profileInfo(id);
++    const diff = await readFile(join(dirname(file), value(quad, 'betaflight_diff')), 'utf8');
++    const part = kind => readFile(join(dir, 'library', kind, value(quad, 'frame') + '.toml'), 'utf8');
++    const battery = await part('batteries');
++    const frame = await part('frames');
++    const motor = await part('motors');
++    const [x, y] = value(frame, 'motor_positions_frd_m')[0];
++    assert.equal(value(frame, 'mass_kg'), spec.massG / 1000);
++    assert.ok(Math.abs(2000 * Math.hypot(x, y) - (spec.mm || 200)) < 1e-8);
++    assert.equal(value(battery, 'cells'), spec.cells);
++    assert.equal(value(battery, 'capacity_mah'), spec.capacityMah ?? 1500);
++    assert.equal(value(battery, 'ocv_table')[0][1], 0);
++    assert.equal(value(diff, 'set motor_poles'), 2 * value(motor, 'pole_pairs'));
++    assert.equal(value(diff, 'set force_battery_cell_count'), spec.cells);
++    assert.equal(value(diff, 'set bat_capacity'), profile.capacityMah);
++    assert.match(diff, /map AETR1234\n/);
++    assert.match(diff, /aux 0 0 0 1700 2100 0 0\naux 1 1 1 1700 2100 0 0/);
++    assert.match(diff, /set serialrx_provider = CRSF/);
++    assert.match(diff, /set osd_displayport_device = MSP/);
++    assert.match(diff, /set failsafe_procedure = DROP/);
++    assert.match(quad, /\[fc\]\nkind = "sitl"/);
++    assert.match(quad, /\[radio\]\nkind = "elrs"/);
++    assert.equal(value(quad, 'yaw_deg'), 0);
++    const above = await prepareQuad({ dir, ofs, droneId: id, groundOffset: 12.5 });
++    assert.equal(above, file);
++    const position = value(await readFile(above, 'utf8'), 'position_ned_m');
++    assert.deepEqual(position.slice(0, 2), [0, 0]);
++    assert.ok(Math.abs(position[2] + 12.505 + profile.height) < 1e-6);
++    assert.equal(await readFile(join(dirname(file), value(quad, 'betaflight_diff')), 'utf8'), diff);
++  }
++  assert.equal(files.size, fleet.length);
++});
++
++test('Betaflight profile selection rejects paths, coercion and invalid ground height', async () => {
++  for (const bad of [null, '../void', 'constructor', ['void'], '__proto__', '', undefined]) {
++    assert.throws(() => profileInfo(bad), /Unknown/);
++  }
++  for (const bad of [NaN, Infinity, -1, 5001, '12']) {
++    await assert.rejects(prepareQuad({ droneId: 'void', groundOffset: bad }), /groundOffset/);
++  }
++});
+diff --git a/tests/unit/bf-setup.test.js b/tests/unit/bf-setup.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..9c9ae97dfcc48dafc2eaab1d8e17ef2f8f66c96d
+--- /dev/null
++++ b/tests/unit/bf-setup.test.js
+@@ -0,0 +1,74 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { spawnSync } from 'node:child_process';
++import { mkdtempSync, mkdirSync, existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
++import { join } from 'node:path';
++import { tmpdir } from 'node:os';
++import { fileURLToPath } from 'node:url';
++import { assertInstalled, BF_TAG, nativeEnv, nativePaths } from '../../tools/betaflight/paths.mjs';
++
++const cli = fileURLToPath(new URL('../../tools/betaflight/setup.mjs', import.meta.url));
++
++function privateTree(t) {
++  const temp = mkdtempSync(join(tmpdir(), 'quadro setup-'));
++  t.after(() => rmSync(temp, { recursive: true, force: true }));
++  return nativePaths(join(temp, 'QUADRO SIM'));
++}
++
++function run(paths, args) {
++  return spawnSync(process.execPath, [cli, ...args], {
++    encoding: 'utf8',
++    env: { ...process.env, PATH: '', QUADRO_BF_HOME: paths.root },
++    timeout: 5000,
++  });
++}
++
++test('SITL paths isolate build, firmware data and Vite assets', t => {
++  const paths = privateTree(t);
++  assert.equal(paths.data, join(paths.root, 'data', BF_TAG));
++  assert.ok(!paths.data.startsWith(paths.runtime));
++  assert.throws(() => nativePaths('relative/path'));
++  assert.throws(() => nativePaths(fileURLToPath(new URL('../../tools', import.meta.url))));
++  if (process.platform !== 'win32') {
++    symlinkSync(fileURLToPath(new URL('../../tools', import.meta.url)), paths.root);
++    assert.throws(() => nativePaths(join(paths.root, 'build')));
++  }
++  assert.throws(() => nativePaths(paths.root + '" --whatever'));
++  assert.throws(() => nativeEnv({ sitl: 'runner --extra' }));
++});
++
++test('SITL launch is pinned, quotes spaces and uses only loopback', t => {
++  const paths = privateTree(t);
++  const env = nativeEnv(paths);
++  assert.equal(env.OFS_SITL_LAUNCH, '"' + paths.sitl + '"');
++  assert.equal(env.OFS_SITL_CLEANUP, '/usr/bin/true');
++  assert.ok(!('OFS_LIBRARY' in env));
++  assert.equal(env.OFS_SITL_HOST, '127.0.0.1');
++  assert.equal(env.OFS_SITL_REPLY_IP, '127.0.0.1');
++  assert.equal(env.QUADRO_CHILD_ONLY, '1');
++});
++
++test('Native diagnostics do not install anything or open a network session', t => {
++  const paths = privateTree(t);
++  const info = run(paths, ['--paths']);
++  assert.equal(info.status, 0, info.stderr);
++  assert.deepEqual(JSON.parse(info.stdout), paths);
++  assert.equal(run(paths, ['--doctor']).status, 1);
++  assert.equal(run(paths, ['--unknown']).status, 1);
++  assert.throws(() => assertInstalled(paths), /Betaflight SITL/);
++  assert.equal(existsSync(paths.root), false);
++});
++
++test('Setup never overwrites an unknown runtime or a saved EEPROM', t => {
++  const paths = privateTree(t);
++  mkdirSync(paths.data, { recursive: true });
++  mkdirSync(paths.runtime);
++  const eeprom = join(paths.data, 'eeprom.bin');
++  writeFileSync(eeprom, 'existing');
++  writeFileSync(paths.manifest, '{}');
++  const result = run(paths, []);
++  assert.equal(result.status, 1);
++  assert.equal(readFileSync(paths.manifest, 'utf8'), '{}');
++  assert.equal(readFileSync(eeprom, 'utf8'), 'existing');
++  assert.doesNotMatch(result.stdout, /git version/);
++});
+diff --git a/tests/unit/bf-world.test.js b/tests/unit/bf-world.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..d9130b71dbf800c72ac14ccdc8b9812a13dd8675
+--- /dev/null
++++ b/tests/unit/bf-world.test.js
+@@ -0,0 +1,101 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { Raycaster, Vector3 } from 'three';
++import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
++import { transform } from '../../map-editor/src/race/course.js';
++import { boxes } from '../../map-editor/src/race/shapes.js';
++import { worldBoxes } from '../../map-editor/src/model.js';
++import { encodeWorld, makeFrame } from '../../src/betaflight/world.js';
++import { prepareWorld } from '../../tools/betaflight/world.mjs';
++
++const close = (u, v) => assert.ok(u.distanceTo(v) < 1e-5, u.toArray() + ' vs ' + v.toArray());
++const flat = { getHeight: () => 0 };
++const spawn = { x: 8, ground: 3, z: -13, yaw: 90 };
++
++async function temp(t) {
++  const dir = await mkdtemp(join(tmpdir(), 'quadro-world-'));
++  t.after(() => rm(dir, { recursive: true, force: true }));
++  return dir;
++}
++
++async function readScene(t, data) {
++  const dir = await temp(t);
++  const toml = await readFile(await prepareWorld({ dir, data }), 'utf8');
++  assert.match(toml, /file = "quadro\.glb"/);
++  const bytes = await readFile(join(dir, 'quadro.glb'));
++  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
++  // Undo the file's OFS mesh placement, using its clockwise NED angle.
++  const heading = Number(toml.match(/heading_deg = (.+)/)[1]) * Math.PI / 180;
++  scene.rotation.y = Math.PI / 2 - heading;
++  scene.position.set(spawn.x, spawn.ground - data.groundOffset, spawn.z);
++  scene.updateMatrixWorld(true);
++  return { scene, toml };
++}
++
++test('SITL · NED world, FRD body, quaternion and rotated elevated launch pad', () => {
++  const frame = makeFrame(spawn, 7);
++  const v = new Vector3(1, 2, -3);
++  close(frame.position(v), new Vector3(7, -1, -15));
++  close(frame.velocity(v), new Vector3(-1, 3, -2));
++  close(frame.rates(v), new Vector3(2, 3, -1));
++  const front = new Vector3(0, 0, -1);
++  const s = Math.SQRT1_2;
++  const pitchUp = frame.attitude({ x: 0, y: s, z: 0, w: s });
++  close(front.clone().applyQuaternion(pitchUp), new Vector3(0, 1, 0));
++  const yawRight = frame.attitude({ x: 0, y: 0, z: s, w: s });
++  close(front.clone().applyQuaternion(yawRight), front);
++  const rollRight = frame.attitude({ x: s, y: 0, z: 0, w: s });
++  close(new Vector3(1, 0, 0).applyQuaternion(rollRight), new Vector3(0, -1, 0));
++});
++
++test('SITL · rotated stadium ladder retains all openings and side panels in the RF mesh', async t => {
++  const gate = { type: '11-champ-ladder', x: -18, y: .03, z: 23, yaw: -71, k: 1.15 };
++  const colliders = worldBoxes(gate, gate.y, boxes(gate.type));
++  const data = encodeWorld({ colliders, terrain: flat }, spawn);
++  const { scene, toml } = await readScene(t, JSON.parse(JSON.stringify(data)));
++  assert.match(toml, /name = "light"/);
++  assert.match(toml, /position_ned_m = \[0.0, 0.0, -4.7\]/);
++  for (const slot of [0, 1, 2]) {
++    const g = transform(gate, { slot }, flat);
++    const normal = new Vector3(...g.normal);
++    const origin = new Vector3(...g.center).addScaledVector(normal, -1);
++    const hit = new Raycaster(origin, normal, 0, 2);
++    assert.equal(hit.intersectObject(scene).length, 0);
++    hit.ray.origin.addScaledVector(new Vector3(...g.right), g.w / 2 + .08);
++    assert.ok(hit.intersectObject(scene).length > 0);
++  }
++});
++
++test('SITL · terrain preserves cell diagonal and the valley below the launch pad', async t => {
++  const terrain = { size: 2, res: 2, heights: new Float32Array([-6, 2, 0, 3]) };
++  const data = encodeWorld({ colliders: [], terrain }, spawn);
++  assert.ok(spawn.ground - data.groundOffset < -6);
++  const { scene, toml } = await readScene(t, data);
++  assert.match(toml, /name = "terrain"/);
++  const ray = new Raycaster(new Vector3(-.5, 6, -.5), new Vector3(0, -1, 0));
++  close(ray.intersectObject(scene)[0].point, new Vector3(-.5, -2.5, -.5));
++});
++
++test('SITL · invalid or oversized geometry is rejected before any files are written', async t => {
++  const dir = await temp(t);
++  const valid = encodeWorld({ colliders: [], terrain: flat }, spawn);
++  for (const bad of [
++    { spawn: [0, 0, 0, '0\nfile = "/unexpected"'] },
++    { groundOffset: NaN }, { boxes: [[0, 0, 0, 1, -1, 1, 0]] },
++    { grid: { n: 448, size: 1, heights: [] } }, { boxes: Array(33334).fill(null) },
++  ]) await assert.rejects(prepareWorld({ dir, data: { ...valid, ...bad } }), RangeError);
++  assert.deepEqual(await readdir(dir), []);
++  const path = await prepareWorld({ dir, data: valid });
++  assert.doesNotMatch(await readFile(path, 'utf8'), /meshes/);
++});
++
++test('SITL · only the new pad is sent when reusing the city or a height field', () => {
++  const world = {colliders:[], terrain:{heights:[2,4,0,1],res:2,size:8}};
++  const spawn = {x:3,ground:4,z:2,yaw:25};
++  const full = encodeWorld(world,spawn);
++  assert.deepEqual(encodeWorld(world,spawn,true), {spawn:full.spawn,groundOffset:full.groundOffset});
++  assert.equal(encodeWorld(world,{...spawn,ground:1},true).groundOffset,2);
++});
+diff --git a/tools/betaflight/.gitignore b/tools/betaflight/.gitignore
+new file mode 100644
+index 0000000000000000000000000000000000000000..2ccbe4656c6078ded72491cf2ee9c5ec20219624
+--- /dev/null
++++ b/tools/betaflight/.gitignore
+@@ -0,0 +1 @@
++/node_modules/
+diff --git a/tools/betaflight/bridge.mjs b/tools/betaflight/bridge.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..151b3f368f854a41d94fd8e2a9486e0a7e451b28
+--- /dev/null
++++ b/tools/betaflight/bridge.mjs
+@@ -0,0 +1,192 @@
++import { readFile } from 'node:fs/promises';
++import { join } from 'node:path';
++import { WebSocketServer } from 'ws';
++import { Engine } from './engine.mjs';
++import { controls, local, neutral } from './contract.mjs';
++import { openConfigurator } from './msp.mjs';
++import { assertInstalled } from './paths.mjs';
++
++const base = '/__quadro_bf/';
++const limit = 8 * 1024 * 1024;
++
++// Only a single, local same-origin pilot. No shell, path, arbitrary gRPC,
++// arbitrary port, file upload or development hook in the application API.
++export function attach(server) {
++  const http = server.httpServer;
++  if (!http) return;
++  const wss = new WebSocketServer({noServer:true, maxPayload:limit, perMessageDeflate:false});
++  let owner = null;
++  server.middlewares.use((req,res,next) => {
++    if (!req.url?.startsWith(base)) return next();
++    const reply = (code,type,bytes) => {
++      res.writeHead(code, {'Content-Type':type, 'Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin'});
++      res.end(bytes);
++    };
++    if (req.method !== 'GET' || !local(req)) return reply(403,'text/plain','Local only');
++    try {
++      const paths = assertInstalled();
++      if (req.url === base+'status') return reply(200,'application/json',JSON.stringify({ready:true, busy:!!owner}));
++      if (req.url === base+'font.png') {
++        readFile(join(paths.ofs,'godot/ui/osd_font.png')).then(bytes => reply(200,'image/png',bytes),
++          () => reply(404,'text/plain','Missing font'));
++        return;
++      }
++    } catch { return reply(503,'application/json','{"ready":false}'); }
++    reply(404,'text/plain','Not found');
++  });
++  const upgrade = (req,socket,head) => {
++    if (req.url !== base+'flight') return;
++    if (!local(req,true) || owner) return socket.destroy();
++    let paths;
++    try { paths = assertInstalled(); } catch { return socket.destroy(); }
++    wss.handleUpgrade(req,socket,head, ws => {
++      owner = ws;
++      serve(ws,paths).catch(e => console.error('[SITL]',e)).finally(() => { owner = null; });
++    });
++  };
++  http.on('upgrade',upgrade);
++  const close = () => {
++    http.off('upgrade',upgrade);
++    owner?.terminate();
++    wss.close();
++  };
++  http.once('close',close);
++  // A WS may otherwise keep the preview server alive on shutdown.
++  server.watcher?.once('close', () => owner?.terminate());
++}
++
++async function serve(ws,paths) {
++  const engine = new Engine(paths);
++  let gen = 0, ready = false, paused = true, loss = false, idle = 0;
++  let closed = false, lastInput = Date.now(), msp, port, motors = false, requireLow = true;
++  let pending = Promise.resolve();
++  let resolveClosed;
++  const finished = new Promise(resolve => { resolveClosed = resolve; });
++  function send(type,value) {
++    if (!closed && ws.readyState === 1) ws.send(JSON.stringify({gen,type,value}));
++  }
++  function stop(error) {
++    if (closed) return;
++    if (error) {
++      console.error('[QUADRO/SITL]',error.message,engine.lastLog || '');
++      send('failure', String(error.details || error.message).slice(0,320));
++    }
++    closed = true;
++    ws.close();
++    resolveClosed();
++  }
++  function enqueue(fn) {
++    pending = pending.then(() => closed ? null : fn()).catch(stop);
++  }
++  function radio(off) {
++    if (loss === off) return;
++    loss = off;
++    requireLow = true;
++    if (!off) engine.sticks(neutral());
++    enqueue(() => off ? engine.call('injectFault',{radioLinkLoss:{}}) : engine.call('clearFaults'));
++  }
++  function receive(type,value) {
++    if (!ready || closed) return;
++    if (type === 'state') {
++      motors = value.motorCmd.some(n => n > .001);
++      if (ws.bufferedAmount > 128*1024 || (paused && !value.running)) return;
++    }
++    if (type === 'event' && value.kind === 2) {
++      requireLow = true;
++      engine.sticks(neutral());
++    }
++    send(type,value);
++  }
++  // Active frames already prove liveness. A big load or a blocked WebGL
++  // renderer must not be mistaken for a disconnected pilot during reset.
++  let seen = Date.now(), geometry;
++  ws.on('pong', () => { seen = Date.now(); });
++  const heartbeat = setInterval(() => {
++    if (!ready || (!msp && !paused) || ws.readyState !== 1) return;
++    if (Date.now() - seen > 90000) return ws.terminate();
++    if (Date.now() - seen > 10000) ws.ping();
++  }, 15000);
++  const check = setInterval(() => {
++    if (!gen && Date.now()-lastInput > 120000) return stop(new Error('Map upload timeout'));
++    if (!ready || msp || paused) return;
++    if (Date.now()-lastInput > 1500 && !loss) {
++      radio(true);
++      send('lost',true);
++    }
++    if (Date.now()-lastInput > 30000) stop(new Error('Pilot input timeout'));
++  },250);
++  ws.on('error', stop);
++  ws.on('close', code => {
++    if (!closed && code === 1006) console.warn('[QUADRO/SITL] Pilot socket disconnected');
++    stop();
++  });
++  ws.on('message', (raw,binary) => {
++    if (closed) return;
++    try {
++      if (binary) throw new Error('Expected JSON');
++      seen = Date.now();
++      const p = JSON.parse(raw.toString());
++      if (p.type === 'load') {
++        if (p.gen !== gen+1 || (gen && !ready)) throw new Error('Invalid load');
++        if (!gen) geometry = { boxes:p.world.boxes, grid:p.world.grid };
++        const world = { ...geometry, spawn:p.world.spawn, groundOffset:p.world.groundOffset };
++        gen = p.gen;
++        ready = false;
++        paused = requireLow = true;
++        loss = motors = false;
++        msp?.close();
++        msp = null;
++        enqueue(async () => {
++          if (!engine.client) await engine.connect();
++          if (closed) return;
++          const boot = await engine.load(p.drone,world);
++          if (closed) return;
++          port = boot.port;
++          engine.listen(receive,stop);
++          seen = lastInput = Date.now();
++          ready = true;
++          send('ready',boot);
++        });
++        return;
++      }
++      if (!ready || p.gen !== gen || raw.length > 1024) return;
++      if (p.type === 'control') {
++        const sample = controls(p);
++        lastInput = Date.now();
++        if (msp) return;
++        radio(p.loss === true);
++        if (!loss) {
++          if (sample.aux[0] < 0) requireLow = false;
++          engine.sticks(requireLow ? neutral() : sample);
++        }
++        if (paused !== !!p.paused) {
++          paused = !!p.paused;
++          const op = paused ? 'pause' : 'start';
++          enqueue(() => engine.call(op));
++        }
++      } else if (p.type === 'config' && !idle) {
++        idle = 1;
++        enqueue(async () => {
++          if (p.open && !msp && !motors && !loss && !paused) {
++            engine.sticks(neutral());
++            requireLow = true;
++            msp = await openConfigurator(port);
++          } else if (!p.open) {
++            msp?.close();
++            msp = null;
++            lastInput = Date.now();
++          }
++          idle = 0;
++          send('config',msp ? {url:msp.url, tcp:'tcp://127.0.0.1:'+port} : null);
++        });
++      }
++    } catch (e) { stop(e); }
++  });
++  await finished;
++  clearInterval(check);
++  clearInterval(heartbeat);
++  engine.cancel();
++  await pending;
++  msp?.close();
++  await engine.close();
++}
+diff --git a/tools/betaflight/contract.mjs b/tools/betaflight/contract.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..388352f3270b422cf3bd57d280f5eac755184578
+--- /dev/null
++++ b/tools/betaflight/contract.mjs
+@@ -0,0 +1,31 @@
++export function modelId(id) {
++  if (!['void','type-r','solovey','moth26','pyro','vader'].includes(id)) throw new Error('Unknown aircraft');
++  return id;
++}
++export function mspPort(address) {
++  const match = /^tcp:\/\/127\.0\.0\.1:(\d{1,5})$/.exec(address);
++  const port = Number(match?.[1]);
++  if (!port || port > 65535) throw new Error('No local Betaflight Configurator endpoint');
++  return port;
++}
++
++export function neutral() {
++  return {roll:0, pitch:0, yaw:0, throttle:0, aux:[-1,-1,-1,-1]};
++}
++export function controls(value) {
++  function stick(v,min=-1) {
++    if (!Number.isFinite(v) || v < min || v > 1) throw new Error('Invalid channel');
++    return v;
++  }
++  const {roll,pitch,yaw,throttle,arm,angle} = value;
++  return {roll:stick(roll), pitch:stick(pitch), yaw:stick(yaw), throttle:stick(throttle,0),
++    aux:[arm === true ? 1 : -1, angle === true ? 1 : -1, -1, -1]};
++}
++
++export function local(req, socket = false) {
++  const { remoteAddress, localPort } = req.socket;
++  if (!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(remoteAddress)) return false;
++  const { host, origin } = req.headers;
++  return ['localhost','127.0.0.1','[::1]'].some(name => host === name + ':' + localPort) &&
++    ((!socket && !origin) || origin === 'http://' + host || origin === 'https://' + host);
++}
+diff --git a/tools/betaflight/engine.mjs b/tools/betaflight/engine.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ef11aad0c7e907ee7fd18b83685e552d42ebc8a8
+--- /dev/null
++++ b/tools/betaflight/engine.mjs
+@@ -0,0 +1,138 @@
++import { spawn } from 'node:child_process';
++import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
++import { join } from 'node:path';
++import { setTimeout as sleep } from 'node:timers/promises';
++import { once } from 'node:events';
++import grpc from '@grpc/grpc-js';
++import loader from '@grpc/proto-loader';
++import { nativeEnv } from './paths.mjs';
++import { prepareQuad, profileInfo } from './profiles.mjs';
++import { prepareWorld } from './world.mjs';
++import { modelId, mspPort, neutral } from './contract.mjs';
++
++// One owned OFS server. The renderer never chooses executable paths or gRPC methods.
++export class Engine {
++  constructor(paths) {
++    this.paths = paths;
++    this.streams = new Set();
++    this.calls = new Set();
++  }
++
++  async connect() {
++    const { data, sim, proto } = this.paths;
++    await mkdir(data, { recursive:true, mode:0o700 });
++    this.work = await mkdtemp(join(data, 'run-'));
++    const portFile = join(this.work, 'port');
++    const child = this.child = spawn(sim, [
++      '--listen', '127.0.0.1:0', '--port-file', portFile, '--data-dir', data,
++    ], { cwd:this.work, env:nativeEnv(this.paths), stdio:['ignore','ignore','pipe'] });
++    this.onExit = () => { if (child.exitCode == null) child.kill('SIGTERM'); };
++    process.once('exit', this.onExit);
++    child.stderr.on('data', chunk => { this.lastLog = ((this.lastLog || '') + chunk).slice(-2000); });
++    child.on('error', e => { this.error = e; });
++    child.once('exit', code => {
++      this.error ??= new Error('ofs-sim closed (' + code + ') ' + (this.lastLog || ''));
++    });
++    let port;
++    for (let i=0; i<200; i++) {
++      if (this.cancelled) throw new Error('Pilot left');
++      if (this.error) throw this.error;
++      port = Number(await readFile(portFile, 'utf8').catch(() => ''));
++      if (port) break;
++      await sleep(50);
++    }
++    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('ofs-sim port timeout');
++    const { Sim } = grpc.loadPackageDefinition(loader.loadSync(proto, {
++      defaults:true, longs:Number, enums:Number, keepCase:false,
++    })).ofs.v1;
++    this.client = new Sim('127.0.0.1:' + port, grpc.credentials.createInsecure(), { 'grpc.enable_http_proxy':0 });
++    const hello = await this.call('handshake', {protocolVersion:18});
++    if (hello.protocolVersion !== 18) throw new Error('Expected OFS protocol 18');
++    return hello;
++  }
++
++  call(name, message = {}, ms = 10000) {
++    if (this.cancelled && name !== 'unload') return Promise.reject(new Error('Pilot left'));
++    return new Promise((resolve, reject) => {
++      const rpc = this.client[name](message, {deadline:Date.now()+ms}, (err, result) => {
++        this.calls.delete(rpc);
++        if (err) reject(err);
++        else resolve(result);
++      });
++      this.calls.add(rpc);
++    });
++  }
++
++  cancel() {
++    this.cancelled = true;
++    for (const rpc of this.calls) rpc.cancel();
++    this.stopStreams();
++  }
++
++  async load(id, data, realtime = true) {
++    this.stopStreams();
++    const droneId = modelId(id);
++    const dir = join(this.paths.data, 'models', droneId);
++    await mkdir(dir, {recursive:true, mode:0o700});
++    const worldPath = await prepareWorld({dir, data});
++    const quadPath = await prepareQuad({dir, ofs:this.paths.ofs, droneId, groundOffset:data.groundOffset});
++    const reply = await this.call('load', {
++      quadPath, worldPath, seed:42, mode:realtime ? 2 : 1, overrunPolicy:1,
++      openLoopFc:false, stabilize:false, keepAlive:true,
++    }, 75000);
++    this.loaded = true;
++    const port = mspPort(reply.configuratorAddress); // no serial endpoint means no SITL
++    await this.call('setSticks', neutral());
++    // Start the sim clock disarmed. Do not spend race countdown time booting the FC.
++    const state = await this.call('run', {seconds:4.5}, 45000);
++    if (state.motorCmd.length !== 4 || !state.radio?.linkUp) throw new Error('FC or CRSF not ready');
++    return {port, state, hz:reply.baseHz, profile:profileInfo(droneId)};
++  }
++
++  stream(method, request, receive, failed) {
++    const stream = request ? this.client[method](request) : this.client[method]();
++    this.streams.add(stream);
++    stream.on('data', value => { if (this.streams.has(stream)) receive(value); });
++    stream.on('error', e => { if (this.streams.delete(stream)) failed(e); });
++    stream.on('end', () => { if (this.streams.delete(stream)) failed(new Error(method+' stream ended')); });
++    return stream;
++  }
++
++  listen(receive, failed) {
++    this.stream('watch', {}, e => {
++      if (e.kind === 3) failed(new Error(e.message));
++      else if ([2,4,5,13].includes(e.kind)) receive('event', e);
++    }, failed);
++    this.stream('streamOsd', {rateHz:50}, frame => receive('osd', frame), failed);
++    this.pilot = this.stream('pilot', null, state => receive('state', state), failed);
++    this.pilot.write({sticks:neutral(), stateRateHz:120});
++  }
++
++  sticks(sticks) {
++    if (this.pilot && !this.pilot.destroyed && !this.pilot.writableNeedDrain) this.pilot.write({sticks});
++  }
++
++  stopStreams() {
++    for (const stream of this.streams) {
++      this.streams.delete(stream);
++      stream.cancel();
++    }
++    this.pilot = null;
++  }
++
++  async close() {
++    this.stopStreams();
++    if (this.loaded) await this.call('unload', {}, 4000).catch(() => {});
++    this.client?.close();
++    const child = this.child;
++    if (child?.pid && child.exitCode == null && !child.signalCode) {
++      const stopped = once(child, 'exit').catch(() => {});
++      child.kill('SIGTERM');
++      const timeout = setTimeout(() => child.kill('SIGKILL'), 5000);
++      await stopped;
++      clearTimeout(timeout);
++    }
++    if (this.onExit) process.off('exit', this.onExit);
++    if (this.work) await rm(this.work, {force:true, recursive:true});
++  }
++}
+diff --git a/tools/betaflight/msp-test.mjs b/tools/betaflight/msp-test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..61c58a43f2be9bf0800e7cdb952299e374143068
+--- /dev/null
++++ b/tools/betaflight/msp-test.mjs
+@@ -0,0 +1,94 @@
++// Test-only MSP v1 client. The caller owns a disposable, disarmed lockstep
++// session and must never point this smoke test at a user's EEPROM.
++import assert from 'node:assert/strict';
++import { once } from 'node:events';
++import { createConnection } from 'node:net';
++
++const FC_VARIANT = 2, BOARD_INFO = 4, REBOOT = 68;
++const PID = 112, SET_PID = 202, EEPROM_WRITE = 250;
++
++function xor(bytes) {
++  return bytes.reduce((sum, byte) => sum ^ byte, 0);
++}
++
++async function withSitl(port, advance, run) {
++  assert.ok(Number.isInteger(port) && port > 0 && port <= 65535, 'Invalid MSP port');
++  const tcp = createConnection({ host: '127.0.0.1', port });
++  let input = Buffer.alloc(0), failure;
++  tcp.setNoDelay(true);
++  tcp.on('error', error => { failure = error; });
++  tcp.on('data', chunk => {
++    if (chunk.length + input.length > 8192) tcp.destroy(new Error('Oversized MSP reply'));
++    else input = Buffer.concat([input, chunk]);
++  });
++
++  function send(command, payload = []) {
++    const body = Buffer.from([payload.length, command, ...payload]);
++    tcp.write(Buffer.concat([Buffer.from('$M<'), body, Buffer.from([xor(body)])]));
++  }
++
++  async function request(command, payload) {
++    if (failure || tcp.destroyed) throw failure ?? new Error('MSP disconnected');
++    send(command, payload);
++    // SITL cannot process UART bytes while simulated time stands still.
++    for (let i = 0; i < 500; i++) {
++      await advance(0.01);
++      while (input.length >= 6) {
++        const size = input[3] + 6;
++        if (input.length < size) break;
++        const frame = input.subarray(0, size);
++        input = input.subarray(size);
++        assert.equal(frame.toString('ascii', 0, 2), '$M', 'Invalid MSP header');
++        assert.equal(xor(frame.subarray(3)), 0, 'Invalid MSP checksum');
++        if (frame[4] !== command) continue;
++        assert.equal(frame[2], 62, 'MSP rejected command ' + command);
++        return frame.subarray(5, size - 1);
++      }
++      if (failure || tcp.destroyed) throw failure ?? new Error('MSP disconnected');
++    }
++    throw new Error('MSP timeout for command ' + command);
++  }
++
++  try {
++    await once(tcp, 'connect', { signal: AbortSignal.timeout(5000) });
++    assert.equal((await request(FC_VARIANT)).toString('ascii'), 'BTFL');
++    assert.equal((await request(BOARD_INFO)).toString('ascii', 0, 4), 'SITL');
++    return await run(request, send);
++  } finally {
++    tcp.destroy();
++  }
++}
++
++export async function verifyPid({ port, advance, reload, rebootCount = 0 }) {
++  const { original, changed } = await withSitl(port, advance, async (request, send) => {
++    const original = await request(PID);
++    assert.equal(original.length, 15, 'Unexpected MSP_PID layout');
++    const changed = Buffer.from(original);
++    changed[0] += original[0] >= 200 ? -1 : 1;
++    await request(SET_PID, changed);
++    await request(EEPROM_WRITE);
++    assert.deepEqual(await request(PID), changed, 'PID not applied');
++
++    // Keep the connection alive until the firmware has flushed its reply.
++    // The TCP socket may close before the reply arrives. Check the FC itself.
++    send(REBOOT);
++    for (let i = 0; i < 40; i++) {
++      const state = await advance(0.25);
++      if (state.fcRestarts === rebootCount + 1) return { original, changed };
++    }
++    throw new Error('MSP_REBOOT did not restart Betaflight');
++  });
++
++  await advance(1);
++  const afterReboot = await withSitl(port, advance, request => request(PID));
++  assert.deepEqual(afterReboot, changed, 'PID lost after reboot');
++  const afterReload = await withSitl(await reload(), advance, async request => {
++    const saved = await request(PID);
++    assert.deepEqual(saved, changed, 'PID lost after new session');
++    await request(SET_PID, original);
++    await request(EEPROM_WRITE);
++    assert.deepEqual(await request(PID), original, 'Could not restore initial PID');
++    return saved;
++  });
++  return { before: original[0], saved: changed[0], afterReboot: afterReboot[0], afterReload: afterReload[0] };
++}
+diff --git a/tools/betaflight/msp.mjs b/tools/betaflight/msp.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..3916e3014eda02268efedd0a420c03adf6c9ea11
+--- /dev/null
++++ b/tools/betaflight/msp.mjs
+@@ -0,0 +1,37 @@
++import { createConnection } from 'node:net';
++import { once } from 'node:events';
++import { WebSocketServer } from 'ws';
++
++// The browser-based Betaflight App speaks binary WebSocket, SITL speaks TCP.
++// Only open this endpoint when the pilot explicitly requests configuration.
++export async function openConfigurator(port) {
++  const hub = new WebSocketServer({
++    host:'127.0.0.1', port:0, perMessageDeflate:false, maxPayload:65536,
++    verifyClient:({origin,req}) => origin === 'https://app.betaflight.com' &&
++      req.headers.host === '127.0.0.1:' + req.socket.localPort && hub.clients.size === 0,
++  });
++  hub.on('connection', ws => {
++    const tcp = createConnection({host:'127.0.0.1',port});
++    tcp.setNoDelay();
++    ws.on('message', (data, binary) => {
++      if (!binary || tcp.writableLength > 262144) return ws.terminate();
++      tcp.write(data);
++    });
++    tcp.on('data', data => {
++      if (ws.bufferedAmount > 262144) return ws.terminate();
++      if (ws.readyState === 1) ws.send(data);
++    });
++    tcp.on('error', () => ws.terminate());
++    tcp.on('close', () => ws.close());
++    ws.on('error', () => tcp.destroy());
++    ws.on('close', () => tcp.destroy());
++  });
++  await once(hub, 'listening');
++  return {
++    url:'ws://127.0.0.1:' + hub.address().port,
++    close() {
++      for (const client of hub.clients) client.terminate();
++      hub.close();
++    },
++  };
++}
+diff --git a/tools/betaflight/notes-profiles.md b/tools/betaflight/notes-profiles.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..ab7638a0c43721f1efbfe1dba11b0f0af0414806
+--- /dev/null
++++ b/tools/betaflight/notes-profiles.md
+@@ -0,0 +1,27 @@
++# Профили QUADRO для Betaflight SITL
++
++Выбранный в ангаре дрон определяет файл конфигурации и виртуальную EEPROM. Модель полёта получает полётную массу вместе с АКБ. Сухая масса повторно к ней не прибавляется. Источник основных характеристик — `src/fleet/specs.js`.
++
++| Модель | Диагональ, мм | Масса, г | АКБ | Винт | Оценка KV | Предел ESC на канал | ELRS |
++|---|---:|---:|---|---|---:|---:|---:|
++| MOTH26 | 75 | 60 | 1S 500 мА·ч | 40 мм | 20 500 | 6 А | 250 Гц |
++| PYRO | 130 | 120 | 3S 550 мА·ч | 3″ | 3 300 | 20 А | 250 Гц |
++| VOID | 200 | 800 | 6S 1400 мА·ч | 5″ | 1 750 | 60 А | 500 Гц |
++| TYPE-R | 200 | 800 | 6S 1400 мА·ч | 5″ | 1 750 | 60 А | 500 Гц |
++| VADER | 330 | 900 | 6S 2300 мА·ч | 7″ | 600 | 45 А | 250 Гц |
++| Соловей | 200 | 620 | 4S 1500 мА·ч | 120 мм | 2 100 | 40 А | 250 Гц |
++
++Для учебного «Соловья» диагональ, винт и ёмкость выбраны для симуляции. Они не меняют его допуск к гонкам. Диаметр винта MOTH26 принят по внешнему контуру модели. Геометрия элементов защиты и аэродинамика воздушных каналов отдельно не моделируются.
++
++## Расчёт и ограничения
++
++- Каждая рама имеет четыре точки контакта и четыре мотора в порядке Betaflight Quad X. Сферы по окружностям пропеллеров и центральная сфера описывают габарит. Старт расположен на 5 мм выше опор. OFS сам осаживает аппарат на поверхность.
++- Моменты инерции крена и тангажа оценены по формуле 0,30 × масса × квадрат радиуса луча. Для рыскания принят множитель 1,8. Параметры сопротивления выбраны по классу, целевой тяговооружённости и скорости. Тягу определяют обороты, диаметр и коэффициент тяги каждого винта. Жёсткого ограничителя скорости нет.
++- Параметры моторов, винтов, ESC, сопротивление АКБ и начальные настройки регуляторов служат приближениями до стендовых замеров. Это игровые пресеты. Переносить их на реальную аппаратуру нельзя.
++- Время работы зависит от тока и манёвров. Батарея учитывает ёмкость, омическую просадку и поляризацию. На последних 10% в кривую напряжения включена игровая имитация ограничения мощности до нуля. Это не измеренная кривая LiPo. Отдельный таймер разряда Classic здесь не применяется.
++- Профиль хранит начальные настройки UART2 для CRSF, UART3 для ESC, UART4 для MSP DisplayPort и UART5 для SmartAudio. AUX1 управляет ARM, AUX2 выбирает Angle. Заводской сценарий при потере управления — DROP. Настройки разрешено менять в Configurator. Если изменить назначение каналов или портов, управление и телеметрия в игре могут измениться.
++- При запуске обновляются сгенерированные TOML и начальный список настроек. EEPROM сохраняет изменения Configurator. У VOID и TYPE-R совпадает физика, но файлы EEPROM разные. OFS вычисляет каталог по пути к TOML и номеру слота симулятора. При другом пути, другой версии прошивки или занятом основном слоте доступна отдельная EEPROM. Для повторного использования настроек запускайте одну сессию из того же каталога данных.
++
++## Происхождение данных
++
++Из локальной установки [Open FPV Sim](https://github.com/hugowis/open-fpv-sim/tree/38b97ac167a1b81b3b6ea9607e791e601a0a5c42/library) при подготовке профиля копируются неизменённые описания IMU, барометра и SmartAudio, включая происхождение значений и файл README. Данные библиотеки Open FPV Sim распространяются на условиях [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Оценки создаваемых при запуске частей опираются на параметры QUADRO и подходы из этой библиотеки. Для профилей и их начальных настроек используется схема Open FPV Sim при указанной ревизии. Нативный прогон нужен для проверки совместимости с конкретной сборкой прошивки.
+diff --git a/tools/betaflight/package-lock.json b/tools/betaflight/package-lock.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..6389e838e21f268e38bc78176902fd7e145b47d5
+--- /dev/null
++++ b/tools/betaflight/package-lock.json
+@@ -0,0 +1,363 @@
++{
++  "name": "quadro-local-betaflight",
++  "version": "1.0.0",
++  "lockfileVersion": 3,
++  "requires": true,
++  "packages": {
++    "": {
++      "name": "quadro-local-betaflight",
++      "version": "1.0.0",
++      "dependencies": {
++        "@grpc/grpc-js": "^1.14.0",
++        "@grpc/proto-loader": "^0.8.0",
++        "ws": "^8.18.3"
++      }
++    },
++    "node_modules/@grpc/grpc-js": {
++      "version": "1.14.7",
++      "resolved": "https://registry.npmjs.org/@grpc/grpc-js/-/grpc-js-1.14.7.tgz",
++      "integrity": "sha512-W4W/fcBMGRVtG6dW2c7cw2mnpS3hvbBd+oQXjh2iYFTZDk1JJmcNqkM5KSaPubQpamlUUurrlb7G1s9NJeERmQ==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@grpc/proto-loader": "^0.8.0",
++        "@js-sdsl/ordered-map": "^4.4.2"
++      },
++      "engines": {
++        "node": ">=12.10.0"
++      }
++    },
++    "node_modules/@grpc/proto-loader": {
++      "version": "0.8.1",
++      "resolved": "https://registry.npmjs.org/@grpc/proto-loader/-/proto-loader-0.8.1.tgz",
++      "integrity": "sha512-wtF6h+DY6M3YaDBPAmvuuA6jV8Sif9MjtOI5euKFWRgCDl5PeDpPsHR9u2l6St5ceY8AZgoNDww5+HvEsXFsGg==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "lodash.camelcase": "^4.3.0",
++        "long": "^5.0.0",
++        "protobufjs": "^7.5.5",
++        "yargs": "^17.7.2"
++      },
++      "bin": {
++        "proto-loader-gen-types": "build/bin/proto-loader-gen-types.js"
++      },
++      "engines": {
++        "node": ">=6"
++      }
++    },
++    "node_modules/@js-sdsl/ordered-map": {
++      "version": "4.4.2",
++      "resolved": "https://registry.npmjs.org/@js-sdsl/ordered-map/-/ordered-map-4.4.2.tgz",
++      "integrity": "sha512-iUKgm52T8HOE/makSxjqoWhe95ZJA1/G1sYsGev2JDKUSS14KAgg1LHb+Ba+IPow0xflbnSkOsZcO08C7w1gYw==",
++      "license": "MIT",
++      "funding": {
++        "type": "opencollective",
++        "url": "https://opencollective.com/js-sdsl"
++      }
++    },
++    "node_modules/@protobufjs/aspromise": {
++      "version": "1.1.2",
++      "resolved": "https://registry.npmjs.org/@protobufjs/aspromise/-/aspromise-1.1.2.tgz",
++      "integrity": "sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ==",
++      "license": "BSD-3-Clause"
++    },
++    "node_modules/@protobufjs/base64": {
++      "version": "1.1.2",
++      "resolved": "https://registry.npmjs.org/@protobufjs/base64/-/base64-1.1.2.tgz",
++      "integrity": "sha512-AZkcAA5vnN/v4PDqKyMR5lx7hZttPDgClv83E//FMNhR2TMcLUhfRUBHCmSl0oi9zMgDDqRUJkSxO3wm85+XLg==",
++      "license": "BSD-3-Clause"
++    },
++    "node_modules/@protobufjs/codegen": {
++      "version": "2.0.5",
++      "resolved": "https://registry.npmjs.org/@protobufjs/codegen/-/codegen-2.0.5.tgz",
++      "integrity": "sha512-zgXFLzW3Ap33e6d0Wlj4MGIm6Ce8O89n/apUaGNB/jx+hw+ruWEp7EwGUshdLKVRCxZW12fp9r40E1mQrf/34g==",
++      "license": "BSD-3-Clause"
++    },
++    "node_modules/@protobufjs/eventemitter": {
++      "version": "1.1.1",
++      "resolved": "https://registry.npmjs.org/@protobufjs/eventemitter/-/eventemitter-1.1.1.tgz",
++      "integrity": "sha512-vW1GmwMZNnL+gMRaovlh9yZX74kc+TTU3FObkkurpMaRtBfLP3ldjS9KQWlwZgraRE0+dheEEoAxdzcJQ8eXZg==",
++      "license": "BSD-3-Clause"
++    },
++    "node_modules/@protobufjs/fetch": {
++      "version": "1.1.1",
++      "resolved": "https://registry.npmjs.org/@protobufjs/fetch/-/fetch-1.1.1.tgz",
++      "integrity": "sha512-GpptLrs57adMSuHi3VNj0mAF8dwh36LMaYF6XyJ6JMWlVsc+t42tm1HSEDmOs3A8fC9yyeisgLhsTVQokOZ0zw==",
++      "license": "BSD-3-Clause",
++      "dependencies": {
++        "@protobufjs/aspromise": "^1.1.1"
++      }
++    },
++    "node_modules/@protobufjs/float": {
++      "version": "1.0.2",
++      "resolved": "https://registry.npmjs.org/@protobufjs/float/-/float-1.0.2.tgz",
++      "integrity": "sha512-Ddb+kVXlXst9d+R9PfTIxh1EdNkgoRe5tOX6t01f1lYWOvJnSPDBlG241QLzcyPdoNTsblLUdujGSE4RzrTZGQ==",
++      "license": "BSD-3-Clause"
++    },
++    "node_modules/@protobufjs/path": {
++      "version": "1.1.2",
++      "resolved": "https://registry.npmjs.org/@protobufjs/path/-/path-1.1.2.tgz",
++      "integrity": "sha512-6JOcJ5Tm08dOHAbdR3GrvP+yUUfkjG5ePsHYczMFLq3ZmMkAD98cDgcT2iA1lJ9NVwFd4tH/iSSoe44YWkltEA==",
++      "license": "BSD-3-Clause"
++    },
++    "node_modules/@protobufjs/pool": {
++      "version": "1.1.0",
++      "resolved": "https://registry.npmjs.org/@protobufjs/pool/-/pool-1.1.0.tgz",
++      "integrity": "sha512-0kELaGSIDBKvcgS4zkjz1PeddatrjYcmMWOlAuAPwAeccUrPHdUqo/J6LiymHHEiJT5NrF1UVwxY14f+fy4WQw==",
++      "license": "BSD-3-Clause"
++    },
++    "node_modules/@protobufjs/utf8": {
++      "version": "1.1.2",
++      "resolved": "https://registry.npmjs.org/@protobufjs/utf8/-/utf8-1.1.2.tgz",
++      "integrity": "sha512-b1UQwcEZ4yCnMCD8DAL1VlbvBJE9/IX4FTIp7BG1xYpf29SLazLSrqUkj4w7Y5y7cCVP6E5tcqqcI0xemPkHug==",
++      "license": "BSD-3-Clause"
++    },
++    "node_modules/@types/node": {
++      "version": "26.6.12",
++      "resolved": "https://registry.npmjs.org/@types/node/-/node-26.6.12.tgz",
++      "integrity": "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==",
++      "license": "MIT",
++      "dependencies": {
++        "undici-types": "~8.9.0"
++      }
++    },
++    "node_modules/ansi-regex": {
++      "version": "5.0.1",
++      "resolved": "https://registry.npmjs.org/ansi-regex/-/ansi-regex-5.0.1.tgz",
++      "integrity": "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=8"
++      }
++    },
++    "node_modules/ansi-styles": {
++      "version": "4.3.0",
++      "resolved": "https://registry.npmjs.org/ansi-styles/-/ansi-styles-4.3.0.tgz",
++      "integrity": "sha512-zbB9rCJAT1rbjiVDb2hqKFHNYLxgtk8NURxZ3IZwD3F6NtxbXZQCnnSi1Lkx+IDohdPlFp222wVALIheZJQSEg==",
++      "license": "MIT",
++      "dependencies": {
++        "color-convert": "^2.0.1"
++      },
++      "engines": {
++        "node": ">=8"
++      },
++      "funding": {
++        "url": "https://github.com/chalk/ansi-styles?sponsor=1"
++      }
++    },
++    "node_modules/cliui": {
++      "version": "8.0.1",
++      "resolved": "https://registry.npmjs.org/cliui/-/cliui-8.0.1.tgz",
++      "integrity": "sha512-BSeNnyus75C4//NQ9gQt1/csTXyo/8Sb+afLAkzAptFuMsod9HFokGNudZpi/oQV73hnVK+sR+5PVRMd+Dr7YQ==",
++      "license": "ISC",
++      "dependencies": {
++        "string-width": "^4.2.0",
++        "strip-ansi": "^6.0.1",
++        "wrap-ansi": "^7.0.0"
++      },
++      "engines": {
++        "node": ">=12"
++      }
++    },
++    "node_modules/color-convert": {
++      "version": "2.0.1",
++      "resolved": "https://registry.npmjs.org/color-convert/-/color-convert-2.0.1.tgz",
++      "integrity": "sha512-RRECPsj7iu/xb5oKYcsFHSppFNnsj/52OVTRKb4zP5onXwVF3zVmmToNcOfGC+CRDpfK/U584fMg38ZHCaElKQ==",
++      "license": "MIT",
++      "dependencies": {
++        "color-name": "~1.1.4"
++      },
++      "engines": {
++        "node": ">=7.0.0"
++      }
++    },
++    "node_modules/color-name": {
++      "version": "1.1.4",
++      "resolved": "https://registry.npmjs.org/color-name/-/color-name-1.1.4.tgz",
++      "integrity": "sha512-dOy+3AuW3a2wNbZHIuMZpTcgjGuLU/uBL/ubcZF9OXbDo8ff4O8yVp5Bf0efS8uEoYo5q4Fx7dY9OgQGXgAsQA==",
++      "license": "MIT"
++    },
++    "node_modules/emoji-regex": {
++      "version": "8.0.0",
++      "resolved": "https://registry.npmjs.org/emoji-regex/-/emoji-regex-8.0.0.tgz",
++      "integrity": "sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A==",
++      "license": "MIT"
++    },
++    "node_modules/escalade": {
++      "version": "3.2.0",
++      "resolved": "https://registry.npmjs.org/escalade/-/escalade-3.2.0.tgz",
++      "integrity": "sha512-WUj2qlxaQtO4g6Pq5c29GTcWGDyd8itL8zTlipgECz3JesAiiOKotd8JU6otB3PACgG6xkJUyVhboMS+bje/jA==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=6"
++      }
++    },
++    "node_modules/get-caller-file": {
++      "version": "2.0.5",
++      "resolved": "https://registry.npmjs.org/get-caller-file/-/get-caller-file-2.0.5.tgz",
++      "integrity": "sha512-DyFP3BM/3YHTQOCUL/w0OZHR0lpKeGrxotcHWcqNEdnltqFwXVfhEBQ94eIo34AfQpo0rGki4cyIiftY06h2Fg==",
++      "license": "ISC",
++      "engines": {
++        "node": "6.* || 8.* || >= 10.*"
++      }
++    },
++    "node_modules/is-fullwidth-code-point": {
++      "version": "3.0.0",
++      "resolved": "https://registry.npmjs.org/is-fullwidth-code-point/-/is-fullwidth-code-point-3.0.0.tgz",
++      "integrity": "sha512-zymm5+u+sCsSWyD9qNaejV3DFvhCKclKdizYaJUuHA83RLjb7nSuGnddCHGv0hk+KY7BMAlsWeK4Ueg6EV6XQg==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=8"
++      }
++    },
++    "node_modules/lodash.camelcase": {
++      "version": "4.3.0",
++      "resolved": "https://registry.npmjs.org/lodash.camelcase/-/lodash.camelcase-4.3.0.tgz",
++      "integrity": "sha512-TwuEnCnxbc3rAvhf/LbG7tJUDzhqXyFnv3dtzLOPgCG/hODL7WFnsbwktkD7yUV0RrreP/l1PALq/YSg6VvjlA==",
++      "license": "MIT"
++    },
++    "node_modules/long": {
++      "version": "5.3.2",
++      "resolved": "https://registry.npmjs.org/long/-/long-5.3.2.tgz",
++      "integrity": "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA==",
++      "license": "Apache-2.0"
++    },
++    "node_modules/protobufjs": {
++      "version": "7.6.6",
++      "resolved": "https://registry.npmjs.org/protobufjs/-/protobufjs-7.6.6.tgz",
++      "integrity": "sha512-dYDWdjSl5RNb7SgPxGQcRU+GtvP7s2fpkrY0r432PcOIaZ0/rBcxEZnQN67iJhFuQiVw754JDoPruPCNdGsbjg==",
++      "hasInstallScript": true,
++      "license": "BSD-3-Clause",
++      "dependencies": {
++        "@protobufjs/aspromise": "^1.1.2",
++        "@protobufjs/base64": "^1.1.2",
++        "@protobufjs/codegen": "^2.0.5",
++        "@protobufjs/eventemitter": "^1.1.1",
++        "@protobufjs/fetch": "^1.1.1",
++        "@protobufjs/float": "^1.0.2",
++        "@protobufjs/path": "^1.1.2",
++        "@protobufjs/pool": "^1.1.0",
++        "@protobufjs/utf8": "^1.1.1",
++        "@types/node": ">=13.7.0",
++        "long": "^5.3.2"
++      },
++      "engines": {
++        "node": ">=12.0.0"
++      }
++    },
++    "node_modules/require-directory": {
++      "version": "2.1.1",
++      "resolved": "https://registry.npmjs.org/require-directory/-/require-directory-2.1.1.tgz",
++      "integrity": "sha512-fGxEI7+wsG9xrvdjsrlmL22OMTTiHRwAMroiEeMgq8gzoLC/PQr7RsRDSTLUg/bZAZtF+TVIkHc6/4RIKrui+Q==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=0.10.0"
++      }
++    },
++    "node_modules/string-width": {
++      "version": "4.2.3",
++      "resolved": "https://registry.npmjs.org/string-width/-/string-width-4.2.3.tgz",
++      "integrity": "sha512-wKyQRQpjJ0sIp62ErSZdGsjMJWsap5oRNihHhu6G7JVO/9jIB6UyevL+tXuOqrng8j/cxKTWyWUwvSTriiZz/g==",
++      "license": "MIT",
++      "dependencies": {
++        "emoji-regex": "^8.0.0",
++        "is-fullwidth-code-point": "^3.0.0",
++        "strip-ansi": "^6.0.1"
++      },
++      "engines": {
++        "node": ">=8"
++      }
++    },
++    "node_modules/strip-ansi": {
++      "version": "6.0.1",
++      "resolved": "https://registry.npmjs.org/strip-ansi/-/strip-ansi-6.0.1.tgz",
++      "integrity": "sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A==",
++      "license": "MIT",
++      "dependencies": {
++        "ansi-regex": "^5.0.1"
++      },
++      "engines": {
++        "node": ">=8"
++      }
++    },
++    "node_modules/undici-types": {
++      "version": "8.9.0",
++      "resolved": "https://registry.npmjs.org/undici-types/-/undici-types-8.9.0.tgz",
++      "integrity": "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==",
++      "license": "MIT"
++    },
++    "node_modules/wrap-ansi": {
++      "version": "7.0.0",
++      "resolved": "https://registry.npmjs.org/wrap-ansi/-/wrap-ansi-7.0.0.tgz",
++      "integrity": "sha512-YVGIj2kamLSTxw6NsZjoBxfSwsn0ycdesmc4p+Q21c5zPuZ1pl+NfxVdxPtdHvmNVOQ6XSYG4AUtyt/Fi7D16Q==",
++      "license": "MIT",
++      "dependencies": {
++        "ansi-styles": "^4.0.0",
++        "string-width": "^4.1.0",
++        "strip-ansi": "^6.0.0"
++      },
++      "engines": {
++        "node": ">=10"
++      },
++      "funding": {
++        "url": "https://github.com/chalk/wrap-ansi?sponsor=1"
++      }
++    },
++    "node_modules/ws": {
++      "version": "8.23.3",
++      "resolved": "https://registry.npmjs.org/ws/-/ws-8.23.3.tgz",
++      "integrity": "sha512-ezVYJPCegmCKBHT601xMRCmEkPIfkpOPwDjbAtrqG2JTYl5BlJgC5EUDoHRCq81oSMoqA0Tr0S4pns1xtL+PSg==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=10.0.0"
++      },
++      "peerDependencies": {
++        "bufferutil": "^4.0.1",
++        "utf-8-validate": ">=5.0.2"
++      },
++      "peerDependenciesMeta": {
++        "bufferutil": {
++          "optional": true
++        },
++        "utf-8-validate": {
++          "optional": true
++        }
++      }
++    },
++    "node_modules/y18n": {
++      "version": "5.0.8",
++      "resolved": "https://registry.npmjs.org/y18n/-/y18n-5.0.8.tgz",
++      "integrity": "sha512-0pfFzegeDWJHJIAmTLRP2DwHjdF5s7jo9tuztdQxAhINCdvS+3nGINqPd00AphqJR/0LhANUS6/+7SCb98YOfA==",
++      "license": "ISC",
++      "engines": {
++        "node": ">=10"
++      }
++    },
++    "node_modules/yargs": {
++      "version": "17.7.3",
++      "resolved": "https://registry.npmjs.org/yargs/-/yargs-17.7.3.tgz",
++      "integrity": "sha512-GZtjxm/J/4TSxuL3FNYjCmLktBTnIw/rVmKSIyKeYAZpmJB2ig9VauCC5xsa82GNKVKDAqpOn3KVzNt0zmrU0g==",
++      "license": "MIT",
++      "dependencies": {
++        "cliui": "^8.0.1",
++        "escalade": "^3.1.1",
++        "get-caller-file": "^2.0.5",
++        "require-directory": "^2.1.1",
++        "string-width": "^4.2.3",
++        "y18n": "^5.0.5",
++        "yargs-parser": "^21.1.1"
++      },
++      "engines": {
++        "node": ">=12"
++      }
++    },
++    "node_modules/yargs-parser": {
++      "version": "21.1.1",
++      "resolved": "https://registry.npmjs.org/yargs-parser/-/yargs-parser-21.1.1.tgz",
++      "integrity": "sha512-tVpsJW7DdjecAiFpbIB1e3qxIQsE6NoPc5/eTdrbbIC4h0LVsWhnoa3g+m2HclBIujHzsxZ4VJVA+GUuc2/LBw==",
++      "license": "ISC",
++      "engines": {
++        "node": ">=12"
++      }
++    }
++  }
++}
+diff --git a/tools/betaflight/package.json b/tools/betaflight/package.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..43836f5df63e8a06e91f38d45ed0275c063d4e63
+--- /dev/null
++++ b/tools/betaflight/package.json
+@@ -0,0 +1,11 @@
++{
++  "name": "quadro-local-betaflight",
++  "version": "1.0.0",
++  "type": "module",
++  "private": true,
++  "dependencies": {
++    "@grpc/grpc-js": "^1.14.0",
++    "@grpc/proto-loader": "^0.8.0",
++    "ws": "^8.18.3"
++  }
++}
+diff --git a/tools/betaflight/paths.mjs b/tools/betaflight/paths.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a97eedc1b5f6f079241cc16579e1bae7c929d6dc
+--- /dev/null
++++ b/tools/betaflight/paths.mjs
+@@ -0,0 +1,71 @@
++import { createHash } from 'node:crypto';
++import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
++import { homedir } from 'node:os';
++import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
++import { fileURLToPath } from 'node:url';
++
++export const OFS_SHA = '38b97ac167a1b81b3b6ea9607e791e601a0a5c42';
++export const BF_SHA = 'e0b7bb01b17b21351057e9ead2d1ab39dd44fa16';
++export const BF_TAG = '2026.6.2';
++export const PROTO_SHA256 = '8d21cb572585c5a0f97da32a073403b2a802b28f154681f34c536818c1c5a914';
++const project = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
++const build = [process.platform, process.arch, OFS_SHA.slice(0, 12), BF_SHA.slice(0, 12), 'local2'].join('-');
++
++// Kept outside the Vite project. Firmware state outlives disposable compiler
++// workspaces, individual sessions and rebuilds of the same firmware version.
++export function nativePaths(base = process.env.QUADRO_BF_HOME || join(homedir(), '.quadro-sim', 'betaflight')) {
++  if (!isAbsolute(base) || /["\r\n\0]/.test(base)) throw new Error('QUADRO_BF_HOME требует абсолютный путь без двойных кавычек и переносов строк.');
++  const intended = resolve(base);
++  let parent = intended;
++  while (parent !== dirname(parent) && !existsSync(parent)) parent = dirname(parent);
++  const root = resolve(realpathSync(parent), relative(parent, intended));
++  if (root === sep || root === project || root.startsWith(project + sep)) {
++    throw new Error('Выберите отдельный каталог QUADRO_BF_HOME вне проекта игры.');
++  }
++  const runtime = join(root, build);
++  const ofs = join(runtime, 'ofs');
++  return {
++    root, runtime, ofs,
++    data: join(root, 'data', BF_TAG),
++    proto: join(ofs, 'proto/ofs/v1/sim.proto'),
++    sim: join(runtime, 'bin/ofs-sim'),
++    sitl: join(runtime, 'bin/betaflight_SITL.elf'),
++    manifest: join(runtime, 'installed.json'),
++  };
++}
++
++// net::env_argv parses double-quoted argv without a shell. Override launch
++// and cleanup so neither a quad nor a stale OFS_* variable chooses a program.
++export function nativeEnv({ sitl }) {
++  if (!isAbsolute(sitl) || /["\r\n\0]/.test(sitl)) throw new Error('Некорректный путь к Betaflight SITL');
++  return {
++    PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
++    HOME: homedir(),
++    OFS_SITL_LAUNCH: '"' + sitl + '"',
++    OFS_SITL_CLEANUP: '/usr/bin/true',
++    OFS_SITL_HOST: '127.0.0.1',
++    OFS_SITL_REPLY_IP: '127.0.0.1',
++    QUADRO_CHILD_ONLY: '1',
++  };
++}
++
++export function digest(file) {
++  if (!lstatSync(file).isFile()) throw new Error('Ожидался файл ' + file);
++  return createHash('sha256').update(readFileSync(file)).digest('hex');
++}
++
++export function assertInstalled(paths = nativePaths()) {
++  try {
++    const meta = JSON.parse(readFileSync(paths.manifest, 'utf8'));
++    if (meta.ofs !== OFS_SHA || meta.bf !== BF_SHA || digest(paths.proto) !== PROTO_SHA256) {
++      throw new Error('Версия ядра или sim.proto не совпадает');
++    }
++    for (const id of ['sim', 'sitl']) {
++      accessSync(paths[id], constants.X_OK);
++      if (meta[id] !== digest(paths[id])) throw new Error('Изменился файл ' + paths[id]);
++    }
++    return paths;
++  } catch (error) {
++    throw new Error('Betaflight SITL недоступен. Запустите node tools/betaflight/setup.mjs в корне игры.', { cause: error });
++  }
++}
+diff --git a/tools/betaflight/profiles.mjs b/tools/betaflight/profiles.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e38a20e6d91748bde45a87b1b938c470a0f74f3b
+--- /dev/null
++++ b/tools/betaflight/profiles.mjs
+@@ -0,0 +1,188 @@
++// OFS v18, quad schema 6. Only the simulator's named airframes may select
++// files. No user-supplied path, executable, or Betaflight CLI input.
++import { randomUUID } from 'node:crypto';
++import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
++import { dirname, join, resolve } from 'node:path';
++import { droneSpec } from '../../src/fleet/specs.js';
++
++// Engineering estimates for simulated parts only. See notes-profiles.md.
++// motor = [KV, resistance (ohm), idle (A), rotor inertia (kg m²), pole pairs, ESC limit (A)]
++// prop = [inertia (kg m²), Ct, Cp]. tune = [master %, full stick deg/s, ELRS Hz].
++const racer = {
++  height: .030, motor: [1750, .060, 1.3, 6.5e-6, 7, 60],
++  prop: [5.5e-6, .125, .055], r0: .022, tune: [90, 800, 500],
++};
++const hardware = {
++  'type-r': racer,
++  void: racer,
++  pyro: {
++    height: .020, motor: [3300, .14, .6, 1.2e-6, 7, 20],
++    prop: [7e-7, .095, .050], r0: .037, tune: [95, 550, 250],
++  },
++  moth26: {
++    height: .014, motor: [20500, .105, .27, 4e-8, 6, 6],
++    prop: [2.4e-8, .110, .057], r0: .020, tune: [65, 630, 250],
++  },
++  vader: {
++    height: .040, motor: [600, .090, .8, 1.1e-5, 7, 45],
++    prop: [2e-5, .115, .050], r0: .017, tune: [145, 450, 250],
++  },
++  solovey: {
++    height: .030, motor: [2100, .085, 1.2, 6e-6, 7, 40],
++    prop: [5e-6, .115, .047], r0: .019, tune: [100, 400, 250],
++  },
++};
++
++export function profileInfo(id) {
++  if (typeof id !== 'string' || !Object.hasOwn(hardware, id)) throw Error('Unknown QUADRO airframe');
++  const spec = droneSpec(id);
++  return {
++    massG: spec.massG, mm: spec.mm || 200, cells: spec.cells,
++    capacityMah: spec.capacityMah ?? 1500, height: hardware[id].height,
++  };
++}
++
++function part(name, tables) {
++  const values = ['schema_version = 1', 'name = ' + JSON.stringify(name)];
++  const provenance = [];
++  for (const [section, params] of Object.entries(tables)) {
++    values.push('[' + section + ']');
++    for (const [key, value] of Object.entries(params)) {
++      values.push(key + ' = ' + JSON.stringify(value));
++      provenance.push('[provenance."' + section + '.' + key + '"]', 'source = "estimated"',
++        'note = "QUADRO simulator preset, see tools/betaflight/notes-profiles.md"');
++    }
++  }
++  return [...values, ...provenance, ''].join('\n');
++}
++
++function parts(id) {
++  const { massG, mm, cells, capacityMah, height } = profileInfo(id);
++  const { propIn, kmh, thrustToWeight } = droneSpec(id);
++  const { motor, prop, r0 } = hardware[id];
++  const [kv, resistance, idle, rotor, pairs, amps] = motor;
++  const [inertia, ct, cp] = prop;
++  const mass = massG / 1000;
++  const diameter = propIn ? propIn * .0254 : id === 'moth26' ? .040 : .120;
++  const arm = mm / 2000;
++  const xy = arm / Math.SQRT2;
++  const roll = .30 * mass * arm ** 2;
++  const drag = kmh ? 2 * mass * 9.81 * Math.sqrt(thrustToWeight ** 2 - 1) / (1.225 * (kmh / 3.6) ** 2) : .020;
++  // Betaflight Quad X, FRD. The collision spheres fit inside each disk
++  // and do not protrude below the four ground contact points.
++  const motors = [[-xy, xy, 0], [xy, xy, 0], [-xy, -xy, 0], [xy, -xy, 0]];
++  const contacts = motors.map(([x, y]) => [x, y, height]);
++  const spheres = [[0, 0, 0, height * .95]];
++  const radius = Math.min(diameter * .18, height * .8);
++  const distance = diameter / 2 - radius;
++  for (const [x, y] of motors) {
++    for (let k = 0; k < 8; k++) {
++      const a = k * Math.PI / 4;
++      spheres.push([x + Math.cos(a) * distance, y + Math.sin(a) * distance, 0, radius]);
++    }
++  }
++  return {
++    frames: {
++      frame: {
++        mass_kg: mass, inertia_kgm2: [roll, roll, 1.8 * roll],
++        cda_m2: [.45 * drag, .5 * drag, drag], angular_damping_nms: .04 * roll,
++        motor_positions_frd_m: motors, motor_spin: [1, -1, -1, 1], contact_points_frd_m: contacts,
++      },
++      ground: { stiffness_npm: 4600 * mass, damping_nspm: 61 * mass, friction_coeff: .6 },
++      collision: { spheres_frd_m: spheres, restitution: .22, friction_coeff: .55 },
++    },
++    motors: { motor: {
++      kv_rpm_per_v: kv, resistance_ohm: resistance, no_load_current_a: idle,
++      rotor_inertia_kgm2: rotor, pole_pairs: pairs,
++    } },
++    props: { prop: {
++      diameter_m: diameter, inertia_kgm2: inertia, windmill_j0: 1,
++      ct_table: [[0, ct], [100000, ct]], cp_table: [[0, cp], [100000, cp]],
++    } },
++    escs: { esc: { response_tau_s: .002, current_limit_a: amps } },
++    batteries: { battery: {
++      cells, capacity_mah: capacityMah, r0_ohm: r0, r1_ohm: .40 * r0, c1_f: 18 / (.40 * r0),
++      // The final 10% include a virtual low-charge power cut. No second
++      // drain or thrust multiplier runs in the renderer.
++      ocv_table: [[0, 0], [.05, 2.45], [.1, 3.68], [.2, 3.73], [.5, 3.82], [.8, 3.98], [1, 4.20]],
++    } },
++  };
++}
++
++function firmware(id) {
++  const { cells, capacityMah } = profileInfo(id);
++  const { motor, tune } = hardware[id];
++  const [master, rate] = tune;
++  return [
++    'feature -GPS', 'feature RX_SERIAL', 'map AETR1234',
++    'serial 1 64 115200 57600 0 115200', 'set serialrx_provider = CRSF',
++    'aux 0 0 0 1700 2100 0 0', 'aux 1 1 1 1700 2100 0 0',
++    'set failsafe_procedure = DROP', 'set motor_pwm_protocol = PWM', 'set motor_poles = ' + 2 * motor[4],
++    'feature ESC_SENSOR', 'serial 2 1024 115200 57600 0 115200',
++    'set battery_meter = ESC', 'set current_meter = ESC', 'set bat_capacity = ' + capacityMah,
++    'set force_battery_cell_count = ' + cells,
++    'feature OSD', 'serial 3 131073 115200 57600 0 115200',
++    'set osd_displayport_device = MSP', 'set vcd_video_system = PAL',
++    'set craft_name = ' + id.toUpperCase(),
++    'set osd_craft_name_pos = 2060', 'set osd_flymode_pos = 2081', 'set osd_vtx_channel_pos = 2102',
++    'set osd_disarmed_pos = 2315', 'set osd_warnings_pos = 2377', 'set osd_vbat_pos = 2497',
++    'set osd_mah_drawn_pos = 2504', 'set osd_current_pos = 2512', 'set osd_tim_1_pos = 2529',
++    'set osd_link_quality_pos = 2536', 'set osd_altitude_pos = 2548',
++    'serial 4 2048 115200 57600 0 115200', 'set vtx_band = 5', 'set vtx_channel = 1', 'set vtx_power = 1',
++    'set blackbox_device = VIRTUAL', 'set rates_type = ACTUAL',
++    ...['roll', 'pitch', 'yaw'].flatMap(axis => [
++      'set ' + axis + '_rc_rate = ' + Math.round(rate / 80),
++      'set ' + axis + '_srate = ' + Math.round(rate / (axis === 'yaw' ? 12 : 10)),
++      'set ' + axis + '_expo = 25',
++    ]),
++    'set simplified_master_multiplier = ' + master, '',
++  ].join('\n');
++}
++
++// Atomic replacement keeps the last complete file readable on interruption.
++// Never regenerate an EEPROM here. OFS applies the diff on first boot only.
++async function put(file, content) {
++  await mkdir(dirname(file), { recursive: true, mode: 0o700 });
++  const temp = file + '.' + randomUUID();
++  await writeFile(temp, content, { flag: 'wx', mode: 0o600 });
++  try { await rename(temp, file); }
++  finally { await rm(temp, { force: true }); }
++}
++
++export async function prepareQuad({ ofs, dir, droneId, groundOffset = 0 }) {
++  const { height } = profileInfo(droneId);
++  if (!Number.isFinite(groundOffset) || groundOffset < 0 || groundOffset > 5000) throw Error('Invalid groundOffset');
++  const stem = 'quadro-' + droneId;
++  const root = resolve(dir);
++  const file = join(root, 'quads', stem + '.toml');
++  const vtx = ['pyro', 'moth26'].includes(droneId) ? 'opendrone-smartaudio-400' : 'opendrone-smartaudio-1w';
++  const imu = ['type-r', 'void'].includes(droneId) ? 'tdk-icm-42688p' : 'opendrone-imu';
++  const partsToRead = ['README.md', 'imus/' + imu + '.toml', 'barometers/opendrone-baro.toml', 'vtx/' + vtx + '.toml'];
++  for (const rel of partsToRead) {
++    const data = await readFile(join(ofs, 'library', rel));
++    await put(join(root, 'library', rel), data);
++  }
++  for (const [kind, tables] of Object.entries(parts(droneId))) {
++    await put(join(root, 'library', kind, stem + '.toml'), part(stem + ' ' + kind, tables));
++  }
++  await put(join(root, 'quads', stem + '.betaflight.diff'), firmware(droneId));
++  await put(file, [
++    'schema_version = 6', 'name = "QUADRO ' + droneId.toUpperCase() + '"',
++    'frame = "' + stem + '"', ...['motors', 'props', 'escs'].map(key => key + ' = ["' + stem + '"]'),
++    'imu = "' + imu + '"', 'baro = "opendrone-baro"',
++    '[battery]', 'part = "' + stem + '"', 'initial_soc = 1.0', 'rate_hz = 1000',
++    '[sim]', 'base_hz = 8000',
++    '[home]', 'lat_deg = 0.0', 'lon_deg = 0.0', 'alt_m = 0.0',
++    '[initial]', 'position_ned_m = [0.0, 0.0, -' + (height + groundOffset + .005).toFixed(6) + ']', 'yaw_deg = 0.0',
++    '[fc]', 'kind = "sitl"', 'exchange_hz = 1000', 'launch = ["betaflight_SITL.elf"]', 'cleanup = []',
++    'betaflight_diff = "' + stem + '.betaflight.diff"',
++    'reply_timeout_ms = 500', 'first_reply_timeout_ms = 5000', 'startup_timeout_ms = 15000',
++    '[radio]', 'kind = "elrs"', 'packet_rate_hz = ' + hardware[droneId].tune[2],
++    'uart = 2', 'latency_packets = 1', 'link_stats_interval_packets = 25', 'tx_power_mw = 100',
++    '[esc_telemetry]', 'uart = 3', 'rate_hz = 100',
++    '[osd]', 'uart = 4', 'cols = 30', 'rows = 16',
++    '[vtx]', 'part = "' + vtx + '"', 'uart = 5', 'default_band = "R"',
++    'default_channel = 1', 'default_power_index = 0', '',
++  ].join('\n'));
++  return file;
++}
+diff --git a/tools/betaflight/setup-notes.md b/tools/betaflight/setup-notes.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..f5619eb072079357af76848f9f33cf76e36f4c1b
+--- /dev/null
++++ b/tools/betaflight/setup-notes.md
+@@ -0,0 +1,27 @@
++# Локальная сборка Betaflight SITL
++
++Эти команды запускаются из корня игры. На Mac с Apple Silicon используйте нативный терминал arm64, Node 22.12+ или 24, Xcode Command Line Tools и актуальный Rust stable с Cargo (минимум 1.85). На Linux потребуются Git, GNU Make, компилятор C и Rust stable. Инструменты разработчика устанавливаются отдельно. Godot, Python и отдельная установка protoc для этой сборки не нужны.
++
++```bash
++node tools/betaflight/setup.mjs --preflight
++npm ci --prefix tools/betaflight --ignore-scripts --no-audit --no-fund
++node tools/betaflight/setup.mjs
++node tools/betaflight/setup.mjs --doctor
++node tools/betaflight/setup.mjs --paths
++```
++
++Первая сборка загружает исходный код с GitHub и пакеты Cargo. Файл Cargo.lock фиксирует версии зависимостей Rust. При обрыве связи можно повторить установку. Сборка использует собственные временные каталоги внутри /tmp, поэтому пробелы в имени каталога игры допустимы. В /tmp должно хватать места для компиляции и должен быть разрешён запуск программ. Кэш Cargo может использоваться повторно. Глобальные настройки, существующие клоны и профиль OpenCode не меняются.
++
++При повторном запуске установщик проверяет готовую сборку без загрузок. Команда `--doctor` сравнивает версии, проверяет SHA-256 протокола и обоих исполняемых файлов, затем запускает их с флагом `--help`. Для проверки самого полёта нужен отдельный тест с работающей прошивкой. Диагностика `--paths` выводит расположение файлов без запуска симулятора.
++
++## Данные и восстановление
++
++По умолчанию используется `~/.quadro-sim/betaflight`. Чтобы сменить расположение, задайте `QUADRO_BF_HOME` как отдельный абсолютный путь вне игры, без двойных кавычек, и сохраните то же значение для сервера игры. Каталог `runtime` содержит версию сборки. Файлы EEPROM расположены отдельно в `data/2026.6.2`. Каждый профиль получает отдельный файл. OFS учитывает абсолютный путь профиля и занятые порты. Перенос каталога, другая учётная запись или параллельная сессия могут привести к выбору другого EEPROM. Для сравнения настроек закрывайте другие сеансы SITL.
++
++При повреждении установки остановите игру, посмотрите путь `runtime` командой `--paths`, переместите только этот каталог в резервную папку и повторите сборку. Не удаляйте `data`. При откате игрового патча локальная сборка и сохранения остаются на диске.
++
++## Как собираются процессы
++
++- [Open FPV Sim, ревизия 38b97ac](https://github.com/hugowis/open-fpv-sim/tree/38b97ac167a1b81b3b6ea9607e791e601a0a5c42) собирается через `cargo build --locked --release -p ofs-sim`. Мост использует протокол 18. Процессу явно передаётся путь к единственному исполняемому файлу прошивки. Для этой сборки отключено завершение посторонних процессов по имени и номеру порта. При остановке OFS завершает свой дочерний процесс.
++- [Betaflight 2026.6.2, ревизия e0b7bb0](https://github.com/betaflight/betaflight/tree/e0b7bb01b17b21351057e9ead2d1ab39dd44fa16) собирается для цели SITL с внешними часами, статистикой CRSF и патчем `ofs-sitl.patch`. На macOS применяется также `ofs-sitl-macos.patch`. Локальные изменения ограничивают приём TCP и UDP адресом 127.0.0.1. Это программный симулятор, прошивка реального дрона в процессе не участвует.
++- Для локального использования исходники OFS и тексты лицензий остаются в `runtime`. Модульные данные и атласы шрифтов имеют собственные условия использования. Для распространения готовых сборок нужно отдельно подготовить соответствующие исходники, тексты лицензий и атрибуцию.
+diff --git a/tools/betaflight/setup.mjs b/tools/betaflight/setup.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..555005139989cd3ef61766d6d5a446de4e8978d8
+--- /dev/null
++++ b/tools/betaflight/setup.mjs
+@@ -0,0 +1,181 @@
++import { spawnSync } from 'node:child_process';
++import {
++  chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
++  realpathSync, renameSync, rmSync, writeFileSync,
++} from 'node:fs';
++import { availableParallelism } from 'node:os';
++import { join } from 'node:path';
++import {
++  assertInstalled, BF_SHA, BF_TAG, digest, nativeEnv, nativePaths, OFS_SHA, PROTO_SHA256,
++} from './paths.mjs';
++
++// Never use an existing checkout or the upstream script's default ~/ofs tree.
++// Build in fresh directories. User overrides cannot replace the pinned patches.
++function buildEnv() {
++  const env = { ...process.env };
++  for (const key of Object.keys(env)) {
++    if (/^(OFS_|BF_|GIT_(DIR|CONFIG|INDEX|OBJECT|WORK_TREE|COMMON_DIR|ALTERNATE)|CARGO_(TARGET_DIR|BUILD_TARGET)|MAKEFLAGS|MFLAGS|EXTRA_FLAGS|TARGET$|RUSTC_WRAPPER)/.test(key)) delete env[key];
++  }
++  env.CARGO_NET_GIT_FETCH_WITH_CLI = 'true';
++  env.GIT_TERMINAL_PROMPT = '0';
++  return env;
++}
++
++function run(cmd, args, cwd, quiet = false, env = buildEnv()) {
++  const result = spawnSync(cmd, args, {
++    cwd, env, encoding: 'utf8', stdio: quiet ? ['ignore', 'pipe', 'pipe'] : 'inherit',
++    timeout: quiet ? 30000 : undefined,
++  });
++  if (result.error || result.status !== 0) {
++    throw new Error([cmd, ...args, result.error?.message || result.stderr || result.signal || result.status].join(' '));
++  }
++  return result.stdout?.trim();
++}
++
++function preflight(cwd) {
++  console.log('Проверка инструментов', process.platform, process.arch);
++  const versions = {};
++  for (const cmd of ['git', 'make', 'cc', 'cargo', 'rustc']) {
++    try {
++      versions[cmd] = run(cmd, ['--version'], cwd, true).split('\n')[0];
++      console.log(versions[cmd]);
++    } catch (error) {
++      const hint = ['cargo', 'rustc'].includes(cmd)
++        ? 'Нужен актуальный Rust stable с cargo, https://rustup.rs/'
++        : 'Нужны Git, make и C-компилятор. На macOS установите Xcode Command Line Tools.';
++      throw new Error(error.message + '\n' + hint);
++    }
++  }
++  const rust = versions.rustc.match(/rustc (\d+)\.(\d+)/);
++  if (!rust || (+rust[1] === 1 && +rust[2] < 85)) throw new Error('Для ofs-sim нужен Rust stable 1.85 или новее.');
++}
++
++function checkout(dir, url, sha, ref = sha) {
++  mkdirSync(dir);
++  const git = (...args) => run('git', ['-c', 'core.autocrlf=false', ...args], dir);
++  git('init', '--quiet');
++  git('remote', 'add', 'origin', url);
++  git('fetch', '--depth=1', '--no-tags', 'origin', ref);
++  const head = run('git', ['rev-parse', 'FETCH_HEAD^{commit}'], dir, true);
++  if (head !== sha) throw new Error('Git SHA не совпадает для ' + url + ' (' + head + ')');
++  git('checkout', '--quiet', '--detach', sha);
++}
++
++function changeOnce(path, before, after) {
++  const text = readFileSync(path, 'utf8');
++  if (text.split(before).length !== 2) throw new Error('Непредвиденная версия исходника ' + path);
++  writeFileSync(path, text.replace(before, after));
++}
++
++function restrictFirmware(bf) {
++  // The upstream simulator listens on wildcard interfaces. The local client
++  // only needs the UARTs, port probe and two UDP listeners on loopback.
++  const tcp = join(bf, 'src/main/drivers/serial_tcp.c');
++  changeOnce(tcp, 'getaddrinfo(NULL, service,', 'getaddrinfo("127.0.0.1", service,');
++  changeOnce(tcp, 'dyad_listenEx(s->serv, NULL,', 'dyad_listenEx(s->serv, "127.0.0.1",');
++  changeOnce(join(bf, 'src/platform/SIMULATOR/udplink.c'), 'htonl(INADDR_ANY)', 'htonl(INADDR_LOOPBACK)');
++}
++
++function checkBinaries(paths) {
++  const env = nativeEnv(paths);
++  for (const [file, flag] of [[paths.sim, '--port-file'], [paths.sitl, '--port-offset']]) {
++    const help = run(file, ['--help'], paths.runtime, true, env);
++    if (!help.includes(flag)) throw new Error('Нет параметра ' + flag + ' в ' + file);
++  }
++}
++
++function build(tmp, stage) {
++  const ofs = join(tmp, 'ofs');
++  const bf = join(tmp, 'bf');
++  const jobs = String(Math.min(availableParallelism(), 6));
++  console.log('Open FPV Sim', OFS_SHA);
++  checkout(ofs, 'https://github.com/hugowis/open-fpv-sim.git', OFS_SHA);
++  if (digest(join(ofs, 'proto/ofs/v1/sim.proto')) !== PROTO_SHA256) throw new Error('Изменился sim.proto');
++  // Upstream also escalates to killing arbitrary processes with matching
++  // names and slot numbers. Here only the spawned Child handle is owned.
++  const signature = 'pub fn await_cleanup(launch: &[String]) -> AwaitCleanup {';
++  changeOnce(join(ofs, 'crates/ofs-fc/src/sitl/process.rs'), signature,
++    signature + '\n    if std::env::var_os("QUADRO_CHILD_ONLY").is_some() { return AwaitCleanup::NONE; }');
++  console.log('Betaflight SITL', BF_TAG, BF_SHA);
++  checkout(bf, 'https://github.com/betaflight/betaflight.git', BF_SHA, 'refs/tags/' + BF_TAG);
++  const apply = name => run('git', ['apply', join(ofs, 'third_party/betaflight', name)], bf);
++  apply('ofs-sitl.patch');
++  if (process.platform === 'darwin') apply('ofs-sitl-macos.patch');
++  restrictFirmware(bf);
++  run('git', ['submodule', 'update', '--init', '--recursive', '--depth', '1'], bf);
++  run('make', [
++    'TARGET=SITL', 'EXTRA_FLAGS=-DENABLE_GAZEBO_BRIDGE=0 -DENABLE_SIMULATOR_EXTERNAL_TIME=1 -DUSE_CRSF_LINK_STATISTICS', '-j' + jobs,
++  ], bf);
++  const target = join(tmp, 'target');
++  run('cargo', ['build', '--locked', '--release', '--target-dir', target, '-j', jobs, '-p', 'ofs-sim'], ofs);
++
++  const bin = join(stage, 'bin');
++  mkdirSync(bin);
++  for (const [from, name] of [
++    [join(target, 'release/ofs-sim'), 'ofs-sim'],
++    [join(bf, 'obj/main/betaflight_SITL.elf'), 'betaflight_SITL.elf'],
++  ]) {
++    copyFileSync(from, join(bin, name));
++    chmodSync(join(bin, name), 0o700);
++  }
++  // Keep the OFS resources, source and license text outside the static build.
++  cpSync(ofs, join(stage, 'ofs'), { recursive: true, filter: path => path !== join(ofs, '.git') });
++  copyFileSync(join(bf, 'LICENSE'), join(stage, 'LICENSE-Betaflight'));
++  const sim = join(bin, 'ofs-sim');
++  const sitl = join(bin, 'betaflight_SITL.elf');
++  checkBinaries({ runtime: stage, sim, sitl });
++  writeFileSync(join(stage, 'installed.json'), JSON.stringify({
++    ofs: OFS_SHA, bf: BF_SHA, sim: digest(sim), sitl: digest(sitl),
++  }, null, 2) + '\n', { flag: 'wx' });
++}
++
++function install(paths) {
++  // GNU make in Betaflight cannot reliably build under paths with spaces.
++  // macOS and Linux have /tmp. Only remove the directories this run created.
++  preflight('/tmp');
++  mkdirSync(paths.root, { recursive: true, mode: 0o700 });
++  const stage = mkdtempSync(join(paths.root, '.install-'));
++  let tmp;
++  try {
++    tmp = mkdtempSync('/tmp/quadro-bf-');
++    build(tmp, stage);
++    if (existsSync(paths.runtime)) throw new Error('Уже существует ' + paths.runtime);
++    renameSync(stage, paths.runtime);
++  } finally {
++    if (tmp) rmSync(tmp, { recursive: true, force: true });
++    rmSync(stage, { recursive: true, force: true });
++  }
++}
++
++function main(args) {
++  if (args.length > 1 || (args[0] && !['--paths', '--doctor', '--preflight'].includes(args[0]))) {
++    throw new Error('node tools/betaflight/setup.mjs [--paths|--doctor|--preflight]');
++  }
++  const paths = nativePaths();
++  if (args[0] === '--paths') return console.log(JSON.stringify(paths, null, 2));
++  if (!['darwin', 'linux'].includes(process.platform)) throw new Error('Установщик рассчитан на macOS и Linux.');
++  if (args[0] === '--preflight') return preflight('/tmp');
++  if (!args.length && !existsSync(paths.runtime)) install(paths);
++  try {
++    assertInstalled(paths);
++  } catch (error) {
++    if (existsSync(paths.runtime)) {
++      throw new Error('Проверка установки не прошла. Сохраните и перенесите в сторону только каталог ' + paths.runtime +
++        ', затем повторите установку. Сохранения остаются в ' + paths.data, { cause: error.cause });
++    }
++    throw error;
++  }
++  checkBinaries(paths);
++  if (!args.length) mkdirSync(paths.data, { recursive: true, mode: 0o700 });
++  console.log('OK · Open FPV Sim ' + OFS_SHA.slice(0, 12) + ' · Betaflight SITL ' + BF_TAG);
++  console.log('Бинарные файлы и ресурсы', realpathSync(paths.runtime));
++  console.log('Данные симулятора', paths.data);
++}
++
++try {
++  main(process.argv.slice(2));
++} catch (error) {
++  console.error(error.message);
++  if (error.cause) console.error(error.cause.message);
++  process.exitCode = 1;
++}
+diff --git a/tools/betaflight/smoke.mjs b/tools/betaflight/smoke.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..0770a8ab38faa835673b3e5853a61e61028392e5
+--- /dev/null
++++ b/tools/betaflight/smoke.mjs
+@@ -0,0 +1,110 @@
++// End-to-end, local and headless. Never open a pilot's saved profile here.
++import assert from 'node:assert/strict';
++import { mkdtemp, rm } from 'node:fs/promises';
++import { join } from 'node:path';
++import { assertInstalled } from './paths.mjs';
++import { Engine } from './engine.mjs';
++import { controls, neutral } from './contract.mjs';
++import { verifyPid } from './msp-test.mjs';
++
++const world = {
++  spawn: [0, 0, 0, 0], groundOffset: 0, grid: null,
++  boxes: [[10, 1, 1, 1, 1, 1, 0]], // also exercise the map's GLB export and load
++};
++const stopped = state => state.motorCmd.length === 4 && state.motorCmd.every(m => m === 0);
++const armed = state => state.motorCmd.length === 4 && state.motorCmd.every(m => m > 0);
++
++async function flight(engine, id) {
++  const { port, state, hz, profile } = await engine.load(id, world, false);
++  assert.equal(hz, 8000);
++  assert.ok(!state.running && stopped(state), 'Ожидался DISARM в lockstep');
++  assert.ok(state.radio?.linkUp && state.radio.lqPct > 0, 'Нет связи ELRS');
++  assert.equal(state.batteryCellVoltages.length, profile.cells);
++  assert.ok(state.fcTelemetry?.frameCount > 0 &&
++    Math.abs(state.fcTelemetry.batteryV - state.batteryVoltageV) < .3, 'Нет напряжения ESC в телеметрии FC');
++  assert.ok(state.vtx?.present && state.vtx.freqMhz > 0 && state.vtx.powerMw > 0 && state.video?.present,
++    'Нет VTX или видеоканала');
++  const osd = await engine.call('getOsd');
++  assert.ok(osd.present && osd.cols === 30 && osd.rows === 16 && osd.cells.length === 480,
++    'Не получен кадр MSP DisplayPort');
++  assert.ok(String.fromCharCode(...osd.cells.map(c => c & 255)).includes(id.toUpperCase()), 'Нет имени в OSD');
++  assert.ok(String.fromCharCode(...osd.cells.map(c => c & 255)).includes(':100'), 'Нет LQ 100 в OSD Betaflight');
++
++  const frames = [];
++  for (const [throttle, seconds] of [[0, .6], [.75, .2], [.75, .25]]) {
++    await engine.call('setSticks', controls({ ...neutral(), arm: true, angle: true, throttle }));
++    const frame = await engine.call('run', { seconds });
++    assert.ok(armed(frame), 'Нет ARM на AUX1');
++    frames.push(frame);
++  }
++  const last = frames.at(-1);
++  assert.ok(last.fcTelemetry.flightMode.includes('ANG'), 'Нет Angle на AUX2');
++  assert.ok(last.motorRpm.length === 4 && last.motorRpm.every(r => r > 0) &&
++    last.batteryCurrentA > 0 && last.fcTelemetry.batteryA > 0, 'Нет оборотов или тока под нагрузкой');
++  const rise = state.positionNedM.z - last.positionNedM.z;
++  assert.ok(rise > .1 && last.velocityNedMps.z < 0, 'Дрон не взлетел');
++  const trace = frames.map(s => [
++    s.timeS, s.positionNedM, s.velocityNedMps, s.attitude, s.motorCmd, s.motorRpm, s.batteryVoltageV,
++  ]);
++  return { port, trace, rise, cells: profile.cells, voltage: state.fcTelemetry.batteryV };
++}
++
++async function checkVoid(engine, first) {
++  const advance = seconds => engine.call('run', { seconds });
++  const reload = async () => (await engine.load('void', world, false)).port;
++  const repeated = await flight(engine, 'void');
++  assert.deepEqual(repeated.trace, first.trace, 'Два прохода VOID с одинаковыми входами разошлись');
++  console.log('✓ VOID · lockstep совпал по трём отсчётам');
++
++  // Keep the arm switch high. Only Betaflight should disarm after RX loss.
++  await engine.call('injectFault', { radioLinkLoss: {} });
++  const cut = await advance(.5);
++  assert.ok(!cut.radio.linkUp && armed(cut), 'Не обнаружена первая стадия failsafe');
++  const drop = await advance(2);
++  assert.ok(!drop.radio.linkUp && stopped(drop), 'Betaflight не снял ARM при RX LOSS');
++  await engine.call('setSticks', neutral());
++  await engine.call('clearFaults');
++  const recovered = await advance(2);
++  assert.ok(recovered.radio.linkUp && stopped(recovered), 'Нет безопасного восстановления RX');
++  console.log('✓ VOID · RX LOSS → failsafe → DISARM → RX');
++
++  const pid = await verifyPid({
++    port: repeated.port, advance, reload, rebootCount: recovered.fcRestarts,
++  });
++  console.log('✓ VOID · MSP Roll P ' + pid.before + ' → ' + pid.saved +
++    ' · после reboot ' + pid.afterReboot + ' · новая сессия ' + pid.afterReload);
++}
++
++async function main() {
++  const paths = assertInstalled();
++  // paths.root is canonical, app-owned and outside Vite's serving root.
++  const data = await mkdtemp(join(paths.root, '.smoke-'));
++  const engine = new Engine({ ...paths, data });
++  let stage = 'OFS';
++  try {
++    const hello = await engine.connect();
++    console.log('OFS ' + hello.serverVersion + ' · gRPC v' + hello.protocolVersion + ' · Betaflight SITL');
++    for (const id of ['void', 'type-r', 'moth26', 'pyro', 'vader', 'solovey']) {
++      stage = id.toUpperCase();
++      const f = await flight(engine, id);
++      console.log('✓ ' + stage + ' · ' + f.cells + 'S ' + f.voltage.toFixed(1) +
++        ' В · OSD, VTX, CRSF, ARM, Angle · подъём ' + f.rise.toFixed(2) + ' м');
++      if (id === 'void') await checkVoid(engine, f);
++      await engine.call('setSticks', neutral());
++      assert.ok(stopped(await engine.call('run', { seconds: .4 })), 'Нет DISARM на AUX1');
++    }
++  } catch (error) {
++    throw new Error(stage + ' · ' + error.message, { cause: error });
++  } finally {
++    await engine.close();
++    if (engine.child?.pid && engine.child.exitCode == null && !engine.child.signalCode) {
++      throw new Error('OFS ещё запущен. Временный профиль сохранён в ' + data);
++    }
++    await rm(data, { recursive: true, force: true });
++  }
++}
++
++main().catch(error => {
++  console.error('✗ ' + error.message);
++  process.exitCode = 1;
++});
+diff --git a/tools/betaflight/window.mjs b/tools/betaflight/window.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..179d937042fae06eb9b60decce0cf0e5b1027743
+--- /dev/null
++++ b/tools/betaflight/window.mjs
+@@ -0,0 +1,165 @@
++// Local integration test. Only Gamepad API input is synthetic. Read __sim
++// for assertions, never mutate the simulator or the pilot's saved profile.
++import assert from 'node:assert/strict';
++import { mkdtemp, rm, symlink } from 'node:fs/promises';
++import { join } from 'node:path';
++import { setTimeout as sleep } from 'node:timers/promises';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '@playwright/test';
++import { createServer } from 'vite';
++import { WebSocket } from 'ws';
++import { assertInstalled, nativePaths } from './paths.mjs';
++
++// Send MSP_FC_VARIANT (2) to the same loopback bridge used by the app.
++// This checks the WebSocket → TCP → firmware path, without opening a website.
++async function checkMsp(url) {
++  assert.match(url, /^ws:\/\/127\.0\.0\.1:\d{1,5}$/);
++  const ws = new WebSocket(url, { origin: 'https://app.betaflight.com', maxPayload: 8192 });
++  let bytes = Buffer.alloc(0), timeout, retry;
++  try {
++    await new Promise((ok, fail) => {
++      timeout = setTimeout(() => fail(new Error('Нет ответа MSP_FC_VARIANT')), 10000);
++      ws.on('error', fail);
++      ws.once('close', () => fail(new Error('MSP отключён')));
++      // The bridge must first establish its own TCP connection to SITL.
++      // Poll the read-only request as the configurator does during discovery.
++      retry = setInterval(() => {
++        if (ws.readyState === WebSocket.OPEN) ws.send(Buffer.from([36, 77, 60, 0, 2, 2]));
++      }, 400);
++      ws.on('message', (chunk, binary) => {
++        if (!binary) return fail(new Error('Ожидался двоичный MSP'));
++        bytes = Buffer.concat([bytes, chunk]);
++        if (bytes.length >= 10) ok();
++      });
++    });
++    assert.equal(bytes.toString('ascii', 0, 3), '$M>');
++    assert.equal(bytes[3], 4);
++    assert.equal(bytes[4], 2);
++    assert.equal(bytes.toString('ascii', 5, 9), 'BTFL');
++    assert.equal(bytes.subarray(3, 10).reduce((a, b) => a ^ b, 0), 0);
++  } finally {
++    clearTimeout(timeout);
++    clearInterval(retry);
++    ws.terminate();
++  }
++}
++
++async function fly(page, url) {
++  const errors = [];
++  page.on('pageerror', e => errors.push(e.message));
++  page.setDefaultTimeout(20000);
++  await page.addInitScript(() => {
++    localStorage.setItem('quadro.intro.enabled.v1', '0');
++    localStorage.setItem('fpvsim.settings.v1', JSON.stringify({ quality:'low', audio:false, language:'ru' }));
++    const pad = { id:'TX16S', index:0, connected:true, mapping:'', axes:[0,0,-1,0,-1,1,0,0], buttons:[] };
++    Object.defineProperty(navigator, 'getGamepads', { value:() => [pad] });
++  });
++  const key = code => page.keyboard.press(code);
++  const throttle = value => page.evaluate(v => { navigator.getGamepads()[0].axes[2] = v; }, value);
++  const time = () => page.evaluate(() => window.__sim.quad.time);
++  const height = () => page.evaluate(() => window.__sim.quad.pos.y);
++  const ready = () => page.waitForFunction(() => {
++    const q = window.__sim?.quad;
++    if (document.querySelector('#bf-status')?.textContent.includes('прерван')) {
++      throw new Error(document.querySelector('#bf-status').textContent);
++    }
++    return q?.sitl && q.time > 5 && q.fc?.running && q.fc.radio?.linkUp &&
++      q.fc.fcTelemetry?.batteryV > 20 && q.fc.motorCmd?.length === 4 && !q.armed;
++  }, null, { timeout: 95000 });
++  await page.goto(url);
++  await page.click('#btn-start');
++  await page.click('[data-drone="void"]');
++  await page.click('#qf-sprint');
++  await page.click('#qf-free');
++  await page.selectOption('#qf-fc', 'sitl');
++  await page.click('#qf-start');
++  await ready();
++  await page.locator('#bf-osd').waitFor();
++  console.log('✓ VOID · Спринт · активны SITL, телеметрия и экран OSD');
++  const start = await height();
++  await key('KeyP');
++  await page.waitForFunction(() => window.__sim.quad.armed && window.__sim.quad.fc.motorCmd.every(m => m > 0));
++  await throttle(-.18);
++  await page.waitForFunction(y => window.__sim.quad.pos.y > y + .25, start);
++  const up = await height();
++  await throttle(-1);
++  console.log('✓ ARM по P · синтетический TX16S · подъём ' + (up - start).toFixed(2) + ' м');
++  await key('Escape');
++  await page.locator('#menu[open]').waitFor();
++  await sleep(600); // drain in-flight frames before checking that the clock is frozen
++  const pause = await time();
++  await sleep(500);
++  assert.equal(await time(), pause, 'На паузе идут часы SITL');
++  await key('Escape');
++  await page.waitForFunction(t => window.__sim.quad.time > t + .1, pause);
++  await key('KeyP');
++  await page.waitForFunction(() => window.__sim.quad.fc?.motorCmd.every(m => m === 0));
++  console.log('✓ Esc · пауза и продолжение · DISARM');
++  await key('KeyR');
++  await page.waitForFunction(() => window.__sim.quad.fc === null);
++  await ready();
++  assert.ok(Math.abs(await height() - start) < .02, 'R не вернул дрон на старт');
++  console.log('✓ R · повторный запуск с площадки');
++  await key('KeyB');
++  const address = await page.waitForFunction(() =>
++    document.querySelector('#bf-status')?.textContent.match(/ws:\/\/127\.0\.0\.1:\d{1,5}/)?.[0]);
++  await checkMsp(await address.jsonValue());
++  await key('KeyB');
++  await page.waitForFunction(() => !document.querySelector('#bf-status').textContent.includes('ws://'));
++  await ready();
++  assert.deepEqual(errors, [], 'Ошибки страницы: ' + errors.join(', '));
++  console.log('✓ B · MSP_FC_VARIANT = BTFL через WebSocket · возврат к полёту');
++}
++
++async function main() {
++  const source = assertInstalled();
++  const temp = await mkdtemp(join(source.root, '.window-'));
++  const root = fileURLToPath(new URL('../../', import.meta.url));
++  let vite, browser, page, url;
++  try {
++    // Reuse only the verified build. EEPROM, logs and browser storage are new.
++    process.env.QUADRO_BF_HOME = temp;
++    await symlink(source.runtime, nativePaths().runtime, 'dir');
++    assertInstalled();
++    vite = await createServer({
++      root, cacheDir: join(temp, 'cache'), clearScreen:false,
++      server: { host:'127.0.0.1', port:0, strictPort:false, open:false, hmr:false, watch:null },
++    });
++    await vite.listen();
++    url = 'http://127.0.0.1:' + vite.httpServer.address().port + '/';
++    browser = await chromium.launch({
++      executablePath: process.env.FPV_CHROMIUM_PATH || undefined,
++      args: ['--enable-unsafe-swiftshader'],
++    });
++    page = await browser.newPage({ viewport:{ width:760, height:480 }, deviceScaleFactor:1 });
++    await fly(page, url);
++  } catch (e) {
++    if (page) {
++      const status = await page.evaluate(() =>
++        document.querySelector('#bf-status')?.textContent || document.querySelector('#qf-controller')?.innerText
++      ).catch(() => '');
++      if (status) console.error(status);
++    }
++    throw e;
++  } finally {
++    await browser?.close();
++    try {
++      // The WebSocket closes before Unload has released the firmware files.
++      if (url) for (let i = 0; i < 150; i++) {
++        const response = await fetch(url + '__quadro_bf/status', { signal: AbortSignal.timeout(3000) });
++        if (!response.ok || !(await response.json()).busy) break;
++        if (i === 149) throw new Error('SITL всё ещё работает. Временный профиль сохранён в ' + temp);
++        await sleep(100);
++      }
++    } finally {
++      await vite?.close();
++    }
++    await rm(temp, { recursive:true, force:true });
++  }
++}
++
++main().catch(e => {
++  console.error('Проверка окна QUADRO не пройдена. ' + e.message);
++  if (/executable|playwright install/i.test(e.message)) console.error('Установите Chromium командой npm run qa:install');
++  process.exitCode = 1;
++});
+diff --git a/tools/betaflight/world.mjs b/tools/betaflight/world.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..8aa981f81d40fd097e7d7a799fb89d321f8f9b68
+--- /dev/null
++++ b/tools/betaflight/world.mjs
+@@ -0,0 +1,183 @@
++// OFS builds one deterministic BVH from the glTF for both collisions and RF.
++// 18k individual [[objects]] would instead be scanned on every physics tick.
++// This is an invisible physics mesh. Rendering keeps the original assets.
++import { mkdir, mkdtemp, writeFile, rename, rm } from 'node:fs/promises';
++import { join, resolve } from 'node:path';
++
++const MAX_TRIANGLES = 400000; // ofs-config/src/mesh.rs, across all meshes
++const finite = n => Number.isFinite(n) && Math.abs(n) <= 5000;
++function check(ok) {
++  if (!ok) throw new RangeError('Betaflight: некорректная геометрия карты');
++}
++function validate({ spawn, groundOffset, grid, boxes }) {
++  check(Array.isArray(spawn) && spawn.length === 4 && spawn.every(finite));
++  check(finite(groundOffset) && groundOffset >= 0);
++  check(Array.isArray(boxes));
++  if (grid !== null) {
++    const { n, size, heights } = grid;
++    check(Number.isInteger(n) && n >= 2 && n <= 448 && finite(size) && size >= 1);
++    check(Array.isArray(heights) && heights.length === n * n && heights.every(finite));
++  }
++  if (boxes.length * 12 + (grid ? 2 * (grid.n - 1) ** 2 : 0) > MAX_TRIANGLES) {
++    throw new RangeError('Betaflight: карта превышает лимит OFS в 400 000 треугольников');
++  }
++  for (const b of boxes) {
++    check(Array.isArray(b) && b.length === 7 && b.every(finite) && Math.min(b[3], b[4], b[5]) >= .0005);
++  }
++}
++
++// Estimated one-surface loss (dB), NOT measured materials. A ray crossing a
++// building normally passes through two surfaces. Thin race fabric stays light.
++const losses = { terrain: 25, structure: 9, medium: 3, light: .35 };
++function material([, , , hx, hy, hz]) {
++  const short = Math.min(hx, hz), long = Math.max(hx, hz);
++  if (hy >= 1 && (short >= 1.5 || (short >= .08 && long >= 3))) return 'structure';
++  return short >= .35 && hy >= .25 ? 'medium' : 'light';
++}
++
++// Box vertex bits 0/1/2 choose +x/+y/+z. Face winding is outward.
++const faces = [
++  0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5,
++  0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3,
++  0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6,
++];
++
++function geometry({ spawn: [ox, ground, oz], groundOffset, grid, boxes }) {
++  const floor = ground - groundOffset;
++  const groups = [];
++  if (grid) {
++    const { n, size, heights } = grid;
++    const pos = new Float32Array(heights.length * 3);
++    const indices = new Uint32Array(6 * (n - 1) ** 2);
++    const step = size / (n - 1);
++    let i = 0;
++    for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
++      const t = j * n + k;
++      pos.set([k * step - size / 2 - ox, heights[t] - floor, j * step - size / 2 - oz], t * 3);
++      if (j + 1 < n && k + 1 < n) {
++        indices.set([t, t + n, t + 1, t + n, t + n + 1, t + 1], i);
++        i += 6;
++      }
++    }
++    groups.push({ name: 'terrain', pos, indices });
++  }
++  for (const [name, group] of Object.entries(Object.groupBy(boxes, material))) {
++    const pos = new Float32Array(group.length * 24);
++    const indices = new Uint32Array(group.length * faces.length);
++    group.forEach(([x, y, z, hx, hy, hz, yaw], i) => {
++      const c = Math.cos(yaw), s = Math.sin(yaw);
++      for (let j = 0; j < 8; j++) {
++        const a = j & 1 ? hx : -hx;
++        const b = j & 4 ? hz : -hz;
++        pos.set([x - ox + c * a + s * b, y - floor + (j & 2 ? hy : -hy), z - oz - s * a + c * b], i * 24 + j * 3);
++      }
++      for (let j = 0; j < faces.length; j++) indices[i * faces.length + j] = i * 8 + faces[j];
++    });
++    groups.push({ name, pos, indices });
++  }
++  return groups;
++}
++
++// Minimal glTF 2.0 binary, indexed triangles in metres, native little-endian
++// Float32/Uint32 arrays on Apple Silicon and x86. No file or URL references.
++function glb(groups) {
++  const primitives = [], bufferViews = [], accessors = [], materials = [], chunks = [];
++  let length = 0;
++  function add(bytes, target, info) {
++    const i = accessors.length;
++    chunks.push(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
++    bufferViews.push({ buffer: 0, byteOffset: length, byteLength: bytes.byteLength, target });
++    length += bytes.byteLength;
++    accessors.push({ bufferView: i, ...info });
++    return i;
++  }
++  for (const { name, pos, indices } of groups) {
++    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
++    for (let i = 0; i < pos.length; i++) {
++      const a = i % 3;
++      min[a] = Math.min(min[a], pos[i]);
++      max[a] = Math.max(max[a], pos[i]);
++    }
++    primitives.push({
++      attributes: { POSITION: add(pos, 34962, { componentType: 5126, count: pos.length / 3, type: 'VEC3', min, max }) },
++      indices: add(indices, 34963, { componentType: 5125, count: indices.length, type: 'SCALAR' }),
++      material: materials.length,
++    });
++    materials.push({ name });
++  }
++  const doc = JSON.stringify({
++    asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }],
++    nodes: [{ name: 'col_quadro', mesh: 0 }], meshes: [{ primitives }],
++    materials, buffers: [{ byteLength: length }], bufferViews, accessors,
++  });
++  const json = Buffer.from(doc.padEnd(Math.ceil(doc.length / 4) * 4));
++  const header = Buffer.alloc(20), bin = Buffer.alloc(8);
++  header.write('glTF');
++  header.writeUInt32LE(2, 4);
++  header.writeUInt32LE(28 + json.length + length, 8);
++  header.writeUInt32LE(json.length, 12);
++  header.write('JSON', 16);
++  bin.writeUInt32LE(length, 0);
++  bin.write('BIN\0', 4);
++  return Buffer.concat([header, json, bin, ...chunks]);
++}
++
++export async function prepareWorld({ dir, data }) {
++  validate(data);
++  const groups = geometry(data);
++  // Receiver and transmitter stay at the pad, even as the drone moves.
++  // OFS maps +X to East, -Z to North and +Y to Up. With our pad-relative
++  // vertices, clockwise heading=pad yaw undoes the rotation used by makeFrame.
++  let toml = `schema_version = 1
++name = "QUADRO"
++[pilot]
++position_ned_m = [0.0, 0.0, ${-data.groundOffset - 1.7}]
++facing_deg = 0.0
++[receiver]
++noise_floor_dbm = -93.0
++diversity = true
++[[receiver.antennas]]
++name = "omni"
++kind = "omni"
++gain_dbi = 2.0
++polarization = "rhcp"
++[[receiver.antennas]]
++name = "patch"
++kind = "patch"
++gain_dbi = 8.0
++polarization = "rhcp"
++beamwidth_deg = 60.0
++aim_el_deg = 10.0
++`;
++  if (groups.length) {
++    toml += `[[meshes]]
++name = "quadro"
++file = "quadro.glb"
++heading_deg = ${data.spawn[3]}
++`;
++    for (const { name } of groups) {
++      toml += `[[materials]]
++name = "${name}"
++rf_loss_db = ${losses[name]}
++`;
++    }
++  }
++
++  // dir comes from the launcher. Renderer data never selects a path.
++  // Stage under a private directory and replace files without following
++  // pre-existing output symlinks. Session loads are serialized by the host.
++  await mkdir(dir, { recursive: true, mode: 0o700 });
++  const tmp = await mkdtemp(join(dir, '.world-'));
++  const world = resolve(dir, 'quadro.toml');
++  try {
++    if (groups.length) {
++      await writeFile(join(tmp, 'quadro.glb'), glb(groups));
++      await rename(join(tmp, 'quadro.glb'), resolve(dir, 'quadro.glb'));
++    }
++    await writeFile(join(tmp, 'quadro.toml'), toml);
++    await rename(join(tmp, 'quadro.toml'), world);
++    return world;
++  } finally {
++    await rm(tmp, { recursive: true, force: true });
++  }
++}
+diff --git a/vite.config.js b/vite.config.js
+index c1259eb119176ebf11c0f1a279e7bfe98f7254cd..fc39246e0806850995cef439e3bc32423c8df823 100644
+--- a/vite.config.js
++++ b/vite.config.js
+@@ -1,10 +1,22 @@
+-import { fileURLToPath } from 'node:url';
++import { fileURLToPath, pathToFileURL } from 'node:url';
++import { join } from 'node:path';
+ import { defineConfig } from 'vite';
+ 
++// A static build and the Classic flight path have no native dependencies.
++async function enableLocalFlight(server) {
++  const bridge = pathToFileURL(join(server.config.root, 'tools/betaflight/bridge.mjs'));
++  try {
++    (await import(bridge.href)).attach(server);
++  } catch (e) {
++    console.warn('[QUADRO] Classic · npm run bf:setup for SITL (' + e.message + ')');
++  }
++}
++
+ // relative base so the build works at any path (GitHub Pages serves this
+ // project at /hoarder-sams-fpv-drone-simulator/)
+ export default defineConfig({
+   base: './',
++  plugins: [{ name:'quadro-local-sitl', configureServer:enableLocalFlight, configurePreviewServer:enableLocalFlight }],
+   build: {
+     rollupOptions: {
+       input: {

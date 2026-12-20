@@ -1,0 +1,76 @@
+diff --git a/index.html b/index.html
+index 6c90dcb..c8c0b74 100644
+--- a/index.html
++++ b/index.html
+@@ -49,2 +49,14 @@
+               aria-haspopup="dialog" aria-controls="qm-dialog"></button>
++      <a id="qm-map-editor" href="./map-editor/index.html">
++        <span class="qm-editor-face">
++          <svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor"
++               stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round">
++            <path d="M5 18 23 10 41 18 59 10V46L41 54 23 46 5 54ZM23 10V46M41 18V54"/>
++            <path d="m9 39 5-9 4 5m10-6 7 4m11 1 7-5"/>
++          </svg>
++          <span lang="ru">Редактор карт</span>
++          <span lang="be">Рэдактар карт</span>
++          <span lang="en">Map editor</span>
++        </span>
++      </a>
+     </nav>
+diff --git a/src/ui/main-menu.css b/src/ui/main-menu.css
+index 8f45861..9d49e86 100644
+--- a/src/ui/main-menu.css
++++ b/src/ui/main-menu.css
+@@ -23,2 +23,34 @@ html:not(.i18n-ready) #qm-board { visibility: hidden; }
+ #qm-options-btn { --y: 579; --w: 592; --h: 110; }
++/* A separate link keeps the three original hit areas and artwork intact. */
++#qm-board { container-type: inline-size; }
++#qm-map-editor {
++  position: absolute; top: calc(704 * 100% / 941); left: calc(50 * 100% / 1672);
++  width: calc(592 * 100% / 1672); height: calc(110 * 100% / 941);
++  text-decoration: none; color: #08090a; touch-action: manipulation;
++  filter: drop-shadow(0 .3cqw .38cqw #141f302e) drop-shadow(0 .05cqw .07cqw #10121a30);
++}
++.qm-editor-face {
++  display: flex; align-items: center; height: 100%; gap: 4.65%; background: #fff;
++  border-radius: .62cqw; clip-path: polygon(0 0, 96.5% 0, 100% 20%, 100% 83%, 97% 100%, 0 100%);
++  font: 850 2.25cqw/1 system-ui, sans-serif; letter-spacing: -.042em;
++  -webkit-text-stroke: .02em; white-space: nowrap;
++}
++.qm-editor-face svg { color: #dd0815; width: 13%; margin-left: 4%; }
++.qm-editor-face::after {
++  position: absolute; content: ''; right: 5.4%; width: 3%; aspect-ratio: 1;
++  border: solid #96989c; border-width: .32cqw .32cqw 0 0; border-radius: .15cqw;
++  transform: rotate(45deg);
++}
++.qm-editor-face span { display: none; transform: translateY(-.1em); }
++html[lang=ru] .qm-editor-face [lang=ru],
++html[lang=be] .qm-editor-face [lang=be],
++html[lang=en] .qm-editor-face [lang=en] { display: inline; }
++#qm-map-editor:focus-visible { outline: 3px solid #162334; outline-offset: 3px; }
++#qm-map-editor:hover .qm-editor-face { background: #fff3f4; }
++#qm-map-editor:active .qm-editor-face { background: #eee; }
++#qm-board.qm-no-art #qm-map-editor { position: static; width: auto; height: auto; }
++#qm-board.qm-no-art .qm-editor-face {
++  clip-path: none; border-radius: 0; justify-content: center; padding: 14px; font-size: 16px;
++}
++#qm-board.qm-no-art .qm-editor-face svg, #qm-board.qm-no-art .qm-editor-face::after { display: none; }
+ #qm-board .qm-hit:focus-visible {
+diff --git a/vite.config.js b/vite.config.js
+index 78a9c9d..c1259eb 100644
+--- a/vite.config.js
++++ b/vite.config.js
+@@ -1 +1,2 @@
++import { fileURLToPath } from 'node:url';
+ import { defineConfig } from 'vite';
+@@ -6,2 +7,10 @@ export default defineConfig({
+   base: './',
++  build: {
++    rollupOptions: {
++      input: {
++        game: fileURLToPath(new URL('./index.html', import.meta.url)),
++        maps: fileURLToPath(new URL('./map-editor/index.html', import.meta.url)),
++      },
++    },
++  },
+ });

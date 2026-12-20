@@ -1,0 +1,678 @@
+{
+  "format": "quadro-ui-pro/1",
+  "files": [
+    {
+      "name": "index.html",
+      "before": "203ff1fcb7a707ee2538b87400f1a3fc5ec732114a6c280dd5bb20a8c2d86cf7",
+      "after": "bb83532931878a736ae9aa2c021443d4c3b3ab709471e3a3f1cc62d54e269798",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "map-editor/index.html",
+      "before": "b0d34c63e996cf9421df9d40e3c9593ac8ccfd6577bcd84846b4564a64bb3128",
+      "after": "e888414660ad2891f1dfeebe165f5bee116d7b33a2f97bb2c1a66c7af8ce9c30",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "map-editor/src/editor.js",
+      "before": "0619f2a512ff8ba8369bed53500a2e83709d4aed845cd44dfd61944aadc88bc0",
+      "after": "29147a3299cf1d0581a01fcbe8e30256c07596fb7f81d6d1002b88b0e6150901",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "map-editor/src/i18n.js",
+      "before": "7708cf8b36717250fd545d0933cc2c4534408faea787a63d1f94081eb55f58f9",
+      "after": "a4f117239e40128b2325b14df56e07ca7b744cf186c3c14f66f898b5b472e9b8",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "map-editor/src/icons.js",
+      "before": "c8193a3263b8e9369317609c2d880b20161a3b1489433732ea5efe2be246acf1",
+      "after": "6e03d1f49916193942df26e2e4aca860954920b7b1375eee28b59b07006d7c51",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "map-editor/src/race/panel.js",
+      "before": "52dc8a3e74df7f2daf7a86ebb756a3001342ff680410f04bf96cc6aa5f2b9ec2",
+      "after": "b921bfe6e2cef0c7c1372ae4498c44211df071ef3338ae3ac2696b8c1d3ae181",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "map-editor/src/skin.css",
+      "before": null,
+      "after": "5c0d0aafe8cbe49aafb8f2e245b33279c2f3db7a9645710dbe42af99263ccb55",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "map-editor/tests/transfer-accept.mjs",
+      "before": null,
+      "after": "a5fe7546c9db26b83e13a9cc5138f61d6010dbf00c00b50b808c3cd10045c262",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/betaflight/choice.js",
+      "before": "4897c57d73b9f1b5990e352a766ef47620683869cb861cb062a52f5e547bf487",
+      "after": "7c5075d8445cb05c872331da3bf6bd00968bf7e2ac78e6ad57605d46922c96b8",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/betaflight/help.css",
+      "before": "fd69adca02479e075e93e2677108e306a10d50c80f66523fa7e3a28994181880",
+      "after": "0b58d3f40b07d91fecc5a2adc5c6c946c3e1f03a2cb07add7720fc4990cf8f5e",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/fleet/garage.css",
+      "before": "7752d66088385f1482c9cbaebc38dab59dd4d5d2d2f4229db138eece9d81659a",
+      "after": "2cc05018e59e2537aa9cf2238d221940083076cacd93d3292b907273614439cb",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/fleet/garage.js",
+      "before": "d885186280236a852193884072f5eefe49d510f0c12be3cb467a51e10b4fc38e",
+      "after": "976a32a32cfae26156f8e337cacf155e3ca58e797df48b639518d4aa35c06620",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/flight/picker.css",
+      "before": "ee6ed81f5707ba5ab320ca29627c177a05c60b45e33a888996f94c4f7ca2882f",
+      "after": "75394c4e6d070eafb60a38b049934a9da0220308e181878a248168cf79415482",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/flight/picker.js",
+      "before": "3063df74e04708ffb78e8a5a4a401ef28517fda068560a4e0383b7e424581073",
+      "after": "e6a9172d05fd30f8bf7c173d5ac26c10bb8df7c867c9ee19f50f8e7138db2c4a",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/flight/raceMenu.js",
+      "before": "0b2bfa52fcc6a5b3ce5c4193ecb557eda40550507d0b71355b2625bdc1521ef0",
+      "after": "9c854252be28be3bad66c1a536a65f723a246b3c8a9d7a0f96b6472a7d3442a9",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/flight/siteMap.css",
+      "before": "ab449136dd93c526dca08cfeb9e39a82b71e4f69448005c30fa5aea91290c908",
+      "after": "dc172e5611e21ad023632d67bd80b650efaefc84ec941a52d833b3e3aa359e5a",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/flight/siteMap.js",
+      "before": "d7bc12ff5e652fe44a9f1ea5a0225732c364484e4100c3fd15b1c7f8ce8ddb72",
+      "after": "6af554dfe66cfeaee7e7bd09e3c9266b4a4d5b5ea1590c861b2f78bb09c96ae9",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/main.js",
+      "before": "10c63087d1872f3a3b75bc6f141885d8b05e30ec400f6e66bfce7e1b10ec7e8d",
+      "after": "d256ac18ab24ba8dbc003468661fe6a4c241f3e0f5f9b650a8bbd61f2a568dea",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/pro/assets.js",
+      "before": null,
+      "after": "f5eec91305bfd5cd09325a732b9c306177ff50f35c17648dfb7eae5fecc988f1",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/pro/fonts.css",
+      "before": null,
+      "after": "4ad3ba520aefa1d9c0399fe3ff2accc3b50a103a8c86e12b0c44eea2ecb97612",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/pro/fonts/Inter_400Regular.woff",
+      "before": null,
+      "after": "c8794007794ff9d5cac994764e71ccbe7bb3820cd17628f08feec3813c98ae23",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/fonts/Inter_700Bold.woff",
+      "before": null,
+      "after": "b30ff45d05dc0cf77a8794efc85f733b304be923211e80fa4ba4b32b7c83e2f3",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/fonts/Montserrat_700Bold_Italic.woff",
+      "before": null,
+      "after": "8095aadf42b49f34fac0ee725eee6dcab6bdd0d6dc9160af8843e0669ccf9b9c",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/fonts/Oswald_700Bold.woff",
+      "before": null,
+      "after": "e7456f8b3819e33a0c30974741567265c20a994893a8c69103bc54e64d2921ea",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/fonts/inter-OFL.txt",
+      "before": null,
+      "after": "5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/pro/fonts/montserrat-OFL.txt",
+      "before": null,
+      "after": "8b7141c03fa4f8d44e6345d5d4931709290f0f67875e452e95ac1fd3a027802e",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/pro/fonts/oswald-OFL.txt",
+      "before": null,
+      "after": "0687c51a3126ae6963389181135a2eaea02f2e88f31230d27409952f28e84da5",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/pro/home.css",
+      "before": null,
+      "after": "f74742b468ac0a56143a01b82690e65b85c4bf1ead44f3dbd99123ff4966370b",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/pro/home.js",
+      "before": null,
+      "after": "9c7d3289323b7eaedcf724777d550c7b5ee925ce7c302fc99c18bc37eb6c5d9d",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/pro/hud.css",
+      "before": null,
+      "after": "ccd3a2bdf46561c1884b1ab4aa5eb2002c936d4291f7cc461d9da5c8312c65df",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/pro/hud.js",
+      "before": null,
+      "after": "96d68e1ef08fd74529c78de0c9f981588d80e6b7c6558b08743a9f355200b54a",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/pro/icons.js",
+      "before": null,
+      "after": "41942e3e3e97b6cad28a4c861dc5b7533ec5b10b35c368884c7d6851306a8e03",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/pro/media/action.jpg",
+      "before": null,
+      "after": "e9fe651f0823143cfa943d19244e76ed47684c5d2adaf01cc5aef928adcd1f40",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/aux.jpg",
+      "before": null,
+      "after": "7d1bc6dada2ef281c64e4d904ab9cc2b993ecc4291474be72b4ca568db32979d",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/bird.jpg",
+      "before": null,
+      "after": "432c21ee9b62f6bd6ef962fdd0b41dac385665167bf82cef9c864f724340fded",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/citygate.jpg",
+      "before": null,
+      "after": "0fcb11a1dd1fa57f1928cf7831b8f02291d6833188f096682cdec0c865ec8f1f",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/day2.jpg",
+      "before": null,
+      "after": "49955b05fe3080f480f5fec82f6d3c30e460cbe3b4d70628327bce5c235cdf7c",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/day3.jpg",
+      "before": null,
+      "after": "021cca202fe3ca39a192dcd4f11a61ccd42e63a01d607e8774c666f911c4934d",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/dusk.jpg",
+      "before": null,
+      "after": "ee3b35edf9404cc022dda3b0fd6a9460e8b939dd8f337d09652989365a84fe44",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/ext.jpg",
+      "before": null,
+      "after": "93dffb9d6a563cbeb034d0efe99e209207e726b779a570cd29a24481d3c68128",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/field.jpg",
+      "before": null,
+      "after": "68693553b49515e92b6020fc8a40f410eccfe9b2698a5bff472c895ecdc9b569",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/gate.jpg",
+      "before": null,
+      "after": "c858ac1ac2a7801833f8725e7b4ff2f40a20d48748ef514cc0cb4862fc32907b",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/lu-balcony.jpg",
+      "before": null,
+      "after": "027c17b8a34b730bd8cf3c20f3149a1688ae1da2f547f1196d9f8b8f25b78ac6",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/lu-corner.jpg",
+      "before": null,
+      "after": "b4861b442ddda08503ed62bf73b48932b7bd9c8ae75472f785cdda8989f03372",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/lu-field.jpg",
+      "before": null,
+      "after": "82cc9e9308578a47904d95f0175002c5e022a84c5f4c21f17e8a4e0cea720177",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/lu-plaza.jpg",
+      "before": null,
+      "after": "f8a2b1356b43bd7855780cbaaf6756ce380b2d89f48b3f4acdce150ba3f5d906",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/mark.svg",
+      "before": null,
+      "after": "52a4e6b49a37408d6689d6a1088e882fc846ade11349dce277d2c3a194b70dcf",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/pro/media/moth26.webp",
+      "before": null,
+      "after": "13110273ecdd8110910ef0b53c3686f0658d18418d7598e0d79c6f3ba0a9c7f4",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/pyro.webp",
+      "before": null,
+      "after": "62fd8320faf5785695a3f8a505c5fb740f68fc63ae5b55b7cf4a8cea3cd04f88",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/scene-bash.webp",
+      "before": null,
+      "after": "d9e2b09fb73d0d7816771c1e888f719c00c74c77e2be8ea585f03ffff8477ab9",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/scene-bebel.webp",
+      "before": null,
+      "after": "e604508170dad436665183a0d7d626d36b14793fbefb2223154ff3473e557317",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/scene-court.webp",
+      "before": null,
+      "after": "fa4a095a0f3ca3ee95615d2cf2a31a85bd2e7e0b4018348114c36b4226bfea7b",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/scene-lane.webp",
+      "before": null,
+      "after": "a9f1be1b797297c936b8162638e45ba028748e4d070e1b0a4e7fc91d312a0831",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/scene-market.webp",
+      "before": null,
+      "after": "94c45db0b42cbf6b4a2a8feafd2e322aed49f8f2cee92455359f0dd2d7aa4d56",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/scene-north.webp",
+      "before": null,
+      "after": "18776d16376f52151eabc03b5107c949c95f719128c7e989f3e3074de40f3001",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/scene-oval.webp",
+      "before": null,
+      "after": "d9ffd66b616fa00e6127c605a6d1f5a2983b049d1f00cfa2e893abfa90d8e467",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/scene-pisc.webp",
+      "before": null,
+      "after": "98111b08842b8b2ecfc7e8bd4ff8d162133948d28001dafb376cb84dc9b768a2",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/scene-school.webp",
+      "before": null,
+      "after": "78b0f3b050eb2279e976116439f25264448be518ef6fe45ed79efc691a965718",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/scene-sprint.webp",
+      "before": null,
+      "after": "303005ff67095f00cf34e9141500390a140c4872e8e134b21e8d1354848805f1",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/scene-stock.webp",
+      "before": null,
+      "after": "32d3278f3f734a93525989845f89c40fd7318d00f18b5c4f51a9d86e24dbe541",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/solovey.webp",
+      "before": null,
+      "after": "0c3c414282322bc91426d4a62e85bd26cdde17d32a2ac27d15023193fd0be03f",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/spin.jpg",
+      "before": null,
+      "after": "5a8960e87b1adfd9d4c0e10068c43ea08fff4d28117549f53957e5df3e2218a7",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/stand.jpg",
+      "before": null,
+      "after": "290be5393972d3dc6f535b505f60adc0118c8b14730610503fc895d2ba57e6b2",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/track.jpg",
+      "before": null,
+      "after": "0881ba46e026f3927968e56cd47193bc34eae083b0df3d80829c2a52839be616",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/type-r-split.webp",
+      "before": null,
+      "after": "57746d6310336ad8f7457ff0d2bfbae12c85396ad6ee56dfd8666b02e04415ae",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/type-r.webp",
+      "before": null,
+      "after": "e73ad9476b0506e09ebf232a3361f271c302ef76f62e692eee34dc6434cd8890",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/vader.webp",
+      "before": null,
+      "after": "dc7887ab36671791e15f170d9db28e144a6a80fea82cbc9c9f250e7db582a779",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/media/void.webp",
+      "before": null,
+      "after": "5d7dc85fd3f8d42dcd05cbc21aa2e9cd4a0bcdf6dbfcbf6352cd3b8f6cac07d5",
+      "mode": 420,
+      "binary": true
+    },
+    {
+      "name": "src/pro/radio.js",
+      "before": null,
+      "after": "5569d04aae72459708d8533937f20610e4cfb7a36017b1a43409f4af3f6fa2dd",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/pro/radioArt.js",
+      "before": null,
+      "after": "68062e9b1ff017f6a4183377d7ecbdbed1cac23a4cda3ce150322293695d6f4c",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/pro/search-index.json",
+      "before": null,
+      "after": "97be6a2ea1a8083e79ce3dab25beec260a554d017f7b66fbdb33654ab63eb576",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/pro/search.css",
+      "before": null,
+      "after": "b8bd2a51319992808836f69075ec478270cae876a26c0405612572bfdae09eb6",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/pro/search.js",
+      "before": null,
+      "after": "bcbf65509e026221338d9322aefa1a2283aca823501a92bda8159113ab4a4523",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/pro/settings.css",
+      "before": null,
+      "after": "5a5cc2e494ffcf7ce8bcd2a736c95d02ce48b9a0b42e9084558ae5db86f93e4c",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/pro/settings.js",
+      "before": null,
+      "after": "861f1566b0d5cd2b3be8c3e1495e50f9557e7cce2874529d9d5a53aed982b42c",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/pro/shell.css",
+      "before": null,
+      "after": "f3d5981d6172949a1053e889ec3e761c4a7290601941ce5a42a62b783919d019",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/pro/shell.js",
+      "before": null,
+      "after": "882507b82ef0bf6927ba8e95c75903e94e27cdd92006863524c5cb64045e8439",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/quadroAudio/cues.js",
+      "before": "78cc890221570ede604283ac5a1af38577038c32c9d92e5025fd08167f4a90d2",
+      "after": "3f938d9348b45c2bc76e7f9a8a834a644ba26e8c1e989fd930a48905c9f00a33",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/quadroAudio/index.js",
+      "before": "04e10dcb799c77d7f55a2ab24587a0f96ace6185bccd6863e5dbb569081e16a4",
+      "after": "936262c59f4f75c576c3b3a1f0a8092cdc963c94eafddff79974d0c3f627a15f",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/ui/Controller.js",
+      "before": "87e6f875fb881a15414350eda0639ffb883ecc5112fc6d49a71f6fbaf36ac006",
+      "after": "c0fbd4b01ed011f186397eb13dfd8cd53856326d34dd786e17030342c91e5cb3",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/ui/MainMenu.js",
+      "before": "5b9b50d351914713423dd28c5b8363e104c327212581b364189f79e595c136d6",
+      "after": "4685c516639e7ecc974eaef9fad9d3ddbefcbfddca523b80a5ed72e5999e9645",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/ui/Menu.js",
+      "before": "ee44c036d7adaeba0f9bff908e9dd8c149c01e8ef543b7347d92290a7e8ea578",
+      "after": "eab6544fe624001745ef83a53bc7f157f219012095b30d3d2734837ee77e9e34",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/ui/Pause.js",
+      "before": "6963ee5d29718261b56c7c5cff90f0d84f061503f4338f0b7ae222ba27d1cfc6",
+      "after": "cd7932883a32c5fef7435cc9cb835025518601456747bb8bd2176cc4e52e4f2b",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/ui/controller.css",
+      "before": "d38c9f962ee7a618064f147e589b43bcb24f8d10dbd19c4e62334b3f52ad6967",
+      "after": "1655c0dcd4a85a239efefe8748950783fed73fe2e3a7c22b60a98a86cd774b05",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/ui/controller.html",
+      "before": "836f61fdf517adf931f9849414dfad823f41c9dd31b28ec6ad119d825f8f42c2",
+      "after": "eea19c584cbfda66487836ae465df7553f0ffb9bc0f3b74faf9d0e3787a251eb",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/ui/controllerText.js",
+      "before": "094f449aacff0a4108fde31e767ee8ecb5af46e2670b94b50bb6c34c7f4d6221",
+      "after": "62fe1cf81600f40f95f66ebbb0042c9585e44e5996b5bf0b396303edfdce3f04",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/ui/main-menu.css",
+      "before": "0cbfcc296eb898b6d6f04ddbf0c599443a68ff8135933e8e1b99a3ea0ea329a0",
+      "after": "674e79e0f0b72bb9d5cbebccdd0297f8895e40a6d67952e43ea8269ce2b3b344",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/ui/pause.css",
+      "before": "bc555660f2d5e40acb91ae2523b053e0fe53214bb0109afaeaa60d5046dee597",
+      "after": "98d5ffa273c764b98dcb95f4dea9d587b401acf8794178b47c61832d64b40140",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/workshop/lab.js",
+      "before": "84fa69b93f0d5974cbb143db62b45a48456cf2911dbc7243593281898d4a4aa9",
+      "after": "3214c647eca3d8f47c6cdeb86a3ec68f6cc86124c5e85ff41ed4a62bdaf505a8",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/workshop/main.html",
+      "before": "0caf81e8d06acad4806bcc39cf522fc9f3c174a366418965662988f07a85dca2",
+      "after": "39e7bc8f50cbbef69e328857f7f77bd9e78e5362ec66345f119e233e8910eaed",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/workshop/mount.js",
+      "before": "cfa09a50d5e41f2cf08675dee2ef36de51248b32c0da761167a599e88d56669f",
+      "after": "cb6593948cb10d6a113c691002a270fc1164cd55fbf778805c5e9c7b46caa812",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "src/workshop/theme.css",
+      "before": null,
+      "after": "2550c881ed4fef4f6c189fe821335a0df0c08b35b4c19aa375e289aedb70e0c1",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "tests/browser/fleet.spec.js",
+      "before": "4d67d193923959694fc9db649a1cf45c6240bff449aced0b82d3e63981eb6b3d",
+      "after": "05a23e9f62feca83845995c272f9ba2a731e3bc3256309d13ee15cd7d9808ee9",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "tests/browser/languages.spec.js",
+      "before": "1434478c4d976796e614601f676b7c9a0b8102ff8c75a79fd94fa9a54300689e",
+      "after": "93567c6ef159f7f33ee1c550275023211248b5ca3c87aba97a16b6da42b52cc0",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "tests/browser/main-menu.spec.js",
+      "before": "eeb140bebc75400cc4b2e48386dcb1c2a4f625b94d9847f77ac2a958ef6d6f5f",
+      "after": "7ce8356701e46f2f3a77ddc309094023edcb12313ff24ed57f46e9a4b8476120",
+      "mode": 420,
+      "binary": false
+    },
+    {
+      "name": "tests/browser/ui-pro.spec.js",
+      "before": null,
+      "after": "471da526c5e31c32c6f342d827e70978af7b693116a0e3e97d8bf74a26f58f1a",
+      "mode": 420,
+      "binary": false
+    }
+  ],
+  "patch": "278e230099c5851534bd86d13d13bd6c533248a93d9a66e668b9e0f95bbe0b89"
+}

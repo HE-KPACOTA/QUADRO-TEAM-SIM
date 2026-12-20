@@ -1,0 +1,95 @@
+{
+  "version": 3,
+  "source": "from-v2",
+  "patch": "92ee4581d1b30ced9363e16cc5bdd32faef7d75e9ac5682ae40bb1a89d407b2d",
+  "files": {
+    "src/flight/picker.js": {
+      "before": "1d338297e602e852f559e0d3a0fd73c2400d3952b2f2bfae5cfb26ec9595b5be",
+      "after": "0a339bc37e01339daadfca5d0cb62d8f929e2c61e486034da277de43ad306256"
+    },
+    "src/savok/autos.js": {
+      "before": "000cdc5467a0ed528fe669643b6abca652d0bb9eb2124fdda254c9b15eb08a1d",
+      "after": "08b143c89afa491e59900f92c768d2b69090b15b30a8e478fb2903765c7e570e"
+    },
+    "src/savok/bend.js": {
+      "before": null,
+      "after": "73b211fd257dcd8ac09b64e1ecdaedf8c95d0f651012dd537ea362e25714e9fd"
+    },
+    "src/savok/campus.js": {
+      "before": null,
+      "after": "2f7fe010e6e88c0b1d03da7fdaa29bd3f0f43f6c1c8b46d09e74fac9ab4c4de3"
+    },
+    "src/savok/district.js": {
+      "before": null,
+      "after": "c5a3fcdbbb7c3d08870658a10c7bde1fc2d3bd46af6ef4b97da0a33b35a1d37f"
+    },
+    "src/savok/fences.js": {
+      "before": "17f264e44f6bcf9c36632d577f8b6477340d326bcfaebdf9a1138666e7ec0c52",
+      "after": "4c0e723af537d650d633853569e1b607689c3968d7441a0b014b14928ef41e31"
+    },
+    "src/savok/fronts.js": {
+      "before": null,
+      "after": "8df4c9d5b86d3afc0b5518462282b632a58ebeb622eb55a27fd15c597b105fc3"
+    },
+    "src/savok/ground.js": {
+      "before": "5e215f53fd142655580d1540687e4975f911629dc5b025d718a3bc05fe6d9312",
+      "after": "4d59398380f1a38ad064bdd71b55876ba8788908199940eda8112573b013ece6"
+    },
+    "src/savok/houses.js": {
+      "before": "df249e09a626c08c333d61eeca9da1fe89e51ba2bafbe64e3190e505ca7053d9",
+      "after": "5a570f17e71140b582dbe36379220d7a73400f486a5892e46d731b8621528cdf"
+    },
+    "src/savok/landmarks.js": {
+      "before": null,
+      "after": "9372ec4f5bfdf33050c2bc1b1933c9c4688ea3298045b06753e4f2ccdd8cba09"
+    },
+    "src/savok/life.js": {
+      "before": "1e19a14100724f9bc408e441f6714ffd130f0ad83e5c6146650998a692b8d7fe",
+      "after": "c909418fb0eabdbf28733d5dfb0e587407267373f3b0a1ca7714069ed4358fc8"
+    },
+    "src/savok/paint.js": {
+      "before": "9fcee8753d2cb369b2fdcaaf7252cc850599691998bc68dab10f5a3e2cc21ff7",
+      "after": "f84157afe87aaa43476e6573f26fd89b9cceafe2dce470d8416d38a95a040b3b"
+    },
+    "src/savok/plan.js": {
+      "before": "57958737162a7e1744849d1b422812181dabe9a8ad89306653f2321b2df57d21",
+      "after": "78137315c82f1ad28aa333bed322215621ea370d1c71d3a837b940bf19ac0388"
+    },
+    "src/savok/posters.js": {
+      "before": "1f705fa2e8ae6f2c4963f7451e4eae0fd6e3b1a8c96216d61d6d1507d24db3f0",
+      "after": "b69bad9f03dd77eee2104c367bd0b4ace57a769eaa11f35a5639e8fe2d11ceec"
+    },
+    "src/savok/rail.js": {
+      "before": null,
+      "after": "bd89472a882ba4087b08428568089bd3489fbc630d59cb914d8776b98033ac95"
+    },
+    "src/savok/street.js": {
+      "before": "d3217016168f7900382f417a535b757785fd57e007b7c86747780db76b990ca2",
+      "after": "958d494080c6f206f30285fec902fb400f052158f692e6798cfa74d455bb6650"
+    },
+    "src/savok/trees.js": {
+      "before": "689a982ec9cafc8c9a57b410c2ad0093aa3c3c72b3b3d433a8564dbf578536eb",
+      "after": "5d1ea24452da0ce909a77caa210250e9135147270f692681743762682cd31eba"
+    },
+    "src/savok/walls.js": {
+      "before": "499972e7c8dbc1725403b3ca9c408eb6825b876310664b2da18629dab9d0210e",
+      "after": "68082a95210d1ccca1a9f0613fd0bddddbbc7d19414499cb2b61b939ba7237ef"
+    },
+    "src/savok/world.js": {
+      "before": "21a5e9d9d0ba02348fb9456ba293afc1885b0dea8d97ec5cfb1dba0aa759a305",
+      "after": "4592190cb0fce49d3798593a15c372dcf47fea6c2f27dd4aab38d2f0a162609f"
+    },
+    "src/savok/yards.js": {
+      "before": null,
+      "after": "b0e078b723dd55dccb3c30924fcec79485dcfdca3933be103bbd00161f7b29c2"
+    },
+    "tests/browser/savok.spec.js": {
+      "before": "48307487a728e3233283ddb002e0db2ac2e2d65c5562c35919dacced8f6336fd",
+      "after": "e30b1e83b1d415d911c44ab15a31b4298bb03d3d3febbe596683eee7ca5d6f47"
+    },
+    "tests/unit/savok.test.js": {
+      "before": "03b8fdcafd065e448ed6a207cf3460707bdc94b452dbe5a5220bf66c932b32d6",
+      "after": "7411c59817aaf79e6d33949d5d8da7000dd20f05c0823e0b435ba0dc9aeaa2cd"
+    }
+  }
+}

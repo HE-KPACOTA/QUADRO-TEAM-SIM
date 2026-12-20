@@ -1,0 +1,132 @@
+:root{--ink:#17202c;--red:#e91332;--muted:#546072;--stroke:#ced4db;--pale:#e7ebee;--left:clamp(265px,19.5vw,328px);--right:clamp(260px,19vw,328px);font:14px/1.38 UI,Arial,sans-serif;--dark:#151d27;--line:#ffffff27;--soft:#ffffff10}
+body{grid-template-rows:78px minmax(0,1fr) 36px;background:var(--dark)}
+#top,footer,.float{color:#f6f7fa;background:var(--dark);border-color:var(--line)}
+#top{padding:0 23px;gap:18px;border-bottom:1px solid #060a0e;background:linear-gradient(112deg,#111924 0%,#202934 53%,#121a24 100%)}
+.brand{font:700 19px/1 Mark,UI,sans-serif;color:white;letter-spacing:-.65px;padding-right:20px;border-color:var(--line);gap:10px}
+.brand b{transform:none;-webkit-text-stroke:.2px}
+.brand i{font-style:normal;color:#ff2947}
+#mainMenu{height:39px;color:#dce4ef;font-size:13px;border:1px solid var(--line);padding:0 13px}
+#mapTitle{padding-left:18px;border-left:1px solid var(--line)}
+#mapTitle small{color:#afbccc;letter-spacing:1.9px;font-size:10px}
+#mapTitle input{font-size:17px;letter-spacing:-.45px;background:transparent;color:white;max-width:calc(100% - 23px);font-weight:700;border-radius:1px}
+#mapTitle label{margin-top:3px}
+#top .outline{background:var(--soft);border-color:var(--line)}
+.btns{gap:7px}
+.btns .vsep,.float .vsep{background:var(--line)}
+#top button,#top button.primary{font-size:13px;height:40px}
+button,input,select{border-radius:5px}
+button:active:not(:disabled){transform:scale(.976)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #ff2844;outline-offset:2px}
+.primary{font-family:UI,Arial,sans-serif;clip-path:polygon(0 0,calc(100% - 11px) 0,100% 11px,100% 100%,11px 100%,0 calc(100% - 11px));background:linear-gradient(115deg,#db0d29,#fa1b34);border-radius:0;font-weight:700;font-style:normal;letter-spacing:0;padding:0 19px}
+#top button:not(:disabled):hover,.float button:not(:disabled):hover,footer button:hover{background:#ffffff1a;color:white}
+#top button.primary:not(:disabled):hover,.float button.active:not(:disabled):hover,#back:not(:disabled):hover{background:#ff3452;color:white}
+#top button:disabled{opacity:.42}
+#top .outline.primary{background:var(--red)}
+#left,#right{background:#f4f6f8}
+#left{border-right:1px solid #0002}
+#right{border-left:1px solid #0002;padding:0 18px}
+#tabs{background:#242d38;padding:0 7px;border:0}
+#tabs button{color:#c6ced8;height:63px;font-size:12px;gap:5px;border-bottom-width:3px;letter-spacing:-.1px}
+#tabs button:hover{background:var(--soft);color:white}
+#tabs button.active{background:#ffffff0b;color:white;border-color:#ff2844}
+#tabs button.active svg{color:#ff435b}
+#tabs svg{width:20px;height:20px}
+.page{padding:15px;gap:10px}
+.search{background:white;border:1px solid #d5d9de;border-radius:5px}
+.search input[type=search],#group,#category{padding:10px;font-size:13px}
+input:not([type=range],[type=color]),select{border-radius:5px;font-weight:normal}
+input[type=number]{font-weight:700;font-variant-numeric:tabular-nums}
+#catalog{gap:9px}
+.tile{border-radius:5px;border-color:#d6dbe0;font-size:12px;background:linear-gradient(#fff0 70%,#fff 70%),repeating-linear-gradient(#b3bfce1e 0 1px,transparent 1px 15px),repeating-linear-gradient(90deg,#b3bfce1e 0 1px,transparent 1px 15px),linear-gradient(165deg,#fbfcfd,#e5eaef);box-shadow:0 2px 3px #16243505}
+.tile img{padding:3px 6px;aspect-ratio:1.67;filter:drop-shadow(0 4px 3px #18213128);transition:transform .19s}
+.tile:hover img{transform:translateY(-2px) scale(1.05)}
+.tile.active,.tile:not(:disabled):hover{background:linear-gradient(165deg,#fff,#fff0f2);border-color:var(--red)}
+.tile.active{box-shadow:inset 0 0 0 1px var(--red)}
+.tile.active::before{width:7px;height:7px;top:7px;right:7px}
+.info,.footnote{font-size:12px;line-height:1.55}
+.footnote{border-color:var(--stroke)}
+h2{font:700 18px/1.2 UI,sans-serif;letter-spacing:-.5px}
+h2:before{content:'';display:inline-block;height:.8em;width:4px;transform:skewX(-12deg);margin:0 10px 0 2px;background:var(--red)}
+h3,.prop,.meter{font-size:13px;letter-spacing:-.15px}
+.inshead{height:63px}
+.identity>div{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.identity img{background:#fff;border:1px solid #d6dbe0;padding:2px;aspect-ratio:1.18}
+.identity strong{font-size:15px;letter-spacing:-.3px}
+#lock{width:30px}
+#lock svg{width:18px;height:18px}
+.part{border-color:#d6dbe0;padding:13px 0}
+#mini{border-radius:4px;border:1px solid #cdd2d8}
+.float{background:#131c26f4;border:1px solid #ffffff25;border-radius:7px;box-shadow:0 6px 26px #0f172440,0 1px 2px #07161d26}
+.float button.active{background:var(--red);color:white}
+#hints,#controls,#toast,#state{font-size:12px;font-weight:400;background:#131c26ea;border:1px solid var(--line);padding:10px 16px;border-radius:5px}
+#hints span+span{border-left:1px solid var(--line);padding-left:16px}
+footer{padding:0 19px;color:#c9d3df;font-size:12px;gap:20px}
+footer button{border-left:1px solid var(--line);padding-left:16px;border-radius:0}
+#saving.ok:before{color:#59e6ab}
+.brushes button,#templates button{background:white}
+.brushes button.active{background:#fff0f3}
+#raceTabs{background:#e2e7ec;border-radius:5px}
+#raceTabs button.active{color:var(--red)}
+#markers button{background:white}
+#routeList>div,.sceneRow{border-color:#dce1e7}
+#readiness:not(.danger){background:#dcefe5}
+#raceStats strong{font:700 21px Mark,UI,sans-serif}
+dialog{background:#f4f6f8;border-radius:8px;padding:24px;width:min(510px,95vw)}
+dialog h2{font-size:23px}
+dialog::backdrop{background:#0710199e;backdrop-filter:blur(7px)}
+dialog .row:first-child{padding:0 0 11px;border-bottom:1px solid var(--stroke)}
+dialog#filesDlg #templates button:last-child{grid-column:span 2;color:var(--red);border-color:#ecb3bc}
+#returnGame{padding:0}
+#copies:empty{display:none}
+#filesDlg #addCopy{padding-right:0}
+#load{font-size:13px;padding:13px 21px;background:#161f2ded}
+#load:before{content:'';background:#ff2643;display:inline-block;width:6px;height:10px;transform:skewX(-15deg);margin-right:12px}
+@media(min-width:1200px) and (max-width:1450px){#top{gap:12px;padding:0 14px}.brand{font-size:17px;padding-right:14px}#top button,#top button.primary{font-size:12px}.btns .primary{padding:0 11px}.btns{gap:3px}}
+@media(max-width:1199px){#top{gap:9px;padding:0 10px}.brand b{display:none}#mapTitle{padding-left:8px}#top button,#top button.primary{font-size:12px}.btns .primary{padding:0 8px}.btns{gap:2px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#top #raceGo{border-color:#ff597874}
+#top #raceGo svg{color:#ff4562}
+#top #raceGo:hover{background:#ff34522b}
+#toFlight{min-width:110px}
+@media(min-width:1200px) and (max-width:1390px){.brand b{display:none}}
+body{grid-template-columns:minmax(0,1fr)}
+#mainMenu,.brand{flex-shrink:0}
+#mapTitle small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#discardDlg .fileActions{justify-content:flex-end;flex-wrap:wrap;margin-bottom:0}
+#discardDlg button{flex:none;padding-inline:20px}
+#toast{white-space:normal;width:max-content;text-wrap:pretty}
+#top .outline:disabled,#top button:disabled{color:#e3eaf5}
+#top .btns button:focus-visible,#discardDraft:focus-visible{clip-path:none;outline-color:#ff5978}
+@media(max-height:760px){
+ body{grid-template-rows:62px minmax(0,1fr) 31px}
+ .inshead{height:46px}
+ #tabs button{height:53px}
+ .part{padding:9px 0}
+}
+@media(max-width:1100px){
+ :root{--left:228px;--right:224px}
+ #right{padding-inline:11px}
+ .page{padding:11px}
+ #tabs button{font-size:11px}
+ #mainMenu{padding-inline:9px}
+ #toFlight{min-width:85px}
+ .brand{padding-right:7px}
+ footer{padding:0 12px;gap:12px}
+}
+@media(max-width:975px){
+ #top .btns #files,#top .btns #save,#top #mainMenu{font-size:0;gap:0;width:38px;padding:0}
+ #top .btns #files svg,#top .btns #save svg{display:block}
+ #views{top:59px}
+ #pos{max-width:139px;overflow:hidden;text-overflow:ellipsis}
+ #hints{display:none}
+}
+@media(max-width:879px){
+ :root{--left:195px;--right:194px}
+ #top #mapTitle small{font-size:9px;letter-spacing:1px}
+ #top .btns #fly{font-size:0;gap:0;width:38px;padding:0}
+ #top .btns #fly svg{display:block}
+ #tabs button{font-size:10px}
+ #top .brand{display:none}
+ .page{padding:8px}
+ #right{padding-inline:8px}
+}

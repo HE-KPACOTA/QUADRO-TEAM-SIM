@@ -1,0 +1,166 @@
+import { test, expect } from '@playwright/test';
+
+const saved = page => page.evaluate(() => JSON.parse(localStorage.getItem('quadro.osd.v1')));
+const preview = (page, field) => page.locator('#qe-overlay [data-field="' + field + '"]');
+const live = (page, field) => page.locator('#qosd-flight [data-field="' + field + '"]');
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('fpvsim.settings.v1')) {
+      localStorage.setItem('fpvsim.settings.v1', JSON.stringify({
+        quality: 'low', audio: false, language: 'ru', gamepadRC: { pitchInvert: true },
+      }));
+    }
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [] });
+  });
+  await page.goto('/');
+  await page.locator('#qm-options-btn').click();
+  await expect(page.locator('#qe-open')).toHaveAccessibleName('Настройка OSD');
+  await page.locator('#qe-open').click();
+  await expect(page.locator('#qe-dialog')).toBeVisible();
+  expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
+});
+
+test('OSD · три профиля, поиск, сетка, перемещение и отмена правок', async ({ page }) => {
+  const q = key => page.locator('#qe-' + key);
+  await expect(page.locator('#qe-list .qe-row')).toHaveCount(23);
+  await q('search').fill('таЙмер');
+  await expect(page.locator('#qe-list .qe-row:visible')).toHaveCount(2);
+  await q('check-2-timer2').check();
+  await expect(preview(page, 'timer2')).toBeHidden();
+  await q('col2').click();
+  await expect(preview(page, 'timer2')).toBeVisible();
+  await q('on').uncheck();
+  await expect(q('overlay')).toBeHidden();
+  await q('p1').click();
+  await expect(q('on')).toBeChecked();
+  await q('pilot').fill('TRAIN');
+  await q('p0').click();
+  await q('search').clear();
+  await q('grid').check();
+
+  const pilot = preview(page, 'pilot');
+  const box = await pilot.boundingBox(), frame = await q('overlay').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(frame.x + frame.width * .31, frame.y + frame.height * .39, { steps: 6 });
+  await page.mouse.up();
+  const pos = () => pilot.evaluate(el => ['--x', '--y'].map(k => parseFloat(el.style.getPropertyValue(k))));
+  expect(await pos()).toEqual([30, 40]);
+  await q('grid').uncheck();
+  await pilot.press('Shift+ArrowRight');
+  expect(await pos()).toEqual([32, 40]);
+  await q('reset').click();
+  expect(await pos()).toEqual([50, 8]);
+  await q('reset').click();
+  expect(await pos()).toEqual([32, 40]);
+
+  await q('save').click();
+  const state = await saved(page);
+  expect(state.profiles.map(p => p.visible.timer2)).toEqual([false, true, true]);
+  expect(state.profiles.map(p => p.enabled)).toEqual([true, true, false]);
+  expect(state.profiles[1].pilot).toBe('TRAIN');
+  expect(state.profiles[0].pos.pilot).toEqual([32, 40]);
+  await q('open').click();
+  await q('pilot').fill('DISCARD');
+  await q('full').click();
+  await page.keyboard.press('Escape');
+  await expect(q('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(q('dialog')).toBeHidden();
+  await expect(q('open')).toBeFocused();
+  expect(await saved(page)).toEqual(state);
+  await q('open').click();
+  await expect(q('pilot')).toHaveValue(state.profiles[0].pilot);
+});
+
+test('OSD · языки, вертикальный экран, пропорции, предупреждения и таймеры', async ({ page }) => {
+  const q = key => page.locator('#qe-' + key);
+  await q('back').click();
+  expect(await saved(page)).toBeNull();
+  await page.locator('#qm-language-be').check();
+  await expect(q('open')).toHaveAccessibleName('Налады OSD');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await q('open').click();
+  await expect(q('title')).toHaveText('Налады OSD');
+  expect(await q('dialog').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(q('save')).toBeInViewport();
+  await q('back').click();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.locator('#qm-language-en').check();
+  await q('open').click();
+  await expect(q('title')).toHaveText('OSD settings');
+  await q('aspect').selectOption('classic');
+  const frame = await q('overlay').boundingBox();
+  expect(frame.width / frame.height).toBeCloseTo(4 / 3, 2);
+  await q('units').selectOption('imperial');
+  await expect(preview(page, 'speed')).toContainText('53 mph');
+  await q('tab-alarms').click();
+  await q('test').check();
+  await expect(preview(page, 'warning')).toHaveText('LOW VOLTAGE');
+  await q('test').uncheck();
+  await q('tab-timers').click();
+  await q('source1').selectOption('session');
+  await q('prec1').selectOption('2');
+  await q('sec1').fill('120');
+  await expect(preview(page, 'timer1')).toHaveText('02:42.80');
+  await expect(preview(page, 'warning')).toHaveText('TIMER 1');
+  await q('sec1').press('Enter');
+  await expect(q('dialog')).toBeHidden();
+  const { profiles } = await saved(page);
+  expect(profiles[0].timers[0]).toEqual({ source: 'session', prec: 2, alarm: 120 });
+  expect(profiles[0].units).toBe('imperial');
+});
+
+test('OSD · сохранённый профиль в полёте, живая скорость и сброс', async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.locator('#qe-p1').click();
+  await page.locator('#qe-pilot').fill('PILOT-42');
+  await page.locator('#qe-check-1-alt').uncheck();
+  await page.locator('#qe-save').click();
+  await page.reload();
+  await page.locator('#qm-options-btn').click();
+  await page.locator('#qe-open').click();
+  await expect(page.locator('#qe-p1')).toHaveAttribute('aria-pressed', 'true');
+  await expect(preview(page, 'pilot')).toHaveText('PILOT-42');
+  await page.locator('#qe-back').click();
+  await page.locator('#qm-done').click();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('fpvsim.settings.v1')).gamepadRC.pitchInvert)).toBe(true);
+  await page.locator('#btn-start').click();
+  await page.locator('#qf-start').click();
+  await expect(live(page, 'pilot')).toBeVisible({ timeout: 60_000 });
+  await expect(live(page, 'pilot')).toHaveText('PILOT-42');
+  await expect(page.locator('#hud')).toBeHidden();
+  await expect(live(page, 'alt')).toBeHidden();
+  await expect(live(page, 'speed')).toHaveText('0 км/ч');
+  await page.keyboard.press('KeyF');
+  await expect.poll(() => page.evaluate(() => window.__sim.quad.armed)).toBe(true);
+  await page.keyboard.down('KeyW');
+  try {
+    await expect(live(page, 'speed')).toHaveText(/^[1-9]\d* км\/ч$/, { timeout: 60_000 });
+    expect(await page.evaluate(() => window.__sim.quad.speed)).toBeGreaterThan(0);
+  } finally { await page.keyboard.up('KeyW'); }
+  await page.keyboard.press('KeyR');
+  await expect.poll(() => page.evaluate(() => window.__sim.quad.flightTime)).toBe(0);
+  await expect(live(page, 'timer1')).toHaveText('00:00');
+  await expect(live(page, 'speed')).toHaveText('0 км/ч');
+  expect(errors).toEqual([]);
+});
+
+test('OSD · при запрете записи профиль доступен до перезагрузки', async ({ page }) => {
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => { throw new DOMException('Denied', 'SecurityError'); };
+  });
+  await page.locator('#qe-pilot').fill('SESSION');
+  await page.locator('#qe-save').click();
+  await expect(page.locator('#qm-save')).toContainText('до перезагрузки');
+  expect(await saved(page)).toBeNull();
+  await page.locator('#qe-open').click();
+  await expect(preview(page, 'pilot')).toHaveText('SESSION');
+  await page.reload();
+  await page.locator('#qm-options-btn').click();
+  await page.locator('#qe-open').click();
+  await expect(preview(page, 'pilot')).toHaveText('QUADRO.TEAM');
+});

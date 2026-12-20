@@ -1,0 +1,23 @@
+#quadro-h8 {
+  box-sizing:border-box;position:fixed;inset:0;width:100vw;height:100dvh;
+  max-width:none;max-height:none;overflow:hidden;border:0;padding:0;margin:0;
+  background:#101723;color:#f5f8ff;font:600 14px/1.3 system-ui,sans-serif;
+}
+#quadro-h8[open]{display:flex;flex-direction:column}
+#quadro-h8::backdrop{background:#101723}
+#quadro-h8 iframe{flex:1;min-height:0;border:0;width:100%}
+#quadro-h8 header{display:flex;align-items:center;padding:8px 2vw;gap:15px}
+#quadro-h8 header span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#c5d5e8;font-size:13px}
+#quadro-h8 header .h-warn{color:#ffcb97;white-space:normal;line-height:1.15}
+#quadro-h8 header i{color:#ff3655}
+#quadro-h8 button{padding:9px 16px;border:0;border-radius:8px;background:#283344;color:white;font:inherit;cursor:pointer}
+#quadro-h8 .h-apply{background:#db0d30}
+#quadro-h8 button:disabled{opacity:.5;cursor:default}
+#quadro-h8 button:enabled:hover{filter:brightness(1.22)}
+@media(max-width:740px){#quadro-h8 header{flex-wrap:wrap;justify-content:space-between;gap:7px}#quadro-h8 header span{order:1;min-width:100%}#quadro-h8 strong{display:none}#quadro-h8 button{font-size:12px;padding:8px}}
+
+body.h8-native-page{padding-top:56px!important}
+#quadro-h8.h8-native{display:block;position:fixed;bottom:auto;height:auto;z-index:2147483600}
+#quadro-h8.h8-native header{box-sizing:border-box;min-height:54px;width:100%;margin:0}
+#quadro-h8.h8-native button{box-sizing:border-box;line-height:1.15;height:auto}
+@media(max-width:740px){body.h8-native-page{padding-top:82px!important}}

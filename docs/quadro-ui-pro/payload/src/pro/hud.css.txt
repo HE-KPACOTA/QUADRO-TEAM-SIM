@@ -1,0 +1,245 @@
+/* Keep the centre, the callsign and the outer rows of the FPV grid clear.
+   The firmware layer itself is not styled or moved here. */
+body.qp-flight {
+  --qph-ink: #10141bee;
+  --qph-line: #ffffff29;
+  --qph-red: #ed243b;
+  --qph-edge: clamp(8px,2vw,40px);
+  --qph-type: clamp(11px,min(.93vw,1.58vh),16px);
+  --qph-shadow: 0 3px 14px #0002;
+}
+#qp-hud, body.qp-flight #raceHud, body.qp-flight #savok-trial {
+  color: #fff;
+  font: 700 var(--qph-type)/1.3 UI,system-ui,sans-serif;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  pointer-events: none;
+}
+#qp-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+}
+#qp-hud [hidden], #qp-hud[hidden],
+body.qp-flight:has(#bf-status[role=alert]) :is(#qp-hud,#savok-trial,#raceHud,#raceCountdown),
+body.qp-flight:has(#menu[open]) #qp-hud { display: none !important; }
+#qp-hud :is(.qph-map,.qph-video,.qph-keys,button), body.qp-flight #raceHud, body.qp-flight #savok-trial {
+  box-sizing: border-box;
+  background: var(--qph-ink);
+  border: 1px solid var(--qph-line);
+  border-radius: .75em;
+  box-shadow: var(--qph-shadow);
+}
+#qp-hud :is(.qph-map,.qph-actions,.qph-keys,.qph-toggle) {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: .65em;
+}
+#qp-hud :is(.qph-map,.qph-actions) { top: 1vh; }
+#qp-hud :is(.qph-map,.qph-keys) { left: var(--qph-edge); }
+#qp-hud :is(.qph-actions,.qph-toggle) { right: var(--qph-edge); }
+#qp-hud :is(.qph-map,.qph-video,button) {
+  height: clamp(28px,4.7vh,46px);
+  display: flex;
+  align-items: center;
+  gap: .65em;
+  padding: 0 1em;
+  white-space: nowrap;
+}
+#qp-hud .qph-actions { gap: .42em; }
+#qp-hud .qph-map { max-width: 36vw; }
+#qp-hud .qph-map::before {
+  content: '';
+  flex: none;
+  display: block;
+  background: var(--qph-red);
+  border-radius: 2px;
+  transform: skewX(-11deg);
+  width: .3em;
+  height: 1.25em;
+}
+#qp-hud .qph-map b, .qp-flight #raceHud .qph-course b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#qp-hud .qph-map span, #qp-hud .qph-video span, .qp-flight #raceHud .qph-course small {
+  color: #d7dce5;
+  font-weight: 400;
+  font-size: .96em;
+}
+#qp-hud .qph-video b { text-transform: uppercase; }
+#qp-hud button {
+  appearance: none;
+  outline-offset: 3px;
+  color: inherit;
+  font: inherit;
+  letter-spacing: normal;
+  pointer-events: auto;
+  cursor: pointer;
+}
+#qp-hud button:is(:hover,:focus-visible) { background: #2f3542; border-color: #fff8; }
+#qp-hud button:focus-visible { outline: 2px solid white; }
+#qp-hud button:active { background: var(--qph-red); }
+#qp-hud svg, .qp-flight #raceHud svg { width: 1.2em; height: 1.2em; flex: none; }
+#qp-hud kbd {
+  background: #ffffff16;
+  border: 1px solid #ffffff59;
+  border-bottom-width: 2px;
+  font: 700 .9em/1.65 UI,system-ui,sans-serif;
+  min-width: 1.8em;
+  padding: 0 .4em;
+  text-align: center;
+  border-radius: .32em;
+  box-sizing: border-box;
+}
+#qp-hud :is(.qph-keys,.qph-toggle) { bottom: 13.2vh; }
+#qp-hud .qph-keys { padding: .3em; gap: .2em; }
+#qp-hud .qph-keys>span {
+  display: flex;
+  align-items: center;
+  gap: .55em;
+  padding: .5em .84em;
+  border-radius: .5em;
+}
+#qp-hud .qph-keys .qph-primary { background: var(--qph-red); }
+#qp-hud.qph-clean :is(.qph-keys,.qph-map,.qph-actions) { display:none; }
+#qp-hud.qph-clean .qph-toggle:not(:hover,:focus-visible) { opacity:0; }
+
+/* FlightLink owns both banner text and alert colour (set inline). */
+body.qp-flight #bf-status {
+  left: 50% !important;
+  top: 12.5vh !important;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 40vw !important;
+  text-align: center;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--qph-line);
+  border-radius: .7em !important;
+  padding: .65em 1em !important;
+  font: 700 var(--qph-type)/1.36 UI,system-ui,sans-serif !important;
+}
+body.qp-flight #bf-status[role=alert] { max-width: 90vw !important; }
+body.qp-flight #rc-feedback { top: 24vh; font: 700 var(--qph-type)/1.4 UI,system-ui,sans-serif; }
+
+/* The same live prompt is shared by Savok and Luzhniki. Preserve its
+   compass bearing, visible key and mode changes. */
+body.qp-flight #savok-trial {
+  top: auto;
+  bottom: 22vh;
+  max-width: min(94vw,48em);
+  font-size: clamp(12px,min(1.05vw,1.8vh),18px);
+}
+body.qp-flight #savok-trial[data-mode=join] { bottom: 26vh; }
+body.qp-flight #savok-trial i {
+  background: var(--qph-red);
+  width: 4.25em;
+  padding-right: .4em;
+  clip-path: polygon(0 0,100% 0,86% 100%,0 100%);
+}
+body.qp-flight #savok-trial[data-mode=finish] i { background:#087c58; }
+body.qp-flight #savok-trial div { padding: .92em 1.55em .92em 1em; }
+body.qp-flight #savok-trial b { font-style: normal; font-size: 1.23em; font-weight: 700; }
+body.qp-flight #savok-trial small { font-size: .88em; font-weight: 400; color: #dce1ea; margin-top:.15em; }
+body.qp-flight #savok-trial kbd {
+  font: 700 .94em/1.1 UI,system-ui,sans-serif;
+  padding: .63em 1em;
+  border-radius: .4em;
+  text-transform: none;
+  margin-right: 1.2em;
+}
+body.qp-flight #savok-trial[data-mode=run] { font-size:var(--qph-type); }
+body.qp-flight #savok-trial[data-mode=run] div { padding: .52em 1em; }
+body.qp-flight #savok-trial[data-mode=run] b { font-size: 1em; }
+
+/* Use the original score and event nodes, with a marker per gate. */
+body.qp-flight #raceHud {
+  left: var(--qph-edge);
+  top: 14.5vh;
+  transform:none;
+  width: min(27vw,24em);
+  padding: .95em 1.15em;
+  text-align: left;
+}
+body.qp-flight #raceHud>.qph-course,
+body.qp-flight #raceHud>div { display:flex; align-items:center; gap: .6em; }
+body.qp-flight #raceHud>.qph-course svg { color: #ff5465; }
+body.qp-flight #raceHud>.qph-course small { margin-left:auto; flex:none; }
+body.qp-flight #raceHud>div {
+  background: none;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  overflow: visible;
+  box-shadow: none;
+  margin:.32em 0 .68em;
+}
+body.qp-flight #raceTime {
+  font: 700 clamp(22px,min(2.6vw,4.2vh),48px)/1.15 Sport,system-ui,sans-serif;
+  padding:0;
+}
+body.qp-flight #raceTarget {
+  font: inherit;
+  padding:0;
+  white-space:normal;
+  text-align:right;
+  background:none;
+}
+body.qp-flight #raceHud[data-next=done] #raceTarget { color:#82f6c2; }
+body.qp-flight #raceHud .qph-progress {
+  display: block;
+  height:.32em;
+  background: linear-gradient(to right,#fff calc(100% * var(--qph-passed,0)),#ffffff35 0);
+  mask-image: repeating-linear-gradient(to right,#000 0 calc(var(--qph-step,100%) - 1.5px),transparent 0 var(--qph-step,100%));
+}
+body.qp-flight #raceEvent {
+  margin: .7em 0 0;
+  padding:0;
+  background:none;
+  color:#e2e8ef;
+  font-size: .98em;
+}
+body.qp-flight #raceEvent.error { color:#ff8f99; }
+body.qp-flight #raceCountdown {
+  transform: translate(-50%,-50%);
+  border: 1px solid var(--qph-line);
+  background: var(--qph-ink);
+  box-shadow: inset 0 -.055em var(--qph-red),var(--qph-shadow);
+  font: 700 clamp(52px,11vmin,128px)/1.46 Sport,system-ui,sans-serif;
+}
+body.qp-flight #raceCountdown[data-go=true] { box-shadow: inset 0 -.055em #52eeb0,var(--qph-shadow); color:#87ffcc; }
+@media (prefers-reduced-motion:no-preference) {
+  #qp-hud button { transition: background-color .15s, border-color .15s, opacity .15s; }
+  body.qp-flight #savok-trial:is([data-mode=join],[data-mode=finish]) { animation: qph-entry .2s ease-out; }
+  @keyframes qph-entry { from {opacity:0;translate:0 .6em;} }
+}
+@media (max-width:980px), (max-height:590px) {
+  #qp-hud :is(.qph-map,.qph-video,button) { padding:0 .65em; gap:.45em; }
+  #qp-hud .qph-keys>span { padding:.28em .56em; }
+  #qp-hud .qph-toggle { height:32px; }
+  body.qp-flight #raceHud { padding:.65em; }
+  body.qp-flight #savok-trial div { padding:.55em .9em; }
+  body.qp-flight #savok-trial:not([data-mode=join]) { bottom:24vh; }
+}
+@media (max-width:830px), (max-height:490px) {
+  #qp-hud :is(.qph-map span,.qph-video span,.qph-actions button span,.qph-toggle span) {display:none;}
+  #qp-hud .qph-map, #qp-hud .qph-actions { top:.3vh; }
+  #qp-hud .qph-keys { max-width:calc(100vw - 80px); flex-wrap:wrap; }
+  #qp-hud .qph-keys>span { padding:.2em .46em; }
+  body.qp-flight #raceHud { padding:.55em; }
+  body.qp-flight #raceTime {font-size:clamp(16px,3.2vw,22px);}
+  body.qp-flight #bf-status {padding:.4em .65em !important;}
+  body.qp-flight #savok-trial:not([data-mode=join]) { bottom:25vh; }
+}
+@media (max-width:590px) {
+  #qp-hud .qph-map {max-width:30vw;}
+  #qp-hud .qph-video, #qp-hud .qph-keys .qph-mode, #qp-hud .qph-keys .qph-view {display:none;}
+  #qp-hud .qph-keys>span {padding:.25em .35em;}
+  body.qp-flight #raceHud {width:44vw;top:21vh;}
+  body.qp-flight #bf-status {max-width:92vw !important;top:12vh !important;}
+  body.qp-flight #savok-trial div {padding:.5em;}
+  body.qp-flight #savok-trial kbd {margin-right:.5em; padding:.46em .58em;}
+  body.qp-flight #savok-trial b {font-size:1.04em;}
+  body.qp-flight #savok-trial i {width:3.2em;}
+}

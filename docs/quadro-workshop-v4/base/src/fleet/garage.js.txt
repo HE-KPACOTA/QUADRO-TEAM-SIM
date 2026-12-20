@@ -1,0 +1,175 @@
+import { fleet, savedDrone } from './catalog.js';
+import { droneSpec } from './specs.js';
+import { videoProfile } from '../betaflight/videoProfile.js';
+import './garage.css';
+
+const photos = {
+  'type-r':new URL('./images/type-r.jpg',import.meta.url).href,
+  void:new URL('./images/void.jpg',import.meta.url).href,
+  moth26:new URL('./images/moth26.jpg',import.meta.url).href,
+  pyro:new URL('./images/pyro.jpg',import.meta.url).href,
+  solovey:new URL('./images/solovey.png',import.meta.url).href,
+  vader:new URL('./images/vader.jpg',import.meta.url).href,
+};
+const labels={
+  drone:['Дрон','Дрон','Drone'],
+  photo:['Фото','Фота','Photo'],
+  turn:['Поверните мышью или стрелками','Павярніце мышшу або стрэлкамі','Drag or use arrow keys to rotate'],
+  enlarge:['Увеличить','Павялічыць','Enlarge'],
+  shrink:['Свернуть','Згарнуць','Collapse'],
+  loading:['Загрузка модели…','Загрузка мадэлі…','Loading model…'],
+  no3d:['Предпросмотр 3D недоступен','Прагляд у 3D недаступны','3D preview unavailable'],
+  unavailable:['Фото недоступно','Фота недаступнае','Photo unavailable'],
+  speed:['Макс. скорость','Макс. хуткасць','Top speed'],
+  kmh:['км/ч','км/г','km/h'],
+  mass:['Масса без АКБ / с АКБ','Маса без АКБ / з АКБ','Dry / takeoff mass'],
+  grams:['г','г','g'],
+  battery:['Аккумулятор','Акумулятар','Battery'],
+  capacity:['мА·ч','мА·г','mAh'],
+  endurance:['Гонка / спокойный полёт','Гонка / спакойны палёт','Race / cruise'],
+  minutes:['мин','хв','min'],
+  video:['Видеосвязь','Відэасувязь','Video link'],
+  trainer:['Без класса','Без класа','Unclassified'],
+  races:['Участие в гонках','Удзел у гонках','Race entry'],
+  loaded:['Масса с АКБ','Маса з АКБ','Takeoff mass'],
+  cruise:['Спокойный полёт','Спакойны палёт','Cruise'],
+};
+const localized = values=>values[({ru:0,be:1,en:2})[document.documentElement.lang]??0];
+const t = key=>localized(labels[key]);
+const id = key=>document.getElementById('fleet-'+key);
+const svg = path=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
+const expand = 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6';
+const collapse = 'M9 3v6H3m12-6v6h6M3 15h6v6m12-6h-6v6';
+
+export function installGarage(root) {
+  const section=document.createElement('section');
+  section.id='fleet';
+  section.innerHTML=`
+    <div class="fleet-head">
+      <h3>${svg('M8 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0m14 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0M8 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0m14 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0M5 5l14 14m0-14L5 19M10 10h4v4h-4z')}<span id="fleet-title"></span></h3>
+      <div class="fleet-views"><button id="fleet-photo-toggle"></button><button id="fleet-3d">3D</button></div>
+    </div>
+    <div id="fleet-stage">
+      <img id="fleet-photo" alt="" draggable="false">
+      <canvas id="fleet-canvas" hidden tabindex="0"></canvas>
+      <button id="fleet-zoom"></button>
+      <small id="fleet-hint" role="status" hidden></small>
+    </div>
+    <div class="fleet-ident" aria-live="polite"><b id="fleet-name"></b><span id="fleet-tag"></span></div>
+    <dl id="fleet-specs"></dl>
+    <div id="fleet-list" role="group" aria-labelledby="fleet-title">
+      ${fleet.map(item=>'<button data-drone="'+item.id+'">'+item.name+'</button>').join('')}
+    </div>`;
+  const columns=root.querySelector('.qf-columns');
+  columns.insertBefore(section,columns.lastElementChild);
+  const photo=id('photo'), canvas=id('canvas'), hint=id('hint');
+  let selected=savedDrone(), viewer, revision=0, mode3d=false, hintKey='';
+  function message(key) {
+    hintKey=key;
+    hint.hidden=!key;
+    hint.textContent=key?t(key):'';
+  }
+  function setZoom(on) {
+    root.classList.toggle('fleet-wide',on);
+    id('zoom').innerHTML=svg(on?collapse:expand);
+    id('zoom').setAttribute('aria-label',t(on?'shrink':'enlarge'));
+    id('zoom').setAttribute('aria-expanded',String(on));
+  }
+  function info() {
+    const name=selected.name;
+    photo.alt=name;
+    id('name').textContent=name;
+    const spec=droneSpec(selected.id);
+    const detail=spec.mm ? spec.mm+localized([' мм',' мм',' mm']) : selected.badge;
+    id('tag').textContent=localized(selected.style)+' · '+detail+(spec.propIn?' · '+spec.propIn+'″':'');
+    const specs=id('specs');
+    specs.replaceChildren();
+    const rows=spec.mm ? [
+      ['speed',spec.kmh+' '+t('kmh')],
+      ['mass',spec.dryG+' / '+spec.massG+' '+t('grams')],
+      ['battery',spec.cells+'S · '+spec.capacityMah+' '+t('capacity')],
+      ['endurance',spec.raceMin+' / '+spec.calmMin+' '+t('minutes')],
+    ] : [
+      ['races',t('trainer')],
+      ['loaded',spec.massG+' '+t('grams')],
+      ['battery',spec.cells+'S'],
+      ['cruise',spec.calmMin+' '+t('minutes')],
+    ];
+    const video = videoProfile(selected.id);
+    rows.push(['video',video.hd ? 'HDZero · 720p60' : localized(['Аналог','Аналаг','Analog'])+' · PAL']);
+    for (const [label,value] of rows) {
+      const dt=document.createElement('dt'), dd=document.createElement('dd');
+      dt.textContent=t(label);
+      dd.textContent=value;
+      specs.append(dt,dd);
+    }
+    id('title').textContent=t('drone');
+    id('photo-toggle').textContent=t('photo');
+    canvas.setAttribute('aria-label',name+' · '+t('turn'));
+    section.querySelectorAll('[data-drone]').forEach(button=>{
+      button.setAttribute('aria-pressed',String(selected.id===button.dataset.drone));
+    });
+  }
+  async function display(use3d) {
+    const token=++revision;
+    mode3d=use3d;
+    info();
+    id('photo-toggle').setAttribute('aria-pressed',String(!mode3d));
+    id('3d').setAttribute('aria-pressed',String(mode3d));
+    if(photo.src!==photos[selected.id]) photo.src=photos[selected.id];
+    photo.hidden=mode3d;
+    canvas.hidden=!mode3d;
+    message('');
+    if(!mode3d) {
+      if(photo.complete&&!photo.naturalWidth) message('unavailable');
+      return;
+    }
+    try {
+      if(!viewer) {
+        message('loading');
+        const {turntable}=await import('./turntable.js');
+        if(token!==revision || !root.open) return;
+        viewer=turntable(canvas);
+      }
+      viewer.show(selected.id);
+      message('turn');
+    }catch{
+      if(token!==revision) return;
+      display(false);
+      message('no3d');
+    }
+  }
+  photo.onerror=()=>{if(!mode3d)message('unavailable');};
+  id('3d').onclick=()=>display(true);
+  id('photo-toggle').onclick=()=>display(false);
+  id('zoom').onclick=()=>setZoom(!root.classList.contains('fleet-wide'));
+  section.querySelectorAll('[data-drone]').forEach((button,i)=>{
+    button.onclick=()=>{selected=fleet[i];display(mode3d);};
+  });
+  function collapseViewer() {
+    if(!root.classList.contains('fleet-wide')) return false;
+    setZoom(false);
+    id('zoom').focus();
+    return true;
+  }
+  root.addEventListener('cancel',e=>{ if(collapseViewer()) e.preventDefault(); });
+  root.addEventListener('close',()=>{
+    if(root.open)return;
+    ++revision;
+    setZoom(false);
+    viewer?.dispose();viewer=null;
+  });
+  document.addEventListener('quadro:language',()=>{
+    info();
+    message(hintKey);
+    setZoom(root.classList.contains('fleet-wide'));
+  });
+  return {
+    collapseViewer,
+    open(retry){
+      if(!retry)selected=savedDrone();
+      setZoom(false);display(false);
+    },
+    selected:()=>selected.id,
+  };
+}

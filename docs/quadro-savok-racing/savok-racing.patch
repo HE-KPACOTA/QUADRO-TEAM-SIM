@@ -1,0 +1,2231 @@
+diff --git a/desktop-mac/app/exit-button.cjs b/desktop-mac/app/exit-button.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e9bece58a042f47c20c8476d2cd2f4ec2092eac4
+--- /dev/null
++++ b/desktop-mac/app/exit-button.cjs
+@@ -0,0 +1,42 @@
++'use strict';
++// The client alone adds the fifth action. Do not expose Electron APIs to the
++// server page. A normal button emits trusted clicks for mouse, Enter and Space.
++const { ipcRenderer } = require('electron');
++
++window.addEventListener('DOMContentLoaded', () => {
++  const board = document.querySelector('#start-overlay > #qm-board');
++  if (!board || !board.querySelector('#btn-start') || board.querySelector('#qm-exit')) return;
++  const style = document.createElement('style');
++  style.textContent = `
++    #qm-exit {
++      position:absolute; top:calc(829 * 100% / 941); left:calc(50 * 100% / 1672);
++      width:calc(592 * 100% / 1672); height:calc(100 * 100% / 941);
++      background:transparent; color:#08090a; padding:0; border:0;
++      filter:drop-shadow(0 .3cqw .38cqw #141f302e) drop-shadow(0 .05cqw .07cqw #10121a30);
++    }
++    #qm-exit:hover .qm-editor-face { background:#fff3f4 }
++    #qm-exit:active .qm-editor-face { background:#eee }
++    #qm-exit:focus-visible { outline:3px solid #162334; outline-offset:3px }
++    #qm-board.qm-no-art #qm-exit { position:static; width:auto; height:auto }
++  `;
++  document.head.append(style);
++  const button = document.createElement('button');
++  button.id = 'qm-exit';
++  button.type = 'button';
++  button.setAttribute('aria-haspopup', 'dialog');
++  // The existing menu supplies the face, hover geometry and live lang rules.
++  button.innerHTML = `<span class="qm-editor-face">
++    <svg aria-hidden="true" viewBox="0 0 64 64" fill="none" stroke="currentColor"
++         stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round">
++      <path d="M32 6V31M19 14a23 23 0 1 0 26 0"/>
++    </svg>
++    <span lang="ru">Выйти из игры</span>
++    <span lang="be">Выйсці з гульні</span>
++    <span lang="en">Quit game</span>
++  </span>`;
++  button.addEventListener('click', event => {
++    if (!event.isTrusted || !button.isConnected || board.inert || !button.getClientRects().length) return;
++    ipcRenderer.send('quadro:confirm-quit', document.documentElement.lang);
++  });
++  board.append(button);
++}, { once:true });
+diff --git a/desktop-mac/app/window.cjs b/desktop-mac/app/window.cjs
+index 329dd254e757315cd27e11a9ebafffa1e4a43cd8..de4a26bb8f64a8ed0c4d1f04031b969b9e8a0e5f 100644
+--- a/desktop-mac/app/window.cjs
++++ b/desktop-mac/app/window.cjs
+@@ -1,4 +1,4 @@
+ 'use strict';
+-const { BrowserWindow, WebContentsView, ipcMain, session } = require('electron');
++const { BrowserWindow, WebContentsView, ipcMain, session, dialog } = require('electron');
+ const { join } = require('node:path');
+ const { pathToFileURL } = require('node:url');
+@@ -11,5 +11,13 @@ const isolated = {
+   webviewTag:false, navigateOnDragDrop:false, allowRunningInsecureContent:false,
+ };
+-function createClient(folder, { reveal, quit }) {
++function exitPrompt(language) {
++  const [message, cancel, confirm] = language === 'en'
++    ? ['Quit QUADRO.TEAM SIM?', 'Cancel', 'Quit']
++    : language === 'be' ? ['Выйсці з гульні?', 'Скасаваць', 'Выйсці']
++      : ['Выйти из игры?', 'Отмена', 'Выйти'];
++  return { type:'question', title:'QUADRO.TEAM SIM', message,
++    buttons:[cancel, confirm], defaultId:0, cancelId:0 };
++}
++function createClient(folder, { reveal, quit, ask = dialog.showMessageBox }) {
+   const win = new BrowserWindow({
+     show:false, width:1280, height:800, minWidth:680, minHeight:480,
+@@ -130,4 +138,5 @@ function createClient(folder, { reveal, quit }) {
+       webPreferences:{
+         ...isolated, session:store, autoplayPolicy:'no-user-gesture-required',
++        preload:join(__dirname, 'exit-button.cjs'),
+       },
+     });
+@@ -136,4 +145,19 @@ function createClient(folder, { reveal, quit }) {
+     const active = () => !closed && current === view;
+     protectKeys(game);
++    let asking = false;
++    // Scoped to this game view. No renderer can quit without native confirmation.
++    game.ipc.on('quadro:confirm-quit', async (event, language) => {
++      const frame = event.senderFrame;
++      const valid = () => active() && current.getVisible() && !game.isDestroyed() &&
++        frame && frame === game.mainFrame && allowed(frame.url, origin);
++      if (asking || !valid()) return;
++      asking = true;
++      try {
++        const answer = await ask(win, exitPrompt(language));
++        if (answer.response === 1 && valid()) quit();
++      } catch (error) {
++        if (active()) console.error('Exit dialog failed', error);
++      } finally { asking = false; }
++    });
+     current.setVisible(false);
+     win.contentView.addChildView(current);
+diff --git a/desktop-mac/tests/smoke.cjs b/desktop-mac/tests/smoke.cjs
+index 4a37abfc7ac97949e2d4734e17724e26e156042b..c37b45856b196dce30a4f294dc23225281b13d5c 100644
+--- a/desktop-mac/tests/smoke.cjs
++++ b/desktop-mac/tests/smoke.cjs
+@@ -45,4 +45,10 @@ async function verify(profile, real) {
+   const configure = url => fs.writeFileSync(configPath(profile), JSON.stringify({url}));
+   let opened = 0, quit = 0;
++  const prompts = [];
++  // Keep the Mac dialog out of automated runs. Cancel once, then confirm.
++  const ask = async (_window, options) => {
++    prompts.push(options);
++    return { response:prompts.length === 2 ? 1 : 0 };
++  };
+   let mode = 'wrong';
+   const server = http.createServer((req, res) => {
+@@ -54,5 +60,5 @@ async function verify(profile, real) {
+   const local = 'http://127.0.0.1:'+server.address().port+'/';
+   configure('file:///tmp/x');
+-  const c = createClient(profile, {reveal:() => opened++, quit:() => quit++});
++  const c = createClient(profile, {reveal:() => opened++, quit:() => quit++, ask});
+   const shell = js => c.win.webContents.executeJavaScript(js);
+   const state = name => until(async () => (await shell('document.body.dataset.state')) === name, name);
+@@ -102,4 +108,25 @@ async function verify(profile, real) {
+   if (real) {
+     await until(() => js('!document.querySelector("#qa-intro") && document.querySelector("#btn-start")?.offsetWidth > 0'), 'главное меню');
++    const point = await js(`(() => {
++      const b = document.getElementById('qm-exit');
++      const r = b.getBoundingClientRect();
++      const x = Math.floor(r.left + r.width / 2), y = Math.floor(r.top + r.height / 2);
++      if (r.bottom > innerHeight || r.top < document.getElementById('qm-map-editor').getBoundingClientRect().bottom ||
++          !b.contains(document.elementFromPoint(x, y)) || b.innerText.trim() !== 'Выйти из игры') return null;
++      b.click();
++      return { x, y };
++    })()`);
++    assert.ok(point, 'Кнопка выхода должна быть видна под редактором');
++    await wait(120);
++    assert.equal(prompts.length, 0, 'Программный клик отклонён');
++    for (const type of ['mouseDown','mouseUp']) wc.sendInputEvent({type, ...point, button:'left', clickCount:1});
++    await until(() => prompts.length === 1, 'диалог выхода');
++    assert.equal(prompts[0].defaultId, prompts[0].cancelId);
++    assert.deepEqual(prompts[0].buttons, ['Отмена', 'Выйти']);
++    assert.equal(quit, 0, 'Отмена сохраняет игру');
++    await js('document.getElementById("qm-exit").focus()');
++    key('Space');
++    await until(() => quit === 1, 'подтверждение выхода с клавиатуры');
++    console.log('Выход из меню, отмена и подтверждение проверены');
+     await js('document.getElementById("qm-options-btn").click()');
+     await until(() => js('document.getElementById("qm-dialog").open'), 'настройки');
+@@ -114,4 +141,5 @@ async function verify(profile, real) {
+     await click('qf-start');
+     await until(() => js('window.__sim?.quad?.time > 0'), 'свободный полёт', 45000);
++    assert.equal(await js('document.getElementById("qm-exit").getClientRects().length'), 0);
+     const readOSD = () => js('document.getElementById("osd-arm").textContent');
+     const before = await readOSD();
+@@ -135,6 +163,7 @@ async function verify(profile, real) {
+   await wait(200);
+   assert.equal(wc.getURL(),old);
++  const beforeQuit = quit;
+   key('Q',['meta']);
+-  await until(() => quit === 1, 'Cmd+Q');
++  await until(() => quit === beforeQuit + 1, 'Cmd+Q');
+   if (!real) {
+     await js('localStorage.quadroTest="saved"');
+@@ -142,4 +171,5 @@ async function verify(profile, real) {
+     await js('location.href='+JSON.stringify(editor));
+     await until(() => wc.getURL() === editor && !wc.isLoadingMainFrame(), 'редактор');
++    assert.equal(await js('document.querySelector("#qm-exit") === null'), true);
+     assert.equal(await js('localStorage.quadroTest'), 'saved');
+     await new Promise(resolve => server.close(resolve));
+diff --git a/map-editor/src/editor.js b/map-editor/src/editor.js
+index 00f6f63f9af2f80e0942cb0c188742a63a7a36c6..f1ac430fb08d9129374bce691fa9da40a6f07a19 100644
+--- a/map-editor/src/editor.js
++++ b/map-editor/src/editor.js
+@@ -5,5 +5,5 @@ import {Viewport} from './viewport.js'
+ import {icon} from './icons.js'
+ import {MAX,defs,clamp,tenth,turn,generate,sprint,parseMap,obj,lim,blocked} from './model.js'
+-import {startFlight,hint} from './native.js'
++import {startFlight,hint,pilotRadius} from './native.js'
+ 
+ import {prepareModels} from './race/models.js'
+@@ -23,5 +23,5 @@ for(const n of all('[data-icon]')){
+ }
+ let panel,placementRole,clock=null
+-const bodyRadius=native ? .16 : .22
++const bodyRadius=native ? pilotRadius : .22
+ let doc,view,flight=null,autosave,notice,loadIssue=false
+ let tab='objects',mode='move',brush='raise',placing='',snap=true
+diff --git a/map-editor/src/native.js b/map-editor/src/native.js
+index e1f52430742d9f7ea08b84d277a393f9b4133cd7..3bdfe9da742dc3d431e5d5099890eba5b0abe51b 100644
+--- a/map-editor/src/native.js
++++ b/map-editor/src/native.js
+@@ -3,4 +3,5 @@
+ import { MathUtils } from 'three';
+ import { config } from '../../src/config.js';
++import { configureDrone, droneSpec } from '../../src/fleet/specs.js';
+ import { savedDrone } from '../../src/fleet/catalog.js';
+ import { loadBank } from '../../src/tune/profiles.js';
+@@ -12,4 +13,7 @@ import { loadSettings } from '../../src/ui/Menu.js';
+ import { mountMapOSD } from '../../src/osd/flight.js';
+ 
++// Keep validation and the test flight on the same model for this editor session.
++const pilot = savedDrone().id;
++export const pilotRadius = droneSpec(pilot).radius;
+ export const hint = 'P/F моторы · W/S газ · A/D поворот · Стрелки наклон · M режим · R на старт';
+ 
+@@ -77,6 +81,8 @@ export function startFlight({ camera, ground, boxes, spawn, water, timer }) {
+   const cfg = structuredClone(config);
+   loadSettings(cfg);
++  configureDrone(cfg, pilot);
+   const quad = new Quad(cfg, ground, boxes);
+-  const tuning = loadBank(savedDrone().id, cfg.rates);
++  quad.setRace(!!timer);
++  const tuning = loadBank(pilot, cfg.rates);
+   quad.setTune(tuning.profiles[tuning.active]);
+   const tilt = MathUtils.degToRad(cfg.camera.fpvTilt);
+@@ -122,4 +128,5 @@ export function startFlight({ camera, ground, boxes, spawn, water, timer }) {
+   function status() {
+     if (paused) return 'Пауза';
++    if (quad.battery.empty) return 'АКБ 0% · R';
+     if (boundary || quad.crashed) return (boundary || 'Авария') + ' · R';
+     if (input.warn === 'THROTTLE HIGH') return 'Снизь газ';
+@@ -157,7 +164,10 @@ export function startFlight({ camera, ground, boxes, spawn, water, timer }) {
+         // Physics uses bounded substeps. The race clock uses the entire
+         // active frame, including on slow GPUs and frames shorter than tick.
+-        if (!steps && !quad.crashed) timer?.sample(quad.pos, seconds);
++        if (!steps) {
++          quad.advanceBattery(seconds, input.sticks);
++          if (!quad.crashed && !quad.battery.empty) timer?.sample(quad.pos, seconds);
++        }
+         for (let i = 0; i < steps; i++) {
+-          quad.step(tick, input.sticks);
++          quad.step(tick, input.sticks, seconds / steps);
+           elapsed -= tick;
+           if (Math.max(Math.abs(quad.pos.x), Math.abs(quad.pos.z)) >= 192) boundary = 'Край карты';
+@@ -169,5 +179,5 @@ export function startFlight({ camera, ground, boxes, spawn, water, timer }) {
+             break;
+           }
+-          if (!quad.crashed) timer?.sample(quad.pos, seconds / steps);
++          if (!quad.crashed && !quad.battery.empty) timer?.sample(quad.pos, seconds / steps);
+         }
+       }
+diff --git a/src/drone/DroneModel.js b/src/drone/DroneModel.js
+index b3866398130337456b603a91705cef3bac80819d..6869df4332062957a00a6831a5e2d6366eb33b85 100644
+--- a/src/drone/DroneModel.js
++++ b/src/drone/DroneModel.js
+@@ -7,4 +7,5 @@ import { moth26, solovey } from '../fleet/ducted.js';
+ import { pyro, vader } from '../fleet/sport.js';
+ import { findDrone } from '../fleet/catalog.js';
++import { droneSpec } from '../fleet/specs.js';
+ 
+ const builders = { 'type-r':typeR, void:voidRacer, moth26, solovey, pyro, vader };
+@@ -17,11 +18,11 @@ export class DroneModel {
+     this.group = new Group();
+     this.group.name = drone.name;
+-    Object.assign(this, buildModel(builders[this.id], textures));
++    Object.assign(this, buildModel(builders[this.id], textures, droneSpec(this.id)));
+     this.group.add(this.body);
+-    const box = new Box3().setFromObject(this.body);
++    const box = new Box3().setFromObject(this.body, true);
+     this.bottom = box.min.y;
+-    // At rest aim for the apparent width of the previous freestyle quad.
+-    // The full rotor discs give a stable span regardless of blade phase.
+-    this.chaseScale = Math.min(1, Math.max(.25, (box.max.x - box.min.x) / .44));
++    // Keep tiny frames readable at rest without making every model equally
++    // wide on screen. At speed the chase camera follows at its usual distance.
++    this.chaseScale = Math.min(1, Math.max(.25, .06 + (box.max.x - box.min.x) / .44));
+   }
+ 
+@@ -29,5 +30,5 @@ export class DroneModel {
+     this.group.position.copy(quad.pos);
+     this.group.quaternion.copy(quad.quat);
+-    // Keep resting feet on the pad despite a shared gameplay collision sphere.
++    // Move only the resting body down from the model's collision centre.
+     const resting=quad.onGround && !quad.crashed && quad.motor < .06;
+     // The editor's white H stands 20 mm above its collider at unit scale.
+diff --git a/src/fleet/catalog.js b/src/fleet/catalog.js
+index b510b34af4dbe7207a37f37466ed8f60a0a0d4ca..f1a7339ab184d476900bd21794ccf3b1847d33d9 100644
+--- a/src/fleet/catalog.js
++++ b/src/fleet/catalog.js
+@@ -1,13 +1,14 @@
+-// Display metadata uses manufacturer classes. Nothing here changes rates,
+-// hardware settings, collision size or race validation.
++import { droneSpec } from './specs.js';
++
++// Keep the garage and the simulation on the same class and battery data.
+ export const defaultId = 'type-r';
+ export const fleet = [
+   { id:'type-r', name:'TYPE-R', product:212, badge:'ELRS', style:['Гоночный','Гоначны','Racing'] },
+-  { id:'void', name:'VOID', product:425, mm:200, style:['Гоночный','Гоначны','Racing'] },
+-  { id:'pyro', name:'PYRO', product:426, mm:130, style:['Спек-класс','Спек-клас','Spec racing'] },
+-  { id:'moth26', name:'MOTH26', product:440, mm:75, style:['Микродрон','Мікрадрон','Micro quad'] },
++  { id:'void', name:'VOID', product:425, style:['Гоночный','Гоначны','Racing'] },
++  { id:'pyro', name:'PYRO', product:426, style:['Спек-класс','Спек-клас','Spec racing'] },
++  { id:'moth26', name:'MOTH26', product:440, style:['Микродрон','Мікрадрон','Micro quad'] },
+   { id:'solovey', name:'Соловей', product:305, badge:'FPV', style:['Учебный','Навучальны','Trainer'] },
+-  { id:'vader', name:'VADER', product:428, mm:330, style:['Гоночный','Гоначны','Racing'] },
+-];
++  { id:'vader', name:'VADER', product:428, style:['Гоночный','Гоначны','Racing'] },
++].map(item => ({ ...item, mm:droneSpec(item.id).mm }));
+ export const findDrone = id => fleet.find(d=>d.id===id) ?? fleet[0];
+ export const slot = 'quadro.fleet.v1';
+diff --git a/src/fleet/ducted.js b/src/fleet/ducted.js
+index 02242a3b7d312a177e4d8053c04901b9365a8e41..1c24a5725f5d05966b29851206c0fb644e8c6217 100644
+--- a/src/fleet/ducted.js
++++ b/src/fleet/ducted.js
+@@ -43,9 +43,10 @@ export function moth26(g) {
+   const edge = 0x44484e;
+   const crimson = g.mat(0xe72e1d,.36,.33);
++  const [maxX,maxZ] = g.spacing(26.25,26.75);
+   for (const s of sides) {
+     g.bar(frame,[s*22,3,-5.7],[s*22,3,5.7],1.6,2.1);
+     g.bar(frame,[-5,3,s*26.7],[5,3,s*26.7],1.7,2.1);
+     for (const t of sides) {
+-      const x=s*26.25,z=t*26.75;
++      const x=s*maxX,z=t*maxZ;
+       g.mesh(frame,rim(),[x,3,z]);
+       g.bar(frame,[s*5,-3.5,t*5],[x,-6.1,z],3.2,1.7);
+diff --git a/src/fleet/garage.css b/src/fleet/garage.css
+index bcb77afbd3aa4af79dd57d3cb93dd801b7a0541d..18491744f3f81a1e8ae0ef3c9a079f089b60c877 100644
+--- a/src/fleet/garage.css
++++ b/src/fleet/garage.css
+@@ -40,4 +40,14 @@
+ #fleet-name { font:900 italic clamp(20px,2vw,24px)/1.12 system-ui,sans-serif; letter-spacing:-.03em; }
+ #fleet-tag { color:#545963; font-size:14px; letter-spacing:-.025em; text-align:right; }
++#fleet-specs {
++  display:grid; grid-template-columns:1fr auto; gap:2px 6px; min-height:72px;
++  color:#545963; font-size:13px; letter-spacing:-.01em; font-variant-numeric:tabular-nums;
++}
++#fleet-specs dd { color:var(--ink); text-align:right; font-weight:750; }
++#qf-dialog.fleet-wide #fleet-specs { min-height:0; }
++@media (min-width:951px) and (max-height:700px) {
++  #qf-dialog:not(.fleet-wide) #fleet-stage { min-height:140px; }
++  #qf-dialog:not(.fleet-wide) #fleet { gap:8px; }
++}
+ #fleet-list { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }
+ #qf-dialog #fleet-list button {
+@@ -80,6 +90,8 @@
+ #qf-dialog.fleet-wide .qf-columns { display:block; margin-top:14px; }
+ #qf-dialog.fleet-wide .qf-columns:has(#fleet) section:not(#fleet),#qf-dialog.fleet-wide #fleet::before { display:none; }
+-#qf-dialog.fleet-wide #fleet-stage { flex:none; height:clamp(230px,55dvh,630px); }
++#qf-dialog.fleet-wide #fleet-stage { flex:none; height:clamp(220px,94dvh - 394px,630px); }
+ @media(min-width:730px) {
+   #qf-dialog.fleet-wide #fleet-list { grid-template-columns:repeat(6,minmax(0,1fr)); }
++  #qf-dialog.fleet-wide #fleet-specs { grid-template-columns:1fr auto 1fr auto; column-gap:16px; }
++  #qf-dialog.fleet-wide #fleet-stage { height:clamp(170px,94dvh - 312px - clamp(34px,4.6vw,64px),630px); }
+ }
+diff --git a/src/fleet/garage.js b/src/fleet/garage.js
+index 621a28a23fde7bfc02a1a50ca8dc7d77d4dd8c81..692d95ea60c1c21097d81972e9cd88811970ee1d 100644
+--- a/src/fleet/garage.js
++++ b/src/fleet/garage.js
+@@ -1,3 +1,4 @@
+ import { fleet, savedDrone } from './catalog.js';
++import { droneSpec } from './specs.js';
+ import './garage.css';
+ 
+@@ -19,4 +20,16 @@ const labels={
+   no3d:['Предпросмотр 3D недоступен','Прагляд у 3D недаступны','3D preview unavailable'],
+   unavailable:['Фото недоступно','Фота недаступнае','Photo unavailable'],
++  speed:['Макс. скорость','Макс. хуткасць','Top speed'],
++  kmh:['км/ч','км/г','km/h'],
++  mass:['Масса без АКБ / с АКБ','Маса без АКБ / з АКБ','Dry / takeoff mass'],
++  grams:['г','г','g'],
++  battery:['Аккумулятор','Акумулятар','Battery'],
++  capacity:['мА·ч','мА·г','mAh'],
++  endurance:['Гонка / спокойный полёт','Гонка / спакойны палёт','Race / cruise'],
++  minutes:['мин','хв','min'],
++  trainer:['Без класса','Без класа','Unclassified'],
++  races:['Гонки на «Савке»','Гонкі на «Саўку»','Savok races'],
++  loaded:['Масса с АКБ','Маса з АКБ','Takeoff mass'],
++  cruise:['Спокойный полёт','Спакойны палёт','Cruise'],
+ };
+ const localized = values=>values[({ru:0,be:1,en:2})[document.documentElement.lang]??0];
+@@ -42,4 +55,5 @@ export function installGarage(root) {
+     </div>
+     <div class="fleet-ident" aria-live="polite"><b id="fleet-name"></b><span id="fleet-tag"></span></div>
++    <dl id="fleet-specs"></dl>
+     <div id="fleet-list" role="group" aria-labelledby="fleet-title">
+       ${fleet.map(item=>'<button data-drone="'+item.id+'">'+item.name+'</button>').join('')}
+@@ -64,6 +78,26 @@ export function installGarage(root) {
+     photo.alt=name;
+     id('name').textContent=name;
+-    const detail=selected.mm ? selected.mm+localized([' мм',' мм',' mm']) : selected.badge;
+-    id('tag').textContent=localized(selected.style)+' · '+detail;
++    const spec=droneSpec(selected.id);
++    const detail=spec.mm ? spec.mm+localized([' мм',' мм',' mm']) : selected.badge;
++    id('tag').textContent=localized(selected.style)+' · '+detail+(spec.propIn?' · '+spec.propIn+'″':'');
++    const specs=id('specs');
++    specs.replaceChildren();
++    const rows=spec.mm ? [
++      ['speed',spec.kmh+' '+t('kmh')],
++      ['mass',spec.dryG+' / '+spec.massG+' '+t('grams')],
++      ['battery',spec.cells+'S · '+spec.capacityMah+' '+t('capacity')],
++      ['endurance',spec.raceMin+' / '+spec.calmMin+' '+t('minutes')],
++    ] : [
++      ['races',t('trainer')],
++      ['loaded',spec.massG+' '+t('grams')],
++      ['battery',spec.cells+'S'],
++      ['cruise',spec.calmMin+' '+t('minutes')],
++    ];
++    for (const [label,value] of rows) {
++      const dt=document.createElement('dt'), dd=document.createElement('dd');
++      dt.textContent=t(label);
++      dd.textContent=value;
++      specs.append(dt,dd);
++    }
+     id('title').textContent=t('drone');
+     id('photo-toggle').textContent=t('photo');
+diff --git a/src/fleet/geometry.js b/src/fleet/geometry.js
+index 96c0670c4f73d61bbed1fd12a260d8d86b5b2f93..b61e1f34cef91797692674cddf9dd63aac1a6ce3 100644
+--- a/src/fleet/geometry.js
++++ b/src/fleet/geometry.js
+@@ -29,4 +29,8 @@ function bladeGeometry(r, hand) {
+   geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+   geo.setIndex(faces);
++  // The tip curves sideways. Keep even its outer edge inside the blur disc.
++  let outer=0;
++  for (let i=0;i<xyz.length;i+=3) outer=Math.max(outer,Math.hypot(xyz[i],xyz[i+2]));
++  geo.scale(r/outer,1,r/outer);
+   geo.computeVertexNormals();
+   return geo;
+@@ -70,5 +74,5 @@ function bake(meshes, group) {
+ }
+ 
+-export function buildModel(build, textures) {
++export function buildModel(build, textures, spec) {
+   const parts=[], palette=new Map(), lights=new Map();
+   const body=new T.Group();
+@@ -76,4 +80,10 @@ export function buildModel(build, textures) {
+   body.scale.setScalar(.001);
+   const props=[], blades=[];
++  // Class size is the motor-to-motor diagonal, excluding propellers.
++  // Preserve the frame's aspect ratio so the arms and motors stay aligned.
++  function spacing(x,z) {
++    const k=spec?.mm ? spec.mm/(2*Math.hypot(x,z)) : 1;
++    return [x*k,z*k];
++  }
+   function mat(hex, roughness=.55, metalness=.1) {
+     if (hex?.isMaterial) return hex;
+@@ -149,4 +159,5 @@ export function buildModel(build, textures) {
+   }
+   function rotor(at,r,color,count=3,opacity=.90) {
++    if (spec?.propIn) r=spec.propIn*25.4/2;
+     const i=blades.length, hand=[1,-1,-1,1][i];
+     const rotor=new T.Group();
+@@ -179,5 +190,5 @@ export function buildModel(build, textures) {
+     props.push(disc);
+   }
+-  build({mat,mesh,box,cyl,bar,tube,led,camera,motor,rotor});
++  build({mat,mesh,box,cyl,bar,tube,led,camera,motor,rotor,spacing});
+   const lamps=bake(parts,body);
+   body.updateMatrixWorld(true);
+diff --git a/src/fleet/open.js b/src/fleet/open.js
+index c38e05d834f192ef3571797c62708e55be5f8244..3577327f7ad80aefd2c1da99b6982f5019d85f0b 100644
+--- a/src/fleet/open.js
++++ b/src/fleet/open.js
+@@ -37,5 +37,5 @@ function racingFrame(g,isVoid) {
+   const color=g.mat(isVoid?0x8c29ac:0xff7605,.38,.16);
+   const paint=g.mat(isVoid?0x6736a5:0x26232a,.26,.54);
+-  const maxX=isVoid?68.24:75, maxZ=isVoid?68.24:71;
++  const [maxX,maxZ]=isVoid ? g.spacing(68.24,68.24) : g.spacing(75,71);
+   const hinge=isVoid?23:26;
+   for(const sx of [-1,1]) {
+diff --git a/src/fleet/specs.js b/src/fleet/specs.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..0e749e5865e6d2e139533a1bd8c9b17d41936b40
+--- /dev/null
++++ b/src/fleet/specs.js
+@@ -0,0 +1,62 @@
++// Simulator presets. The trainer keeps the old generic flight envelope.
++// TYPE-R and VOID share the 200 mm racing preset.
++const sport = {
++  mm: 200, dryG: 230, massG: 800, cells: 6, capacityMah: 1400,
++  raceMin: 5, calmMin: 8, kmh: 190, propIn: 5,
++  thrustToWeight: 7.7, motorTau: .029, response: .98, propwash: .48,
++};
++const presets = {
++  'type-r': { ...sport },
++  void: { ...sport },
++  pyro: {
++    mm: 130, dryG: 80, massG: 120, cells: 3, capacityMah: 550,
++    raceMin: 6, calmMin: 9, kmh: 130, propIn: 3,
++    thrustToWeight: 5.2, motorTau: .037, response: .83, propwash: .32,
++  },
++  moth26: {
++    mm: 75, dryG: 35, massG: 60, cells: 1, capacityMah: 500,
++    raceMin: 3, calmMin: 5, kmh: 40, propIn: null,
++    thrustToWeight: 3.35, motorTau: .021, response: 1, propwash: .74,
++  },
++  vader: {
++    mm: 330, dryG: 735, massG: 900, cells: 6, capacityMah: 2300,
++    raceMin: 10, calmMin: 15, kmh: 90, propIn: 7,
++    thrustToWeight: 3.5, motorTau: .078, response: .57, propwash: .4,
++  },
++  solovey: {
++    mm: 0, dryG: null, massG: 620, cells: 4, capacityMah: null,
++    raceMin: 6, calmMin: 8, kmh: null, propIn: null,
++    thrustToWeight: 5.4, motorTau: .05, response: 1, propwash: .55,
++  },
++};
++
++for (const [id, spec] of Object.entries(presets)) {
++  // Motor diagonal plus one prop diameter. Use a 40 mm duct envelope for MOTH26.
++  const diameter = spec.propIn ? 25.4 * spec.propIn : 40;
++  const radius = spec.mm ? (spec.mm + diameter) / 2000 : .16;
++  presets[id] = Object.freeze({ ...spec, id, radius });
++}
++
++export function droneSpec(id) {
++  return Object.hasOwn(presets, id) ? presets[id] : presets['type-r'];
++}
++
++// Install before validating the spawn and constructing the gate timer. The
++// active pilot's rates, PID, stick calibration and saved settings stay intact.
++export function configureDrone(cfg, id) {
++  const spec = droneSpec(id);
++  const { thrustToWeight, motorTau, propwash } = spec;
++  const mass = spec.massG / 1000;
++  const maxSpeed = spec.kmh ? spec.kmh / 3.6 : Infinity;
++  // Scale body drag from the class speed so light ducted quads bleed
++  // momentum sharply and a racing quad carries speed through a turn.
++  const drag = mass * cfg.physics.gravity * thrustToWeight / (maxSpeed * maxSpeed);
++  Object.assign(cfg.physics, {
++    spec, mass, thrustToWeight, motorTau, propwash, maxSpeed,
++    colliderRadius: spec.radius,
++    dragLinear: spec.mm ? mass * cfg.physics.gravity * thrustToWeight * .05 / maxSpeed : .06,
++    dragQuad: spec.mm ? { x: .6 * drag, y: .9 * drag, z: .42 * drag }
++      : { x: .016, y: .020, z: .012 },
++  });
++  return spec;
++}
+diff --git a/src/fleet/sport.js b/src/fleet/sport.js
+index 4209af6592c6131fd4ec92fba1f93215df1e7384..b9f7a236ed0f7114b25c010b3a75df1e94bd2940 100644
+--- a/src/fleet/sport.js
++++ b/src/fleet/sport.js
+@@ -39,5 +39,5 @@ export function pyro(g) {
+   const lemon = g.mat(0xe4f800, .65, .02), teal = g.mat(0x0bb8b4, .32, .36);
+   const carbon = g.mat(0x313035, .6), black = 0x15151c;
+-  arms(47, 45, (p, angle, d) => {
++  arms(...g.spacing(47,45), (p, angle, d) => {
+     g.bar(carbon, p(2,-3), p(d,-3), 9, 3);
+     g.bar(lemon, p(21,.3), p(54,.3), 8.6, 4.3, 1.9);
+@@ -129,5 +129,5 @@ export function vader(g) {
+   const black = g.mat(0x181b23,.66), carbon = g.mat(0x2d303a,.53,.2);
+   const trim = g.mat(0x383c46,.45,.16), smoke = g.mat(0x232933,.3,.34);
+-  arms(116,117,(p, angle, d, edge) => {
++  arms(...g.spacing(116,117),(p, angle, d, edge) => {
+     g.bar(black, p(5,-3),p(d,-3), 21,19,1);
+     g.bar(carbon,p(12,-11),p(d,-11), 24,4);
+diff --git a/src/flight/picker.js b/src/flight/picker.js
+index 233b7f8c14d3b18205e0634985b9d3d27f380382..7833e1fd8637351ef1ae2837a2e4e9fa191cf6e7 100644
+--- a/src/flight/picker.js
++++ b/src/flight/picker.js
+@@ -1,4 +1,5 @@
+ import './picker.css';
+ import { linkGarage } from '../tune/bind.js';
++import { droneSpec } from '../fleet/specs.js';
+ import { installGarage } from '../fleet/garage.js';
+ import { t } from '../i18n/index.js';
+@@ -37,4 +38,10 @@ const copy = {
+     'Timing starts at zero. Fly through the start gate, then follow the arrows.'],
+   only: ['Эта карта только для свободного полёта.', 'Гэта карта толькі для свабоднага палёту.', 'This map is for free flight only.'],
++  nearby: ['Выбор места старта — только для свободного полёта. G — найти трассу, пробел у ворот — начать гонку.',
++    'Выбар месца старту — толькі для свабоднага палёту. G — знайсці трасу, прабел каля варот — пачаць гонку.',
++    'Launch in free flight. G locates a course. Press Space near the gates to race.'],
++  trainer: ['Учебная модель без гоночного класса. Выбери другой дрон для гонок на «Савке».',
++    'Вучэбная мадэль без гоначнага класа. Для гонак выберы іншы дрон.',
++    'This trainer has no racing class. Choose another drone to race in Savok.'],
+   ready: ['Чекпоинтов на трассе', 'Кантрольных пунктаў на трасе', 'Checkpoints on the course'],
+   source: ['Встроенная карта', 'Убудаваная карта', 'Built-in map'],
+@@ -114,5 +121,6 @@ export function installPicker(cfg, launch) {
+     const {type,doc,filename,course} = choice;
+     const valid = !fault && !pending;
+-    const allowed = valid && course?.valid;
++    const spec = droneSpec(garage.selected());
++    const allowed = valid && course?.fits(spec.radius);
+     if (!allowed) race = false;
+     for (const id of ['sprint','stock','savok','free','race']) {
+@@ -134,5 +142,6 @@ export function installPicker(cfg, launch) {
+     }
+     $('msg').classList.toggle('qf-error',!!fault);
+-    $('msg').textContent = pending ? t('loading') : fault ? text(fault) : !allowed ? text('only') :
++    $('msg').textContent = pending ? t('loading') : fault ? text(fault) :
++      city ? text(spec.mm ? 'nearby' : 'trainer') : !allowed ? text('only') :
+       race ? text('clock') : text('ready')+' · '+doc.race.points.length;
+   }
+@@ -155,5 +164,5 @@ export function installPicker(cfg, launch) {
+       const [{readChoice,drawPlan},raw] = await Promise.all([import('./plan.js'),file?.text()]);
+       if (mine!==ticket) return;
+-      const selection = readChoice(type, raw, cfg.physics.colliderRadius, text('sprint'));
++      const selection = readChoice(type, raw, droneSpec(garage.selected()).radius, text('sprint'));
+       drawPlan($('preview'), selection);
+       Object.assign(choice,selection);
+@@ -165,4 +174,5 @@ export function installPicker(cfg, launch) {
+     paint();
+   }
++  document.getElementById('fleet-list').addEventListener('click', paint);
+   $('open').onclick = () => $('file').click();
+   $('file').onchange = e => {
+@@ -206,6 +216,6 @@ export function installPicker(cfg, launch) {
+   function open(issue='') {
+     fault = issue || fault;
+-    paint();
+     garage.open(!!issue);
++    paint();
+     refreshTune();
+     root.showModal();
+diff --git a/src/flight/plan.js b/src/flight/plan.js
+index 4ce66dfd6437c508212589aa96bb0c149e2dd7bf..5782a53ea39328178c596bb56f76e22815274aac 100644
+--- a/src/flight/plan.js
++++ b/src/flight/plan.js
+@@ -7,5 +7,6 @@ export function readChoice(type, raw, radius, label) {
+   // Match the exact triangles used by the editor without creating a GPU scene.
+   const steps = worldSteps(doc, { heights:doc.heights, getHeight:Ground.prototype.getHeight });
+-  return { doc, course:{ steps, valid:!issue(doc,steps,radius) } };
++  const fits = r => !issue(doc, steps, r);
++  return { doc, course:{ steps, valid:fits(radius), fits } };
+ }
+ 
+diff --git a/src/flight/session.js b/src/flight/session.js
+index 6df8075a83ce8527ca50d313014c57502734f602..b84d9fc1fba3b9ad6138268ad74b051fdce43b3a 100644
+--- a/src/flight/session.js
++++ b/src/flight/session.js
+@@ -1,3 +1,4 @@
+ import { isSavok, cityPoint } from '../savok/entry.js';
++import { configureDrone } from '../fleet/specs.js';
+ import { prepareMap } from './map.js';
+ import { worldSteps, issue } from '../../map-editor/src/race/course.js';
+@@ -5,9 +6,18 @@ import { RaceTimer } from '../../map-editor/src/race/timer.js';
+ import { guides } from '../../map-editor/src/race/guides.js';
+ 
+-export async function prepareSession({doc, race}, cfg) {
++export async function prepareSession({doc, race, drone}, cfg) {
++  const spec = configureDrone(cfg, drone);
+   if (isSavok(doc)) {
+     const point = cityPoint(doc,race);
+     const { loadCity } = await import('../savok/load.js');
+-    return loadCity(point,cfg);
++    const session = loadCity(point, cfg);
++    if (!spec.mm) return session;
++    const { addRaceGates } = await import('../savok/raceGates.js');
++    const { Trials } = await import('../savok/trials.js');
++    const { cityView } = await import('../savok/trialHud.js');
++    const tracks = await addRaceGates(session.world, spec.mm, spec.radius);
++    session.trials = new Trials(tracks, spec);
++    session.draw = cityView(session.trials);
++    return session;
+   }
+   const world = await prepareMap(doc, cfg);
+diff --git a/src/input/InputManager.js b/src/input/InputManager.js
+index 75c0f13561f4939bd6cbf205fab2681998646f23..3750007bb3185ec48ca62564fda160d025d02e95 100644
+--- a/src/input/InputManager.js
++++ b/src/input/InputManager.js
+@@ -30,5 +30,5 @@ export class InputManager {
+ 
+   _tryArm() {
+-    if (this.quad.crashed) { this.warn = 'RESET FIRST (R)'; return false; }
++    if (this.quad.crashed || this.quad.battery?.empty) { this.warn = 'RESET FIRST (R)'; return false; }
+     if (this.sticks.throttle > this.cfg.input.armThrottleMax) {
+       this.warn = 'THROTTLE HIGH';
+@@ -70,8 +70,8 @@ export class InputManager {
+       // Only a held RC switch may wait for low throttle. Never queue a
+       // key press, a crash or a reset for automatic arming later.
+-      this._rcArmPending = !this._tryArm() && !this.quad.crashed;
++      this._rcArmPending = !this._tryArm() && !this.quad.crashed && !this.quad.battery?.empty;
+     }
+     if (this.warn === 'THROTTLE HIGH' && this.sticks.throttle <= this.cfg.input.armThrottleMax) this.warn = '';
+-    if (this.warn === 'RESET FIRST (R)' && !this.quad.crashed) this.warn = '';
++    if (this.warn === 'RESET FIRST (R)' && !this.quad.crashed && !this.quad.battery?.empty) this.warn = '';
+   }
+ 
+diff --git a/src/main.js b/src/main.js
+index 4ba1c2c94f688951fd4d76e16e033d6c85f3fe2f..7a85ad8d2a1d8aabf1d06825baa2fef72f338dfb 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -6,4 +6,5 @@ import { Quad } from './physics/Quad.js';
+ import { InputManager } from './input/InputManager.js';
+ import { tuneForFlight } from './tune/bind.js';
++import { configureDrone } from './fleet/specs.js';
+ import { keepDrone } from './fleet/catalog.js';
+ import { DroneModel } from './drone/DroneModel.js';
+@@ -16,9 +17,11 @@ import { Menu } from './ui/Menu.js';
+ 
+ export function startFlight(audio, session = null, droneId) {
++  if (!session) configureDrone(config, droneId);
+   const canvas = document.getElementById('view');
+   const scene = new THREE.Scene();
+   const rendering = new Rendering(canvas, scene, config);
+   const world = session?.world ?? new World(scene, rendering.renderer, config);
+-  const timer = session?.timer ?? null;
++  const trials = session?.trials;
++  let timer = session?.timer ?? null;
+   session?.world.attach(scene, rendering.renderer);
+   const quad = new Quad(config, world.terrain, world.colliders);
+@@ -56,12 +59,13 @@ export function startFlight(audio, session = null, droneId) {
+       const { x, y, z } = quad.pos;
+       const yaw = new THREE.Euler().setFromQuaternion(quad.quat, 'YXZ').y * 180 / Math.PI;
+-      checkpoint = { x, z, ground: y - 0.12, yaw };
++      checkpoint = { x, z, ground: y - config.physics.colliderRadius, yaw };
+       notify('savedPoint');
+     }
+   }
+   function resetDrone() {
+-    const { x, z, ground = spawnGroundY, yaw } = checkpoint || session?.world.spawn || config.spawn;
++    const { x, z, ground = spawnGroundY, yaw } = trials?.active?.spawn || checkpoint || session?.world.spawn || config.spawn;
+     quad.reset(x, z, ground, yaw);
+-    if (session && !checkpoint) quad.pos.y = ground + config.physics.colliderRadius;
++    quad.setRace(!!timer);
++    if (trials) trials.result = null;
+     quad.osdReset = (quad.osdReset ?? 0) + 1;
+     boundary = false;
+@@ -90,17 +94,39 @@ export function startFlight(audio, session = null, droneId) {
+   window.addEventListener('resize', onResize);
+ 
+-  // Do not charge a background tab, a paused race or the first shader compile.
+-  if (timer) {
+-    document.addEventListener('visibilitychange', () => {
+-      last = null;
+-      if (document.hidden && !menu.open) menu.show();
+-    });
+-    new MutationObserver(() => { last = null; }).observe(menu.root, {
+-      attributes: true, attributeFilter: ['open'],
++  if (trials) {
++    // Listen before the keyboard stick handler on window. Never steal the
++    // space bar from a menu, form control, intro, or a suspended tab.
++    document.addEventListener('keydown', event => {
++      if (event.repeat || event.defaultPrevented || event.isComposing ||
++          event.metaKey || event.ctrlKey || event.altKey || event.shiftKey ||
++          menu.open || document.hidden || document.querySelector('dialog[open], #start-overlay:not(.hidden)') ||
++          event.target?.isContentEditable || event.target?.closest?.('button,input,textarea,select,[role="textbox"]')) return;
++      if (event.code === 'KeyG' && !timer) {
++        trials.cycle();
++      } else if (event.code === 'Space' && !timer && trials.join(quad)) {
++        timer = trials.timer;
++        resetDrone();
++      } else if (event.code === 'KeyX' && trials.active) {
++        // Keep flying where we are. Leaving a trial never refills the pack
++        // or arms the motors. R again uses the free-flight checkpoint.
++        trials.leave();
++        timer = null;
++        quad.setRace(false);
++      } else return;
++      event.preventDefault();
+     });
+   }
++  // Do not charge a background tab or a paused race.
++  document.addEventListener('visibilitychange', () => {
++    last = null;
++    if (timer && document.hidden && !menu.open) menu.show();
++  });
++  new MutationObserver(() => { last = null; }).observe(menu.root, {
++    attributes: true, attributeFilter: ['open'],
++  });
+ 
+   function frame(now) {
+     requestAnimationFrame(frame);
++    if (document.hidden) { last = null; return; }
+     const seconds = last === null ? 0 : Math.max(0, (now - last) / 1000);
+     const dt = Math.min(seconds, 0.1);
+@@ -125,12 +151,15 @@ export function startFlight(audio, session = null, droneId) {
+     if (!menu.open && timer?.counting) {
+       timer.sample(quad.pos, last === null ? 0 : seconds);
+-    } else if (!menu.open && !boundary) {
++    } else if (!menu.open && !boundary && last !== null) {
+       acc += dt;
+       const steps = Math.min(config.physics.maxSubsteps, Math.floor(acc / PDT));
+       // Keep physics bounded while measuring all active race time. Sample each
+       // substep so a fast crossing is credited at the intersection of the plane.
+-      if (!steps && !quad.crashed) timer?.sample(quad.pos, seconds);
++      if (!steps) {
++        quad.advanceBattery(seconds, input.sticks);
++        if (!quad.crashed && !quad.battery.empty) timer?.sample(quad.pos, seconds);
++      }
+       for (let i = 0; i < steps; i++) {
+-        quad.step(PDT, input.sticks);
++        quad.step(PDT, input.sticks, seconds / steps);
+         acc -= PDT;
+         if (session && world.outside(quad.pos)) {
+@@ -140,5 +169,5 @@ export function startFlight(audio, session = null, droneId) {
+           break;
+         }
+-        if (!quad.crashed) timer?.sample(quad.pos, seconds / steps);
++        if (!quad.crashed && !quad.battery.empty) timer?.sample(quad.pos, seconds / steps);
+       }
+       if (steps === config.physics.maxSubsteps) acc = 0;
+@@ -154,4 +183,5 @@ export function startFlight(audio, session = null, droneId) {
+     }
+ 
++    trials?.update();
+     model.update(quad, dt);
+     model.group.visible = rig.mode !== 'fpv' || quad.crashed;
+@@ -163,9 +193,9 @@ export function startFlight(audio, session = null, droneId) {
+ 
+     rendering.render();
+-    session?.draw?.(canvas, rig.active, quad.pos);
++    session?.draw?.(canvas, rig.active, quad.pos, quad, menu.open);
+   }
+ 
+   // dev/debug hook (used by automated tests too)
+   keepDrone(model.id);
+-  window.__sim = { model, quad, input, config, world, rig, rendering, resetDrone, timer };
++  window.__sim = { model, quad, input, config, world, rig, rendering, resetDrone, trials, get timer() { return timer; } };
+ }
+diff --git a/src/osd/telemetry.js b/src/osd/telemetry.js
+index efb2e87cb72b8c2240426567a34c3e9373bee85f..7f6af3fd9f3d8ba0a42b46fcf76d0016d6908f59 100644
+--- a/src/osd/telemetry.js
++++ b/src/osd/telemetry.js
+@@ -37,6 +37,6 @@ export function sample(quad, input, camMode, track) {
+   Object.assign(track, {x,y,z,flight,session,armed});
+ 
+-  // Keep the existing 4S HUD model. The charge indicator estimates remaining
+-  // capacity from the unloaded voltage so throttle sag does not change it.
++  // Legacy replay samples can lack a Battery. In live flight, the
++  // hardware model owns both the cell count and the remaining charge.
+   const unloaded = 16.8 - (flight / 240) * 2.2;
+   return {
+@@ -46,6 +46,8 @@ export function sample(quad, input, camMode, track) {
+     distance: track.distance, home: Math.hypot(x - track.startX, z - track.startZ),
+     maxSpeed: track.maxSpeed, ...attitude(quad.quat),
+-    voltage: Math.max(13.6, unloaded - quad.motor * .9),
+-    battery: clamp((unloaded - 13.6) / 3.2, 0, 1),
++    cells: quad.battery?.cells ?? 4,
++    voltage: quad.battery?.voltage ?? Math.max(13.6, unloaded - quad.motor * .9),
++    battery: quad.battery?.fraction ?? clamp((unloaded - 13.6) / 3.2, 0, 1),
++    powerWarning: batteryWarning(quad.battery),
+     throttle: clamp(input.sticks.throttle, 0, 1),
+     warning: input.warn || '',
+@@ -64,14 +66,27 @@ export const example = Object.freeze({
+ 
+ const locale = {
+-  ru: { kmh:'км/ч', m:'м', ms:'м/с', volt:'В', key:'КЛАВИАТУРА',
++  ru: { weak:'АКБ · ТЯГА СНИЖЕНА', empty:'АКБ РАЗРЯЖЕНА (R)', kmh:'км/ч', m:'м', ms:'м/с', volt:'В', key:'КЛАВИАТУРА',
+     gas:'СБРОСЬ ГАЗ', reset:'СБРОС (R)', crash:'АВАРИЯ (R)', low:'НИЗКОЕ НАПРЯЖЕНИЕ',
+     altitude:'ВЫСОТА', velocity:'СКОРОСТЬ', timer:'ТАЙМЕР' },
+-  be: { kmh:'км/г', m:'м', ms:'м/с', volt:'В', key:'КЛАВІЯТУРА',
++  be: { weak:'АКБ · ЦЯГА ЗНІЖАНА', empty:'АКБ РАЗРАДЖАНА (R)', kmh:'км/г', m:'м', ms:'м/с', volt:'В', key:'КЛАВІЯТУРА',
+     gas:'ЗМЕНШЫ ГАЗ', reset:'СКІД (R)', crash:'АВАРЫЯ (R)', low:'НІЗКАЕ НАПРУЖАННЕ',
+     altitude:'ВЫШЫНЯ', velocity:'ХУТКАСЦЬ', timer:'ТАЙМЕР' },
+-  en: { kmh:'km/h', m:'m', ms:'m/s', volt:'V', key:'KEYBOARD',
++  en: { weak:'LOW BATTERY · REDUCED THRUST', empty:'BATTERY EMPTY (R)', kmh:'km/h', m:'m', ms:'m/s', volt:'V', key:'KEYBOARD',
+     gas:'THROTTLE HIGH', reset:'RESET (R)', crash:'CRASH (R)', low:'LOW VOLTAGE',
+     altitude:'ALTITUDE', velocity:'SPEED', timer:'TIMER' },
+ };
++export function batteryWarning(battery) {
++  return battery?.empty ? 'empty' : battery?.power < 1 ? 'weak' : '';
++}
++
++export function powerAlert(battery, lang) {
++  const key = batteryWarning(battery);
++  return key ? (locale[lang] || locale.ru)[key] : '';
++}
++
++export function percentage(fraction) {
++  return (fraction > 0 ? Math.max(1, Math.round(fraction * 100)) : 0) + '%';
++}
++
+ const pad = n => String(n).padStart(2, '0');
+ 
+@@ -89,4 +104,5 @@ export function readings(s, p, lang = 'ru') {
+   const decimal = lang === 'en' ? '.' : ',';
+   const fixed = (n, places) => n.toFixed(places).replace('.', decimal).replace(/^-0([.,]0+)?$/, '0$1');
++  const cells = s.cells ?? 4;
+   const imperial = p.units === 'imperial';
+   const rate = value => Math.round(value * (imperial ? 3600 / 1609.344 : 3.6)) + ' ' + (imperial ? 'mph' : t.kmh);
+@@ -97,6 +113,6 @@ export function readings(s, p, lang = 'ru') {
+     vario: fixed(imperial ? s.vario / .3048 : s.vario, 1) + ' ' + (imperial ? 'ft/s' : t.ms),
+     distance: length(s.distance), home: length(s.home),
+-    voltage: fixed(s.voltage, 1) + ' ' + t.volt, cell: fixed(s.voltage / 4, 2) + ' ' + t.volt,
+-    battery: Math.round(s.battery * 100) + '%', throttle: Math.round(s.throttle * 100) + '%',
++    voltage: fixed(s.voltage, 1) + ' ' + t.volt, cell: fixed(s.voltage / cells, 2) + ' ' + t.volt,
++    battery: percentage(s.battery), throttle: Math.round(s.throttle * 100) + '%',
+     pitch: Math.round(s.pitch) + '°', roll: Math.round(s.roll) + '°',
+     heading: String(Math.round(s.heading) % 360).padStart(3, '0') + '°',
+@@ -114,9 +130,13 @@ export function readings(s, p, lang = 'ru') {
+   // Highest-priority message wins. All triggered readings are marked independently.
+   if (s.state === 'CRASH') alert(t.crash, 'state');
++  if (s.powerWarning === 'empty') alert(t.empty, 'voltage', 'cell', 'battery');
+   if (s.warning === 'THROTTLE HIGH') alert(t.gas, 'throttle');
+   else if (s.warning === 'RESET FIRST (R)') alert(t.reset, 'state');
+   else if (s.warning) alert(s.warning);
+   const limits = p.limits || {};
+-  if (limits.voltage > 0 && s.voltage <= limits.voltage) alert(t.low, 'voltage', 'cell', 'battery');
++  if (s.powerWarning === 'weak') alert(t.weak, 'voltage', 'cell', 'battery');
++  // Existing threshold values are expressed for a 4S pack. Normalize the
++  // limit per cell to avoid a permanent warning on the 1S and 3S models.
++  if (limits.voltage > 0 && s.voltage <= limits.voltage * cells / 4) alert(t.low, 'voltage', 'cell', 'battery');
+   if (limits.alt > 0 && s.alt >= limits.alt) alert(t.altitude, 'alt');
+   if (limits.speed > 0 && s.speed * 3.6 >= limits.speed) alert(t.velocity, 'speed');
+diff --git a/src/osd/text.js b/src/osd/text.js
+index 3a28155a02420fc980836a5134aa921eaa359c4e..bcf5eecab1784d18be7b34d868743983d9a32210 100644
+--- a/src/osd/text.js
++++ b/src/osd/text.js
+@@ -32,9 +32,9 @@ const text={
+  prec:['Точность','Дакладнасць','Precision'],seconds:['Сигнал, с','Сігнал, с','Alarm, s'],
+  source:['Источник','Крыніца','Source'],noAlarm:['0 отключает сигнал','0 адключае сігнал','Set 0 to disable the alert'],
+- minV:['Напряжение ниже, В','Напружанне ніжэй, В','Low voltage, V'],
++ minV:['Порог для 4S, В','Парог для 4S, В','4S threshold, V'],
+  high:['Высота выше','Вышыня вышэй','High altitude'],fast:['Скорость выше','Хуткасць вышэй','High speed'],
+  hint:['Проверить оповещение','Праверыць апавяшчэнне','Test warning'],
+  test:['НИЗКОЕ НАПРЯЖЕНИЕ','НІЗКАЕ НАПРУЖАННЕ','LOW VOLTAGE'],
+- sim:['Заряд и напряжение рассчитаны по модели 4S.','Зарад і напружанне разлічаны па мадэлі 4S.','Voltage and charge use a simulated 4S battery.'],
++ sim:['Порог 4S пересчитывается по числу ячеек АКБ. Ниже 10% падает тяга.','Парог 4S пералічваецца паводле колькасці ячэек АКБ. Ніжэй за 10% падае цяга.','The 4S threshold scales with cell count. Thrust drops below 10% charge.'],
+  clear:['Очистить','Ачысціць','Clear'],
+ };
+diff --git a/src/physics/Battery.js b/src/physics/Battery.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..60aed091d02f5f5adfe0b1b6543934483b7c11d3
+--- /dev/null
++++ b/src/physics/Battery.js
+@@ -0,0 +1,35 @@
++// Charge uses active, armed time. A reset fits a fresh pack, while
++// disarming, changing modes and pausing leave the remaining capacity intact.
++export class Battery {
++  constructor(spec) {
++    this.cells = spec.cells;
++    this.capacityMah = spec.capacityMah;
++    this.raceSeconds = 60 * spec.raceMin;
++    this.calmSeconds = 60 * spec.calmMin;
++    this.racing = false;
++    this.reset();
++  }
++
++  reset() {
++    this.fraction = 1;
++    this.load = 0;
++  }
++
++  get remainingMah() { return this.capacityMah == null ? null : this.capacityMah * this.fraction; }
++  get empty() { return this.fraction <= 0; }
++  get power() { return Math.min(1, this.fraction / .1); }
++  get voltage() {
++    // Voltage sag affects only the display, never the stored charge.
++    return this.cells * Math.max(3.4, 3.4 + .8 * this.fraction - .22 * this.load);
++  }
++
++  draw(dt, demand) {
++    // Race budget applies even at low throttle. In free flight, blend
++    // consumption between the two supplied durations as demand rises.
++    const effort = this.racing ? 1 : Math.max(0, Math.min(1, (demand - .44) / .56));
++    const rate = (1 - effort) / this.calmSeconds + effort / this.raceSeconds;
++    this.fraction -= dt * rate;
++    // Remove sub-tick floating-point residue after up to 216,000 steps.
++    if (this.fraction < 1e-10) this.fraction = 0;
++  }
++}
+diff --git a/src/physics/Quad.js b/src/physics/Quad.js
+index b0237c41aa49d776f0b7e2ae87e218c65086dd00..710773ef24a62bf5cfad720acaac64f3dcb40877 100644
+--- a/src/physics/Quad.js
++++ b/src/physics/Quad.js
+@@ -12,4 +12,6 @@ import * as THREE from 'three';
+ import { clamp } from '../world/noise.js';
+ import { collideSphere } from './collision.js';
++import { Battery } from './Battery.js';
++import { droneSpec } from '../fleet/specs.js';
+ 
+ const D2R = Math.PI / 180;
+@@ -18,4 +20,6 @@ export class Quad {
+   constructor(cfg, terrain, colliders) {
+     this.cfg = cfg;
++    this.spec = cfg.physics.spec ?? droneSpec('solovey');
++    this.battery = new Battery(this.spec);
+     this.loop = new RateLoop();
+     this.setTune(makeProfile(0, cfg.rates));
+@@ -27,5 +31,6 @@ export class Quad {
+     this.quat = new THREE.Quaternion();
+     this.omega = new THREE.Vector3();   // body-frame rad/s
+-    this.motor = 0;                     // 0..1 spooled thrust fraction
++    this.motor = 0;                     // 0..1 delivered thrust fraction
++    this._demand = 0;
+     this.armed = false;
+     this.crashed = false;
+@@ -47,4 +52,6 @@ export class Quad {
+   }
+ 
++  setRace(active) { this.battery.racing = !!active; }
++
+   setTune(profile) {
+     this.tune = structuredClone(profile);
+@@ -54,5 +61,8 @@ export class Quad {
+   reset(spawnX, spawnZ, groundY, yawDeg) {
+     this.loop.reset();
+-    this.pos.set(spawnX, groundY + 0.12, spawnZ);
++    this.battery.reset();
++    this.justCrashed = false;
++    this._demand = 0;
++    this.pos.set(spawnX, groundY + this.cfg.physics.colliderRadius, spawnZ);
+     this.vel.set(0, 0, 0);
+     this.quat.setFromEuler(this._e.set(0, yawDeg * D2R, 0));
+@@ -67,5 +77,5 @@ export class Quad {
+   disarm() { this.armed = false; this.loop.reset(); }
+   arm() {
+-    if (this.crashed) return false;
++    if (this.crashed || this.battery.empty) return false;
+     if (!this.armed) this.loop.reset();
+     this.armed = true;
+@@ -76,5 +86,20 @@ export class Quad {
+   get altitude() { return this.pos.y - this.terrain.getHeight(this.pos.x, this.pos.z); }
+ 
+-  step(dt, sticks) {
++  // Body integration stays at a fixed dt, even if the frame exhausts the
++  // substep budget. Charge and OSD must follow the same clock as the timer.
++  advanceBattery(seconds, sticks, target) {
++    if (!this.armed || this.crashed || seconds <= 0) return;
++    this.flightTime += seconds;
++    // Hover assist trying to recover height is not a change of stick demand.
++    const demand = this.mode === 'hover' ? Math.max(0, 2 * sticks.throttle - 1)
++      : (target ?? throttleCurve(sticks.throttle, this.tune));
++    this.battery.draw(seconds, demand);
++    if (this.battery.empty) {
++      this.disarm();
++      this.motor = this._demand = this.battery.load = 0;
++    }
++  }
++
++  step(dt, sticks, activeSeconds = dt) {
+     const P = this.cfg.physics;
+     const tuning = this.tune;
+@@ -106,5 +131,12 @@ export class Quad {
+       }
+     }
+-    this.motor += (motorTarget - this.motor) * (dt / (P.motorTau + dt));
++    const battery = this.battery;
++    this.advanceBattery(activeSeconds, sticks, motorTarget);
++    if (battery.empty) motorTarget = 0;
++    // Apply derating after all assist modes. Even Hover cannot maintain
++    // altitude on an empty pack. Keep integrating the body in free fall.
++    this._demand += (motorTarget - this._demand) * (dt / (P.motorTau + dt));
++    this.motor = this._demand * battery.power;
++    battery.load = this.armed ? this.motor : 0;
+     const thrust = this.motor * maxThrust * (this.armed && !this.crashed ? 1 : 0);
+ 
+@@ -164,7 +196,10 @@ export class Quad {
+       loop.begin(dt, motorTarget, tuning);
+       const w = this.omega;
+-      w.x = loop.axis('pitch', dt, wT.x, w.x, sticks.pitch, tuning, this.onGround);
+-      w.y = loop.axis('yaw', dt, wT.y, w.y, sticks.yaw, tuning, this.onGround);
+-      w.z = loop.axis('roll', dt, wT.z, w.z, sticks.roll, tuning, this.onGround);
++      // Frame response changes the available angular acceleration without
++      // replacing the player's target rates or editing the PID profile.
++      const response = this.spec.response * battery.power;
++      w.x += response * (loop.axis('pitch', dt, wT.x, w.x, sticks.pitch, tuning, this.onGround) - w.x);
++      w.y += response * (loop.axis('yaw', dt, wT.y, w.y, sticks.yaw, tuning, this.onGround) - w.y);
++      w.z += response * (loop.axis('roll', dt, wT.z, w.z, sticks.roll, tuning, this.onGround) - w.z);
+     } else {
+       this.omega.multiplyScalar(Math.exp(-1.6 * dt));
+@@ -190,4 +225,5 @@ export class Quad {
+ 
+     this.vel.addScaledVector(F, dt / P.mass);
++    if (P.maxSpeed && this.vel.lengthSq() > P.maxSpeed * P.maxSpeed) this.vel.setLength(P.maxSpeed);
+     this.pos.addScaledVector(this.vel, dt);
+ 
+@@ -233,6 +269,4 @@ export class Quad {
+       this.omega.set(0, 0, 0);
+     }
+-
+-    if (this.armed) this.flightTime += dt;
+   }
+ }
+diff --git a/src/savok/courses.js b/src/savok/courses.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..37cb19d8882ca7c5de94ec040c0a0bf4c8ad0d53
+--- /dev/null
++++ b/src/savok/courses.js
+@@ -0,0 +1,115 @@
++// Fixed courses, in the same local metres as plan.js. One physical GLB may
++// serve two different checkpoints, e.g. the high return through the ladder.
++// Row: x, z, editor part number, zero-based opening, scale; first/last rows
++// always get the class timing gate. Drafting a turn on the angular bisector
++// keeps both the entry and the exit on the correct side of the timing plane.
++import { parts } from '../../map-editor/src/race/parts.js';
++
++const kits = { 75:[30,29], 130:[33,31], 200:[17,8], 330:[35,34] };
++const types = new Map(parts.map(p => [Number(p.type.slice(0,2)), p.type]));
++
++function direction([a,b], [x,z]) {
++  const d = Math.hypot(x-a,z-b);
++  return [(x-a)/d,(z-b)/d];
++}
++const heading = ([x,z]) => Math.atan2(-x,-z)*180/Math.PI;
++
++function layout(mm, id, name, pad, place, floor, start, rows) {
++  const [timing, gate] = kits[mm];
++  const list = [];
++  const refs = rows.map(([x,z,n=gate,slot=0,k=1], i) => {
++    const incoming = direction(i ? rows[i-1] : start, rows[i]);
++    const outgoing = i+1 < rows.length ? direction(rows[i], rows[i+1]) : incoming;
++    const axis = [incoming[0]+outgoing[0], incoming[1]+outgoing[1]];
++    const yaw = heading(axis);
++    const existing = list.find(o => o.x===x && o.z===z);
++    if (existing) {
++      return {id:existing.id, slot, reverse:Math.cos((yaw-existing.yaw)*Math.PI/180)<0};
++    }
++    const type = types.get(i===0 || i===rows.length-1 ? timing : n);
++    const obj = {id:id+'-'+i, x, z, y:floor(x,z), yaw, type, k};
++    list.push(obj);
++    return {id:obj.id, slot, reverse:false};
++  });
++  const race = {start:refs[0], points:refs.slice(1,-1), finish:refs.at(-1)};
++  const spawn = {x:start[0], z:start[1], yaw:heading(direction(start, rows[0])), ground:floor(...start)};
++  return {id,name,mm,pad,place,spawn,stadium:pad==='oval',doc:{name,size:3000,list,race}};
++}
++
++const ground = () => 0;
++const turf = () => .03;
++const oval = ['oval','Стадион · от центра поля на север',turf,[56,-83]];
++
++export const courses = [
++  layout(75, 'oval-75', 'Восьмёрка', ...oval, [
++    [56,-88],[56,-94,28],[52,-99],[45,-99,28],[42,-94],[46,-88],
++    [54,-85,28],[62,-82],[68,-77,28],[67,-71],[61,-67],[54,-71,28],
++    [51,-77],[58,-81,28],[65,-87],[68,-94],[65,-100],[59,-103],
++  ]),
++  layout(130, 'oval-130', 'Косая змейка', ...oval, [
++    [56,-89],[56,-99,32],[50,-108],[56,-117,32],[69,-117],[74,-105,32],
++    [68,-93],[75,-82,32],[78,-68],[68,-55],[59,-64,32],[47,-56],
++    [36,-61,32],[34,-75],[40,-87],[49,-82,32],[52,-73],
++  ]),
++  // Low outbound through the ladder, ascending west bank, south chicane,
++  // then the same ladder from the opposite side, two storeys higher.
++  layout(200, 'oval-200', 'Тройная лестница', ...oval, [
++    [56,-91],[56,-106,11],[47,-119,15],[40,-136],[28,-135,9],
++    [24,-112,11,2],[34,-94],[27,-73,9],[34,-54,15],[45,-31,10,1],
++    [66,-29,9],[81,-49],[90,-71,9],[79,-89],[78,-106,11,2],
++    [74,-134,10,1],[63,-123,9],[56,-106,11,2],[46,-87,9],[47,-67,15],
++    [62,-55],
++  ]),
++  layout(330, 'oval-330', 'Большой овал', ...oval, [
++    [56,-91],[56,-113],[42,-136,36],[26,-118],[29,-89],[23,-61,36],
++    [40,-31],[73,-32],[88,-55,36],[82,-87],[90,-116],[73,-137],
++    [66,-107,36],[68,-77],[52,-57],
++  ]),
++  // The return follows the narrow footway between the benches and house 34.
++  layout(75, 'yard-9', 'Вдоль качелей', 'court','Двор у дома № 9 · у перехода',ground,[-43,125.4], [
++    [-43,129],[-42,135,28],[-44,141],[-42,147],[-43,154,28],
++    [-44,159],[-49,160,28],[-53.8,157],[-53.9,150],[-53.8,141,28],
++    [-53.8,132],[-53.7,126,28],[-49,125],[-44,122],[-38,123],
++  ]),
++  // Fly under the timber bridge on the first pass, between the swings on the second.
++  layout(75, 'bebel-38', 'Под мостиком', 'bebel','2-я Бебеля · площадка за домом 38к3',turf,[-319,76], [
++    [-315,76],[-313,79,28],[-313,85],[-317,89],[-314,93,28],
++    [-307,91],[-303,86],[-304,78,28],[-299,75],[-298,78],[-298,83,28],
++    [-293,85],[-291,90],[-294,94,28],[-302,94],
++  ]),
++  // Thread both 2.5 m passages beside the net, then cross back diagonally.
++  layout(130, 'pisc-court', 'Двойная подача', 'pisc','Писцовая, 7А · корт к северо-западу',turf,[-134,-28], [
++    [-138,-31],[-141.6,-37,32],[-141.6,-46],[-138,-54,32],[-132,-56],
++    [-127,-51],[-126.4,-45,32],[-126.4,-38],[-130,-31],[-135,-35,32],
++    [-139,-38],
++  ]),
++  layout(130, 'lane-24', 'За павильонами', 'lane','4-й Вятский переулок · за домом 24к1',
++    (x,z) => Math.abs(x+408)<=17 && Math.abs(z+431)<=9.5 ? .027 : 0, [-392,-417], [
++      [-399,-417],[-412,-418,32],[-423,-416],[-430,-424,32],[-425,-432],
++      [-414,-431],[-412,-439,32],[-419,-445],[-407,-447],[-396,-444,32],
++      [-388,-437],[-390,-427,32],[-402,-425],[-410,-428],[-418,-425],
++    ]),
++  layout(200, 'factory', 'Фактория', 'school','Вятская, 29 · двор к юго-западу',ground,[337,103], [
++    [326,103],[309,97,9],[292,105],[275,97,10,1],[256,103],[253,119,15],
++    [242,127,9],[225,119],[211,129],[219,144,10,1],[212,160,15],
++    [222,171],[239,166,9],[259,168],[278,166,10,1],[299,167],[301,151],
++    [300,138,9],[290,121],[309,114,15],[326,115],
++  ]),
++  // An outbound sprint on the street and a precision return under the arcade.
++  layout(200, 'market', 'Колоннада', 'market','Бутырский рынок · под вывеской',
++    (x,z) => z<=409.75 && x>=65 && x<=161 ? .052 : 0,[92,418], [
++      [102,418],[120,419,10,1],[138,416],[157,419,9],[167,409],
++      [158,404.6],[136,404.6],[115,404.6],[94,404.6],[78,404.6],
++      [62,405],[55,416],[67,419,15],[83,418],
++    ]),
++  layout(330, 'bridge', 'Два портала', 'north','Хуторские · мост · под путями',ground,[-79,-1033], [
++    [-79,-1045],[-78,-1063],[-79,-1082],[-80,-1100],[-81,-1126,36],
++    [-98,-1135],[-112,-1136],[-125,-1124],[-116,-1108],[-102,-1105],
++    [-85,-1101],[-86,-1074],[-86,-1055],[-85,-1034],[-84,-1010],
++  ]),
++  layout(330, 'south', 'Промышленная дуга', 'bash','Башиловская, 7 · на юг к перекрёстку',ground,[0,207], [
++    [0,220],[2,242],[10,254],[36,256,36],[69,254],[100,256],[142,254,36],
++    [179,256],[206,254],[215,244],[222,221,36],[214,204],[220,181],
++    [211,160],[217,133,36],[207,112],[215,90],
++  ]),
++];
+diff --git a/src/savok/raceGates.js b/src/savok/raceGates.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..38a720d6fa52423ed95487f228e26a82f77199ac
+--- /dev/null
++++ b/src/savok/raceGates.js
+@@ -0,0 +1,43 @@
++import { InstancedMesh } from 'three';
++import { prepareModels } from '../../map-editor/src/race/models.js';
++import { mapNode, placeNode } from '../../map-editor/src/viewport.js';
++import { prepareTracks } from './raceMarks.js';
++
++// Keep one draw batch per GLB and site so distant courses can be culled.
++// Use the editor for both transforms and panel colliders. Timing planes and
++// active-gate cues remain non-solid, including the empty parts of a ladder.
++function installModels(track, terrain, boxes) {
++  const batches = new Map();
++  for (const item of track.doc.list) {
++    if (item.hidden) continue;
++    if (!batches.has(item.type)) batches.set(item.type, []);
++    batches.get(item.type).push(item);
++  }
++  for (const [type, items] of batches) {
++    const node = mapNode(items[0]);
++    const mesh = node.children[0];
++    const batch = new InstancedMesh(mesh.geometry, mesh.material, items.length);
++    batch.name = type;
++    batch.castShadow = batch.receiveShadow = true;
++    items.forEach((item, i) => {
++      // Selection IDs belong to the editor. City physics consumes numeric
++      // boxes only, while the race document keeps each original gate ID.
++      for (const { id, ...solid } of placeNode(node,item,terrain)) boxes.push(solid);
++      batch.setMatrixAt(i,mesh.matrixWorld);
++    });
++    batch.computeBoundingSphere();
++    track.group.add(batch);
++  }
++}
++
++export async function addRaceGates(world, mm, radius) {
++  const tracks = prepareTracks(world.terrain, mm, radius);
++  if (!tracks.length) return [];
++  await prepareModels();
++  const boxes = [];
++  for (const track of tracks) installModels(track,world.terrain,boxes);
++  // Commit only after every course and GLB has been built successfully.
++  for (const track of tracks) world.scenery.group.add(track.group);
++  world.colliders.push(...boxes);
++  return tracks;
++}
+diff --git a/src/savok/raceMarks.js b/src/savok/raceMarks.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..164de5d352d5acda42762a99c8d83e601e40a89b
+--- /dev/null
++++ b/src/savok/raceMarks.js
+@@ -0,0 +1,124 @@
++import {
++  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group,
++  Matrix4, Mesh, MeshBasicMaterial, Vector3,
++} from 'three';
++import { issue, worldSteps } from '../../map-editor/src/race/course.js';
++import { courses } from './courses.js';
++
++const ink = new Color(0x0d1521);
++const white = new Color(0xfafcff);
++const mint = new Color(0x05f1bd).multiplyScalar(1.7);
++const gold = new Color(0xffad0d).multiplyScalar(1.7);
++
++// A single unlit mesh per marking. These are decals and guidance cues,
++// never physical panels. Depth testing hides them behind the city geometry.
++function marking(name, draw) {
++  const pos = [], colors = [];
++  function stripe(x0, y0, x1, y1, width, tint, z = 0) {
++    for (const [x, y] of [[x0,y0], [x1,y1], [x1,y1+width], [x0,y0], [x1,y1+width], [x0,y0+width]]) {
++      pos.push(x,y,z);
++      colors.push(tint.r,tint.g,tint.b);
++    }
++  }
++  draw(stripe);
++  const geometry = new BufferGeometry();
++  geometry.setAttribute('position', new Float32BufferAttribute(pos, 3));
++  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
++  const mesh = new Mesh(geometry, new MeshBasicMaterial({ vertexColors:true, side:DoubleSide }));
++  mesh.name = name;
++  return mesh;
++}
++
++function startMarks(group, step, { x, z, ground }) {
++  const [gx, gy, gz] = step.center;
++  const yaw = Math.atan2(x - gx, z - gz);
++  const w = step.w;
++  const length = Math.hypot(gx - x, gz - z);
++  const stripe = marking('Савок / линия старта', line => {
++    const cell = w / 12;
++    for (let i=0; i<12; i++) for (let j=0; j<2; j++) {
++      const px = (i - 6)*cell, py = (j - 1)*cell;
++      line(px,py,px+cell,py,cell,(i+j)%2 ? white : ink);
++    }
++    const a = Math.min(.38*w, .15*length);
++    for (let i=1; i<=3; i++) {
++      const y = -length*i/4;
++      for (const sign of [-1,1]) {
++        line(0,y,sign*a,y-.4*a,.22*a,i===1 ? mint : white);
++      }
++    }
++  });
++  // The pitches already have a slope-dependent depth offset. Match it so
++  // the timing line stays visible from a low FPV camera on the takeoff pad.
++  stripe.material.polygonOffset = true;
++  stripe.material.polygonOffsetFactor = -1;
++  stripe.material.polygonOffsetUnits = -5;
++  stripe.position.set(gx,ground+.012,gz);
++  stripe.rotation.set(-Math.PI/2, yaw, 0, 'YXZ');
++  group.add(stripe);
++
++  const beacon = marking('Савок / стартовый флаг', line => {
++    const c = 1/8;
++    for (let i=0; i<8; i++) for (let j=0; j<3; j++) {
++      const px = (i - 4)*c, py = .225+j*c;
++      line(px,py,px+c,py,c,(i+j)%2 ? white : ink);
++    }
++    for (const sign of [-1,1]) line(0,0,.5*sign,.14,.085,mint);
++  });
++  beacon.position.set(gx,gy+step.h/2+Math.max(.7,w*.48),gz);
++  beacon.rotation.y = yaw;
++  beacon.scale.setScalar(Math.max(1.6,w*.86));
++  group.add(beacon);
++  return beacon;
++}
++
++// Brackets are on the fabric, leaving the gate aperture unobstructed.
++// Orient in the timing plane, including dive gates and individual ladder slots.
++function brackets() {
++  return marking('Савок / цель', line => {
++    for (const face of [-1,1]) for (const side of [-1,1]) {
++      const z = face*.032;
++      line(.51*side,-.5,.58*side,-.5,1.07,ink,z);
++      line(.51*side,.5,.24*side,.5,.07,ink,z);
++      for (const [bottom,h] of [[-.49,.21],[-.08,.16],[.27,.28]]) {
++        line(.52*side,bottom,.57*side,bottom,h,white,z*1.05);
++      }
++      line(.52*side,.51,.25*side,.51,.04,white,z*1.03);
++    }
++  });
++}
++
++function trackMarks(course, terrain, radius) {
++  const steps = worldSteps(course.doc, terrain);
++  const problem = issue(course.doc, steps, radius);
++  if (problem) throw new Error(course.name+' — '+problem);
++  const group = new Group();
++  group.name = 'Савок / '+course.name;
++  const flag = startMarks(group,steps[0],course.spawn);
++  const focus = brackets();
++  focus.visible = false;
++  group.add(focus);
++  let current = null;
++  function highlight(index) {
++    if (index === current) return;
++    current = index;
++    flag.visible = index == null;
++    const step = steps[index];
++    focus.visible = !!step;
++    if (!step) return;
++    const right = new Vector3(...step.right);
++    if (step.reverse) right.negate();
++    const back = new Vector3(...step.normal).negate();
++    const up = new Vector3().crossVectors(back,right);
++    const h = Number.isFinite(step.h) ? step.h : 2*(step.center[1]-step.bottom);
++    focus.position.fromArray(step.center);
++    focus.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(right,up,back));
++    focus.scale.set(step.w,h,step.w);
++    focus.material.color.copy(step.role === 'finish' ? gold : mint);
++  }
++  return { ...course, steps, group, highlight };
++}
++
++export function prepareTracks(terrain, mm, radius) {
++  return courses.filter(course => course.mm === mm).map(course => trackMarks(course, terrain, radius));
++}
+diff --git a/src/savok/trialHud.css b/src/savok/trialHud.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..a6128b5b370b4de6d78ddc7bab0095b26a4e4ee3
+--- /dev/null
++++ b/src/savok/trialHud.css
+@@ -0,0 +1,33 @@
++/* One in-flight prompt. Keep the centre of the FPV picture clear. */
++#savok-trial {
++  position:fixed; z-index:6; pointer-events:none; user-select:none;
++  left:50%; transform:translateX(-50%); top:24%; width:max-content;
++  max-width:min(94vw,560px); color:#fff; background:#141a22f2;
++  border-radius:9px; box-shadow:0 3px 14px #0f141f55; overflow:hidden;
++  font:700 clamp(12px,1.3vw,16px)/1.28 system-ui,sans-serif;
++  font-variant-numeric:tabular-nums;
++}
++#savok-trial:not([hidden]) { display:flex; align-items:center; }
++#savok-trial i { width:3.1em; flex:none; background:#df0019; align-self:stretch; display:grid; place-items:center; }
++#savok-trial svg { width:1.75em; height:1.75em; fill:currentColor; }
++#savok-trial div { padding:.55em .9em; }
++#savok-trial b { display:block; font-size:1.06em; font-weight:850; font-style:italic; }
++#savok-trial small { display:block; font-size:.88em; color:#e7edf4; }
++#savok-trial kbd {
++  background:white; color:#171c24; padding:.3em .65em; margin-right:.85em;
++  font:800 .85em/1.2 system-ui,sans-serif; text-transform:uppercase; border-radius:5px;
++}
++#savok-trial[data-mode=run], #savok-trial[data-mode=finish], #savok-trial[data-mode=nav] {
++  top:auto; bottom:14%; text-align:center;
++}
++#savok-trial[data-mode=run] { font-size:clamp(11px,1.06vw,14px); background:#141a22d9; }
++#savok-trial[data-mode=run] div { padding:.44em .82em; }
++#savok-trial[data-mode=finish] i { background:#00694b; }
++#savok-trial[data-mode=nav] { bottom:14%; }
++#savok-trial:not([data-mode=join]) kbd,
++#savok-trial[data-mode=run] i, #savok-trial small:empty { display:none; }
++#savok-trial[data-mode=nav] svg { transform:rotate(var(--bearing)); }
++@media (max-height:520px) {
++  #savok-trial { font-size:11px; top:25%; }
++  #savok-trial div { padding:.36em .7em; }
++}
+diff --git a/src/savok/trialHud.js b/src/savok/trialHud.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..a7cfcfe19bd378c7688ff05af365a9acda161cbe
+--- /dev/null
++++ b/src/savok/trialHud.js
+@@ -0,0 +1,94 @@
++import { Vector3 } from 'three';
++import { guides } from '../../map-editor/src/race/guides.js';
++import { bestTime, stamp } from './trials.js';
++import './trialHud.css';
++
++const words = {
++  join:['Присоединиться к гонке', 'Далучыцца да гонкі', 'Join time trial'],
++  space:['Пробел', 'Прабел', 'Space'],
++  launch:['На нуле — газ вниз и P или CH5', 'На нулі — газ уніз і P ці CH5', 'At zero, lower throttle and arm with P or CH5'],
++  arm:['Газ вниз, затем P или CH5', 'Газ уніз, затым P ці CH5', 'Throttle down, then P or CH5'],
++  mm:['мм','мм','mm'], m:['м','м','m'],
++  gates:['КП','КП','checkpoints'],
++  best:['Лучшее время','Найлепшы час','Best'],
++  personal:['Личный рекорд','Асабісты рэкорд','Personal best'],
++  temporary:['Без сохранения','Без захавання','Not saved'],
++  free:['свободный полёт','свабодны палёт','free flight'],
++  retry:['повторить','паўтарыць','retry'],
++  navigate:['следующая трасса','наступная траса','next course'],
++  off:['скрыть указатель','схаваць паказальнік','hide pointer'],
++  out:['Попытка прервана','Спроба перарвана','Run ended'],
++};
++const t = key => words[key][{ru:0,be:1,en:2}[document.documentElement.lang] ?? 0];
++const flag = 'M3 2h2v1h16v13H5v6H3z M5 4v4h5V4z M15 4v4h5V4z M10 8v3h5V8z M5 11v4h5v-4z M15 11v4h5v-4z';
++const pointer = 'M12 1L22 22 12 17 2 22z';
++
++export function cityView(trials) {
++  const root = document.createElement('aside');
++  root.id = 'savok-trial';
++  root.hidden = true;
++  root.innerHTML = '<i><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd"/></svg></i>' +
++    '<div><b></b><small></small></div><kbd></kbd>';
++  document.body.append(root);
++  const line = root.querySelector('b'), detail = root.querySelector('small');
++  const key = root.querySelector('kbd'), mark = root.querySelector('path');
++  const layer = document.getElementById('guides');
++  const hud = document.getElementById('raceHud');
++  const counter = document.getElementById('raceCountdown');
++  const local = new Vector3();
++  let prompted, previous;
++  function show(mode, primary, secondary = '') {
++    if (root.dataset.mode !== mode) {
++      mark.setAttribute('d', mode === 'nav' ? pointer : flag);
++      root.dataset.mode = mode;
++    }
++    if (line.textContent !== primary) line.textContent = primary;
++    if (detail.textContent !== secondary) detail.textContent = secondary;
++    if (key.textContent !== t('space')) key.textContent = t('space');
++    root.hidden = false;
++  }
++  return function draw(canvas, pilot, pos, quad, paused) {
++    const { active, timer, target } = trials;
++    if (paused) {
++      root.hidden = hud.hidden = counter.hidden = layer.hidden = true;
++      return;
++    }
++    if (active) {
++      prompted = null;
++      layer.hidden = false;
++      guides({ canvas, pilot, dronePosition:pos }, active.doc, null, null, true, timer);
++      const controls = 'R · ' + t('retry') + '   /   X · ' + t('free');
++      const result = trials.result;
++      if (result) {
++        const label = !result.saved ? t('temporary') : result.improved ? t('personal') : t('best');
++        show('finish', active.name + '  ·  ' + label + ' ' + stamp(result.best), controls);
++      } else if (quad.crashed || quad.battery.empty) {
++        layer.hidden = true;
++        show('run', t('out'), controls);
++      } else {
++        const heading = timer.counting ? t('launch') : !quad.armed ? t('arm') : active.name + '  ·  ' +
++          (timer.index + 1) + '/' + timer.steps.length;
++        show('run', heading, controls);
++      }
++      return;
++    }
++    layer.hidden = hud.hidden = counter.hidden = true;
++    const offer = trials.invitation(quad);
++    if (offer !== prompted) {
++      prompted = offer;
++      previous = offer && bestTime(offer);
++    }
++    if (offer && (!target || target === offer)) {
++      show('join', t('join'), offer.name + ' · ' + offer.mm + ' ' + t('mm') +
++        (previous ? ' · ' + stamp(previous) : ' · ' + (offer.steps.length - 2) + ' ' + t('gates')));
++    } else if (target && !quad.crashed && !quad.battery.empty) {
++      const centre = target.steps[0].center;
++      const distance = Math.round(local.fromArray(centre).distanceTo(pos));
++      // Bearing measured in the active camera frame, including a target behind us.
++      local.applyMatrix4(pilot.matrixWorldInverse);
++      root.style.setProperty('--bearing', Math.atan2(local.x, -local.z) + 'rad');
++      show('nav', target.name + ' · ' + distance + ' ' + t('m'),
++        'G · ' + t(trials.tracks.at(-1) === target ? 'off' : 'navigate'));
++    } else root.hidden = true;
++  };
++}
+diff --git a/src/savok/trials.js b/src/savok/trials.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..ecf7b903624764166048b4faf2749bd758626511
+--- /dev/null
++++ b/src/savok/trials.js
+@@ -0,0 +1,93 @@
++import { RaceTimer } from '../../map-editor/src/race/timer.js';
++
++// Distances are 3-D. Flying over a circuit at rooftop height is not an entry.
++const range = new Map([[75, 12], [130, 16], [200, 21], [330, 25]]);
++
++function gateDistance2({ x, y, z }, { center }) {
++  return (x - center[0]) ** 2 + (y - center[1]) ** 2 + (z - center[2]) ** 2;
++}
++
++export function approach(tracks, mm, pos) {
++  if (!range.has(mm)) return null;
++  let d2 = range.get(mm) ** 2;
++  let nearest = null;
++  for (const track of tracks) {
++    if (track.mm !== mm) continue;
++    const { x, z, ground } = track.spawn;
++    let distance = (pos.x-x)**2 + (pos.y-ground)**2 + (pos.z-z)**2;
++    for (const gate of track.steps) distance = Math.min(distance, gateDistance2(pos, gate));
++    if (distance <= d2) {
++      nearest = track;
++      d2 = distance;
++    }
++  }
++  return nearest;
++}
++
++export function recordKey(track) {
++  return 'quadro.savok.tt.v1.' + track.mm + '.' + track.id;
++}
++
++export function bestTime(track) {
++  try {
++    const n = Number(localStorage.getItem(recordKey(track)));
++    return Number.isFinite(n) && n > 0 ? n : null;
++  } catch { return null; }
++}
++
++export function stamp(s) {
++  const ms = Math.round(s * 1000);
++  const two = n => String(n).padStart(2, '0');
++  return two(Math.floor(ms / 60000)) + ':' + two(Math.floor(ms / 1000) % 60) +
++    '.' + String(ms % 1000).padStart(3, '0');
++}
++
++export class Trials {
++  constructor(tracks, spec) {
++    this.mm = spec.mm;
++    this.radius = spec.radius;
++    this.tracks = tracks.filter(t => t.mm === this.mm && range.has(t.mm));
++    this.active = this.timer = this.target = null;
++    this.result = null;
++  }
++
++  invitation(quad) {
++    if (this.active || quad.crashed || quad.battery.empty) return null;
++    const nearest = approach(this.tracks, this.mm, quad.pos);
++    return this.target && this.target !== nearest ? null : nearest;
++  }
++
++  cycle() {
++    if (this.active) return;
++    this.target = this.tracks[this.tracks.indexOf(this.target) + 1] ?? null;
++  }
++
++  // Never start from a cached prompt or an ID supplied by an outside map.
++  join(quad) {
++    const track = this.invitation(quad);
++    if (!track || track.mm !== this.mm) return false;
++    this.active = track;
++    this.timer = new RaceTimer(track.steps, this.radius, { countdown:3 });
++    this.target = this.result = null;
++    return true;
++  }
++
++  leave() {
++    this.active?.highlight(null);
++    this.active = this.timer = this.result = null;
++  }
++
++  update() {
++    if (!this.active) return;
++    const { index, steps, elapsed } = this.timer;
++    this.active.highlight(index);
++    if (this.result || index !== steps.length) return;
++    const previous = bestTime(this.active);
++    const improved = !previous || elapsed < previous;
++    this.result = { elapsed, best:improved ? elapsed : previous, improved, saved:true };
++    if (improved) {
++      try { localStorage.setItem(recordKey(this.active), String(elapsed)); }
++      catch { this.result.saved = false; }
++    }
++  }
++}
+diff --git a/src/ui/HUD.js b/src/ui/HUD.js
+index 5ac9b670ba820f75a3ed38f648ced181d48589c4..8ae46068309c78d06975580d56f1b49434e42091 100644
+--- a/src/ui/HUD.js
++++ b/src/ui/HUD.js
+@@ -3,4 +3,5 @@ import { updateFlightOSD } from '../osd/flight.js'; // QUADRO-OSD
+ // thrash; the input bars update every frame (they're transform-only).
+ 
++import { percentage, powerAlert } from '../osd/telemetry.js';
+ import { decimal, t, warningText } from '../i18n/index.js';
+ 
+@@ -57,12 +58,12 @@ export class HUD {
+     }
+     e.mode.textContent = t(quad.mode).toUpperCase();
+-    e.warn.textContent = warningText(input.warn);
++    const pack = quad.battery;
++    const power = powerAlert(pack, document.documentElement.lang);
++    e.warn.textContent = pack.empty ? power : warningText(input.warn) || power;
+ 
+     e.speed.textContent = Math.round(quad.speed * 3.6);
+     e.alt.textContent = decimal(Math.max(0, quad.altitude), 1);
+ 
+-    // cosmetic 4S battery: droop over flight time + sag with throttle
+-    const v = Math.max(13.6, 16.8 - (quad.flightTime / 240) * 2.2 - quad.motor * 0.9);
+-    e.batt.textContent = decimal(v, 1) + ' ' + t('volt');
++    e.batt.textContent = percentage(pack.fraction) + ' · ' + decimal(pack.voltage, 1) + ' ' + t('volt');
+ 
+     const seconds = Math.floor(quad.flightTime);
+diff --git a/tests/browser/savok-trials.spec.js b/tests/browser/savok-trials.spec.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..c97736afb215b655d2c08259b3d8c1923bfe3cb9
+--- /dev/null
++++ b/tests/browser/savok-trials.spec.js
+@@ -0,0 +1,106 @@
++import { test, expect } from '@playwright/test';
++
++test('Савок · приглашение, привязка класса, отсчёт, пауза, ARM и возврат в полёт', async ({page},info) => {
++  test.setTimeout(240000);
++  const errors = [];
++  page.on('pageerror', e => errors.push(e.message));
++  await page.setViewportSize({width:980,height:600});
++  await page.addInitScript(() => localStorage.setItem('fpvsim.settings.v1',
++    JSON.stringify({language:'ru',quality:'low',audio:false,mode:'angle'})));
++  await page.goto('/');
++  const q = id => page.locator('#'+id);
++  await q('btn-start').click();
++  await q('qf-savok').click();
++  await q('qf-point').selectOption('oval');
++  await page.locator('#fleet [data-drone=solovey]').click();
++  await expect(q('qf-msg')).toContainText('без гоночного класса');
++  await page.locator('#fleet [data-drone=void]').click();
++  await expect(q('qf-msg')).toContainText('пробел');
++  await q('qf-start').click();
++  const badge = q('savok-trial');
++  await expect(badge).toHaveAttribute('data-mode','join',{timeout:85000});
++  await expect(badge).toContainText('Тройная лестница');
++  await expect(badge).toContainText('200 мм');
++  await expect(q('raceHud')).toBeHidden();
++  expect(await page.evaluate(() => window.__sim.trials.tracks.map(track=>track.mm))).toEqual([200,200,200]);
++  await page.screenshot({path:info.outputPath('savok-join.png')});
++  await page.keyboard.press('Escape');
++  await expect(q('menu')).toBeVisible();
++  expect(await page.evaluate(()=>window.__sim.timer)).toBeNull();
++  await page.keyboard.press('Escape');
++  await expect(badge).toBeVisible();
++  await page.keyboard.press('Shift+Space');
++  expect(await page.evaluate(()=>window.__sim.timer)).toBeNull();
++  // Capture the visible countdown in the browser so that slow test drivers
++  // cannot miss it between separate key and locator calls.
++  const watchCounter = () => page.evaluate(() => {
++    window.visibleCountdown = false;
++    const node = document.getElementById('raceCountdown');
++    const watch = new MutationObserver(() => {
++      if (!node.hidden && node.getClientRects().length && /^[123]$/.test(node.textContent)) {
++        window.visibleCountdown = true;
++        watch.disconnect();
++      }
++    });
++    watch.observe(node, {attributes:true, childList:true});
++  });
++  const sawCounter = () => page.waitForFunction(()=>window.visibleCountdown);
++  await watchCounter();
++  // Send an early P on the same event turn as the accepted Space. On slow
++  // software renderers even one Playwright round trip can outlast 3 seconds.
++  await page.evaluate(() => {
++    window.addEventListener('keydown', event => {
++      if (event.code !== 'Space' || !window.__sim.timer?.counting) return;
++      for (const type of ['keydown', 'keyup']) {
++        window.dispatchEvent(new KeyboardEvent(type, {code:'KeyP', key:'p'}));
++      }
++      window.earlyArmSent = window.__sim.input.keyboard.edges.arm;
++    }, {once:true});
++  });
++  await page.keyboard.press('Space');
++  expect(await page.evaluate(()=>window.earlyArmSent)).toBe(true);
++  await sawCounter();
++  await expect(q('raceCountdown')).toBeHidden();
++  expect(await page.evaluate(()=>{
++    const {quad,timer,trials}=window.__sim;
++    return [trials.active.mm,timer.index,quad.battery.racing,quad.armed,quad.battery.fraction];
++  })).toEqual([200,0,true,false,1]);
++  await page.screenshot({path:info.outputPath('savok-first-gate.png')});
++  await page.keyboard.press('p');
++  await page.waitForFunction(()=>window.__sim.quad.armed);
++  const [elapsed, drawn] = await page.evaluate(async () => {
++    const {quad, timer} = window.__sim;
++    const start = timer.elapsed, charge = quad.battery.fraction;
++    await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
++    return [timer.elapsed - start, (charge - quad.battery.fraction) * 300];
++  });
++  expect(elapsed).toBeGreaterThan(0);
++  expect(drawn).toBeCloseTo(elapsed, 6);
++  await page.keyboard.press('Escape');
++  await expect(q('menu')).toBeVisible();
++  const reading = () => page.evaluate(()=>[window.__sim.timer.elapsed,window.__sim.quad.battery.fraction]);
++  const freeze = await reading();
++  await page.waitForTimeout(300);
++  expect(await reading()).toEqual(freeze);
++  await page.keyboard.press('Escape');
++  await watchCounter();
++  await page.keyboard.press('r');
++  await sawCounter();
++  await page.keyboard.press('x');
++  await expect(q('raceHud')).toBeHidden();
++  await expect(q('raceCountdown')).toBeHidden();
++  await expect(q('guides')).toBeHidden();
++  await expect(badge).toHaveAttribute('data-mode','join');
++  expect(await page.evaluate(()=>[window.__sim.timer,window.__sim.quad.battery.racing,window.__sim.quad.armed]))
++    .toEqual([null,false,false]);
++  await page.keyboard.press('g');
++  await page.keyboard.press('g');
++  await expect(badge).toHaveAttribute('data-mode','nav');
++  await expect(badge).toContainText('Фактория');
++  await page.keyboard.press('Space');
++  expect(await page.evaluate(()=>window.__sim.timer)).toBeNull();
++  await page.keyboard.press('g');
++  await page.keyboard.press('g');
++  await expect(badge).toHaveAttribute('data-mode','join');
++  expect(errors).toEqual([]);
++});
+diff --git a/tests/unit/fleet-battery.test.js b/tests/unit/fleet-battery.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..2dd818d808600ff920a77178bec884d142de8a17
+--- /dev/null
++++ b/tests/unit/fleet-battery.test.js
+@@ -0,0 +1,155 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { config } from '../../src/config.js';
++import { droneSpec, configureDrone } from '../../src/fleet/specs.js';
++import { Quad } from '../../src/physics/Quad.js';
++import { readings, sample } from '../../src/osd/telemetry.js';
++
++const dt = config.physics.dt;
++const terrain = { getHeight: () => 0, getNormal: () => ({ x: 0, y: 1, z: 0 }) };
++const sticks = { throttle: .5, roll: 0, pitch: 0, yaw: 0 };
++const high = { ...sticks, throttle: 1 };
++const near = (a, b, delta = 1e-7) => assert.ok(Math.abs(a - b) < delta, a + ' ≠ ' + b);
++const pilots = [
++  // id, class, empty, loaded, cells, mAh, km/h, race, calm, props, tilt used in speed test
++  ['moth26', 75, 35, 60, 1, 500, 40, 3, 5, null, 57],
++  ['pyro', 130, 80, 120, 3, 550, 130, 6, 9, 3, 64],
++  ['void', 200, 230, 800, 6, 1400, 190, 5, 8, 5, 69],
++  ['type-r', 200, 230, 800, 6, 1400, 190, 5, 8, 5, 69],
++  ['vader', 330, 735, 900, 6, 2300, 90, 10, 15, 7, 58],
++];
++
++function pilot(id, racing = false) {
++  const cfg = structuredClone(config);
++  configureDrone(cfg, id);
++  const q = new Quad(cfg, terrain, []);
++  q.setRace(racing);
++  q.reset(0, 0, 2000, 0);
++  q.mode = 'hover';
++  assert.ok(q.arm());
++  return q;
++}
++
++function advance(q, ticks, input = sticks) {
++  for (let i = 0; i < ticks; ++i) q.step(dt, input);
++}
++
++for (const [id, mm, dryG, massG, cells, capacityMah, kmh, race, calm, propIn, pitch] of pilots) {
++  test(id + ' · размеры, масса, заряд, разгон и предел скорости', () => {
++    const q = pilot(id);
++    const s = droneSpec(id);
++    assert.deepEqual([s.mm, s.dryG, s.massG, s.cells, s.capacityMah, s.kmh, s.propIn],
++      [mm, dryG, massG, cells, capacityMah, kmh, propIn]);
++    near(q.cfg.physics.mass, massG / 1000);
++    near(q.cfg.physics.colliderRadius, (mm + (propIn ? 25.4 * propIn : 40)) / 2000);
++    near(q.battery.voltage, 4.2 * cells);
++    near(q.battery.remainingMah, capacityMah);
++    q.mode = 'acro';
++    q.quat.setFromAxisAngle({ x:1, y:0, z:0 }, -pitch * Math.PI / 180);
++    for (let i = 0; i < 8 / dt; ++i) {
++      q.step(dt, high);
++      assert.ok(q.speed * 3.6 <= kmh + 1e-7);
++    }
++    near(q.speed * 3.6, kmh);
++    assert.ok(-q.vel.z * 3.6 > .995 * kmh);
++    const osd = sample(q, { sticks:high }, 'fpv', {});
++    near(osd.voltage, q.battery.voltage);
++    const r = readings(osd, { limits: {voltage:14} }, 'en');
++    assert.equal(r.values.cell, (q.battery.voltage / cells).toFixed(2) + ' V');
++    assert.equal(r.values.warning, '');
++  });
++
++  test(id + ' · разряд в гонке и в свободном висении, гравитация после отключения, сброс', () => {
++    for (const [racing, minutes] of [[true, race], [false, calm]]) {
++      const q = pilot(id, racing);
++      const ticks = minutes * 60 / dt;
++      advance(q, ticks / 2);
++      near(q.battery.remainingMah, capacityMah / 2);
++      assert.ok(q.armed && q.battery.power === 1);
++      q.disarm();
++      advance(q, 10);
++      near(q.battery.remainingMah, capacityMah / 2);
++      assert.ok(q.arm());
++      advance(q, ticks / 2 - 1);
++      assert.ok(q.armed && q.battery.fraction > 0);
++      assert.ok(q.vel.y < 0 && q.pos.y > 1000);
++      q.step(dt, sticks);
++      near(q.flightTime, minutes * 60);
++      assert.ok(!q.armed && q.battery.empty && !q.arm());
++      assert.equal(q.motor, 0);
++      assert.equal(q.battery.remainingMah, 0);
++      const y = q.pos.y;
++      advance(q, 240, high);
++      assert.ok(q.pos.y < y - 1 && q.motor === 0);
++      const live = sample(q, { sticks }, 'fpv', {});
++      const r = readings(live, { limits:{voltage:14} }, 'ru');
++      assert.equal(r.values.battery, '0%');
++      assert.match(r.values.warning, /АКБ.*R/);
++      q.reset(0, 0, 0, 0);
++      near(q.pos.y, q.spec.radius);
++      assert.ok(!q.armed && q.battery.fraction === 1 && q.arm());
++      assert.equal(q.battery.racing, racing);
++    }
++  });
++}
++
++test('Тяга снижается только ниже 10%, одинаковый газ не компенсирует разряд', () => {
++  const q = pilot('void', true);
++  q.mode = 'acro';
++  advance(q, 240, high);
++  q.battery.draw(q.battery.raceSeconds * .89 - 1, 1);
++  assert.equal(q.battery.power, 1);
++  near(q.motor, 1);
++  q.battery.draw(q.battery.raceSeconds * .06, 1);
++  q.step(dt, high);
++  near(q.motor, .5, .001);
++  assert.match(readings(sample(q, { sticks:high }, 'fpv', {}), {}, 'ru').values.warning, /ТЯГА/);
++  const charged = q.battery.fraction;
++  q.setRace(false);
++  assert.equal(q.battery.fraction, charged);
++  q.setRace(true);
++  for (let i = 1; i < 15 * 240; ++i) {
++    const before = q.motor;
++    q.step(dt, high);
++    assert.ok(q.motor < before);
++  }
++  assert.ok(q.battery.empty && !q.armed);
++});
++
++test('Классы по-разному реагируют на один стик, конфигурация тренера восстанавливается', () => {
++  const rates = new Set(), climbs = new Set();
++  for (const id of ['moth26', 'pyro', 'void', 'vader']) {
++    const q = pilot(id);
++    q.mode = 'acro';
++    advance(q, 8, { ...high, roll:.5 });
++    rates.add(q.omega.z.toFixed(3));
++    climbs.add(q.vel.y.toFixed(3));
++  }
++  assert.equal(rates.size, 4);
++  assert.equal(climbs.size, 4);
++  const cfg = structuredClone(config);
++  configureDrone(cfg, 'moth26');
++  configureDrone(cfg, 'solovey');
++  assert.equal(cfg.physics.spec.mm, 0);
++  for (const key of ['mass','thrustToWeight','colliderRadius','motorTau','dragQuad','dragLinear']) {
++    assert.deepEqual(cfg.physics[key], config.physics[key]);
++  }
++});
++
++test('При 10 FPS отсечка VOID наступает на пятой минуте, даже если физика ограничена', () => {
++  const q = pilot('void', true);
++  const limit = config.physics.maxSubsteps;
++  assert.ok(limit * dt < .1);
++  // A frame shorter than the physics tick must still consume its share.
++  q.advanceBattery(.001, sticks);
++  near(q.battery.fraction, 1 - .001 / 300);
++  q.reset(0, 0, 2000, 0);
++  q.arm();
++  for (let frame = 0; frame < 3000; ++frame) {
++    for (let i = 0; i < limit; ++i) q.step(dt, sticks, .1 / limit);
++    if (frame === 2849) near(q.battery.power, .5);
++    if (frame < 2999) assert.ok(q.armed);
++  }
++  near(q.flightTime, 300);
++  assert.ok(q.battery.empty && !q.armed && q.motor === 0);
++});
+diff --git a/tests/unit/fleet-scale.test.js b/tests/unit/fleet-scale.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..3242edafa253cae10c45f96c9693ed997c6dfcde
+--- /dev/null
++++ b/tests/unit/fleet-scale.test.js
+@@ -0,0 +1,42 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { Box3, Vector3 } from 'three';
++import { DroneModel } from '../../src/drone/DroneModel.js';
++import { findDrone } from '../../src/fleet/catalog.js';
++import { droneSpec } from '../../src/fleet/specs.js';
++
++test('Класс дрона · диагональ моторов, винты и размеры в метрах', () => {
++  const near = (a,b) => assert.ok(Math.abs(a-b) < 1e-6, `${a} vs ${b}`);
++  const sizes = new Map();
++  for (const [id,mm,inches] of [
++    ['moth26',75,null], ['pyro',130,3], ['void',200,5], ['type-r',200,5], ['vader',330,7],
++  ]) {
++    const spec = droneSpec(id);
++    assert.equal(findDrone(id).mm,mm);
++    assert.equal(spec.mm,mm);
++    assert.equal(spec.propIn,inches);
++    const model = new DroneModel({},id);
++    const centers = model.props.map(p => p.getWorldPosition(new Vector3()));
++    const diameter = (inches ? inches*25.4 : 40)/1000;
++    for (const [i,disc] of model.props.entries()) {
++      near(centers[i].distanceTo(centers[3-i]),mm/1000);
++      const scale = disc.getWorldScale(new Vector3()).x;
++      near(disc.geometry.parameters.radius*2*scale,diameter);
++      const edge = model.blades[i].children[0].geometry.attributes.position;
++      let r=0;
++      for (let j=0;j<edge.count;j++) r=Math.max(r,Math.hypot(edge.getX(j),edge.getZ(j)));
++      near(r*2*scale,diameter);
++      for (const [j,other] of centers.entries()) {
++        if (j!==i) assert.ok(centers[i].distanceTo(other)>diameter);
++      }
++    }
++    const size = new Box3().setFromObject(model.body,true).getSize(new Vector3());
++    sizes.set(id,size.x);
++  }
++  assert.ok(sizes.get('moth26')<sizes.get('pyro'));
++  for (const racer of ['void','type-r']) {
++    assert.ok(sizes.get('pyro')<sizes.get(racer));
++    assert.ok(sizes.get(racer)<sizes.get('vader'));
++  }
++  assert.equal(findDrone('solovey').mm,0);
++});
+diff --git a/tests/unit/savok-courses.test.js b/tests/unit/savok-courses.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..31f4e65e2d29f321ca9541867fd7e257fed7c0b4
+--- /dev/null
++++ b/tests/unit/savok-courses.test.js
+@@ -0,0 +1,117 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { worldBoxes } from '../../map-editor/src/model.js';
++import { worldSteps, issue } from '../../map-editor/src/race/course.js';
++import { RaceTimer } from '../../map-editor/src/race/timer.js';
++import { boxes } from '../../map-editor/src/race/shapes.js';
++import { droneSpec } from '../../src/fleet/specs.js';
++import { makeCity } from '../../src/savok/world.js';
++import { pads } from '../../src/savok/plan.js';
++import { courses } from '../../src/savok/courses.js';
++
++// Do not rasterise the canvases in Node. Generate exactly the same solid
++// geometry (including fences, furniture, vehicles and trees) as in the game.
++function cityGeometry() {
++  const prior = globalThis.document;
++  try {
++    globalThis.document = {createElement:() => {
++      const canvas = {getContext:() => context};
++      const noop = () => context;
++      const context = new Proxy({canvas, getImageData:() => ({data:[]})}, {
++        get:(target,key) => target[key] ?? noop,
++      });
++      return canvas;
++    }};
++    const {terrain,colliders,outside} = makeCity();
++    return {terrain,colliders,outside};
++  } finally {
++    if (prior === undefined) delete globalThis.document;
++    else globalThis.document = prior;
++  }
++}
++
++// Separating axes of two boxes with yaw only. Touching ground is allowed.
++function separate(a,b) {
++  const dx = a.x-b.x, dz = a.z-b.z;
++  const c = Math.abs(a.c*b.c+a.s*b.s), s = Math.abs(a.s*b.c-a.c*b.s);
++  return Math.abs(a.y-b.y)+1e-6 >= a.hy+b.hy ||
++    Math.abs(dx*a.c-dz*a.s) >= a.hx+c*b.hx+s*b.hz ||
++    Math.abs(dx*a.s+dz*a.c) >= a.hz+c*b.hz+s*b.hx ||
++    Math.abs(dx*b.c-dz*b.s) >= b.hx+c*a.hx+s*a.hz ||
++    Math.abs(dx*b.s+dz*b.c) >= b.hz+c*a.hz+s*a.hx;
++}
++
++// Parametric segment vs expanded box. Conservative at corners and continuous
++// along the entire racing line, so even thin GLB panels cannot be skipped.
++function hits(a,b,box,r) {
++  let lo=0, hi=1;
++  function slab(start,delta,h) {
++    if (Math.abs(delta)<1e-9) return Math.abs(start)<=h;
++    const u=(-h-start)/delta, v=(h-start)/delta;
++    lo = Math.max(lo,Math.min(u,v));
++    hi = Math.min(hi,Math.max(u,v));
++    return lo<=hi;
++  }
++  const dx=a[0]-box.x, dz=a[2]-box.z, vx=b[0]-a[0], vz=b[2]-a[2];
++  return slab(dx*box.c-dz*box.s,vx*box.c-vz*box.s,box.hx+r) &&
++    slab(dx*box.s+dz*box.c,vx*box.s+vz*box.c,box.hz+r) &&
++    slab(a[1]-box.y,b[1]-a[1],box.hy+r);
++}
++
++const city = cityGeometry();
++const specs = ['moth26','pyro','void','vader'].map(droneSpec);
++const frames = doc => doc.list.flatMap(o=>worldBoxes(o,o.y,boxes(o.type)));
++const position = ([x,y,z]) => ({x,y,z});
++const label = b => b.id ?? [b.x,b.y,b.z].join(',');
++
++test('Савок · стадион и два городских заезда на каждый из четырёх классов', () => {
++  assert.equal(new Set(courses.map(c=>c.id)).size,12);
++  for (const {mm} of specs) {
++    const group = courses.filter(c => c.mm===mm);
++    assert.equal(group.length,3);
++    assert.equal(group.filter(c=>c.stadium).length,1);
++    assert.equal(new Set(group.map(c=>c.pad)).size,3);
++  }
++  const pro = courses.find(c=>c.stadium && c.mm===200);
++  assert.ok(pro.doc.race.points.length>=18);
++  const ladder = pro.doc.race.points[0];
++  assert.ok(pro.doc.race.points.some(p=>p.id===ladder.id && p.slot===2 && p.reverse));
++});
++
++for (const {id,doc,mm,spawn,pad} of courses) {
++  test('Савок · '+id+' · проходимость, створы и финиш', () => {
++    const {radius} = specs.find(spec => spec.mm===mm);
++    const steps = worldSteps(doc,city.terrain);
++    assert.equal(issue(doc,steps,radius),'');
++    assert.ok(pads.some(p=>p.id===pad));
++    const local = courses.filter(c=>c.mm===mm).flatMap(c=>frames(c.doc));
++    const walls = [...city.colliders,...local];
++    const conflicts = new Set();
++    for (const frame of frames(doc)) {
++      for (const wall of walls) {
++        if (wall.id!==frame.id && !separate(wall,frame)) conflicts.add(frame.id+' intersects '+label(wall));
++      }
++      for (const p of pads) {
++        if (hits([p.x,0,p.z],[p.x,4,p.z],frame,radius)) conflicts.add(frame.id+' blocks '+p.id);
++      }
++    }
++    const timer = new RaceTimer(steps,radius,{countdown:3});
++    let a = [spawn.x,spawn.ground+radius+.002,spawn.z];
++    timer.sample(position(a),3);
++    const finish = steps.at(-1);
++    const runout = finish.center.map((v,i)=>v+finish.normal[i]*Math.min(7,3*finish.w));
++    for (const [i,b] of [...steps.map(s=>s.center),runout].entries()) {
++      const length = Math.hypot(...b.map((v,j)=>v-a[j]));
++      assert.ok(length>1.5 && !city.outside(position(b)));
++      for (const wall of walls) {
++        if (hits(a,b,wall,radius)) conflicts.add('leg '+i+' hits '+label(wall));
++      }
++      timer.sample(position(b),length/6);
++      if (timer.index!==Math.min(i+1,steps.length)) conflicts.add('leg '+i+' missed');
++      a=b;
++    }
++    assert.deepEqual([...conflicts],[]);
++    assert.equal(timer.message,'finish');
++    assert.equal(timer.splits.length,steps.length);
++  });
++}
+diff --git a/tests/unit/savok-gates.test.js b/tests/unit/savok-gates.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..d886621eee8ca2c47fd8752268884969f74f9523
+--- /dev/null
++++ b/tests/unit/savok-gates.test.js
+@@ -0,0 +1,58 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { Vector3 } from 'three';
++import { droneSpec } from '../../src/fleet/specs.js';
++import { prepareTracks } from '../../src/savok/raceMarks.js';
++import { worldSteps } from '../../map-editor/src/race/course.js';
++import { parts } from '../../map-editor/src/race/parts.js';
++
++const terrain = { getHeight: () => 0 };
++const byType = new Set(parts.map(part => part.type));
++
++test('Савок · неподходящий класс не добавляет ворот, проём проверяется до загрузки GLB', () => {
++  for (const mm of [null, undefined, '200', 123, droneSpec('solovey').mm]) {
++    assert.deepEqual(prepareTracks(terrain, mm, .16), []);
++  }
++  assert.throws(() => prepareTracks(terrain, 75, 2), /Проём/);
++});
++
++for (const id of ['moth26', 'pyro', 'void', 'vader']) {
++  const { mm, radius } = droneSpec(id);
++  test('Савок · разметка старта и выделение нужного проёма, '+mm+' мм', () => {
++    const tracks = prepareTracks(terrain, mm, radius);
++    assert.equal(tracks.filter(track => track.stadium).length, 1);
++    assert.ok(tracks.filter(track => !track.stadium).length >= 2);
++    for (const track of tracks) {
++      const { group, steps, doc, highlight, spawn } = track;
++      assert.equal(track.mm, mm);
++      assert.deepEqual(steps, worldSteps(doc, terrain));
++      assert.ok(doc.list.every(item => byType.has(item.type)));
++      const flag = group.getObjectByName('Савок / стартовый флаг');
++      const focus = group.getObjectByName('Савок / цель');
++      const line = group.getObjectByName('Савок / линия старта');
++      const [x,y,z] = steps[0].center;
++      assert.ok(flag.visible && !focus.visible);
++      assert.ok(flag.position.y > y+steps[0].h/2);
++      assert.ok(line.position.y > spawn.ground && line.position.y < spawn.ground+.025);
++      assert.equal(line.position.x, x);
++      assert.equal(line.position.z, z);
++      const dir = new Vector3(0,1,0).applyQuaternion(line.quaternion);
++      assert.ok(dir.dot(new Vector3(x-spawn.x,0,z-spawn.z).normalize()) > .99999);
++      for (const [i, step] of steps.entries()) {
++        highlight(i);
++        assert.ok(!flag.visible && focus.visible);
++        assert.deepEqual(focus.position.toArray(), step.center);
++        assert.equal(focus.scale.x, step.w);
++        assert.ok(Number.isFinite(focus.scale.y) && focus.scale.y > 0);
++        const facing = new Vector3(0,0,-1).applyQuaternion(focus.quaternion);
++        assert.ok(facing.distanceTo(new Vector3(...step.normal)) < 1e-6);
++        if (step.normal[1] === 0) assert.ok(new Vector3(0,1,0).applyQuaternion(focus.quaternion).y > .99999);
++        assert.equal(focus.material.color.r > focus.material.color.g, step.role === 'finish');
++      }
++      highlight(steps.length);
++      assert.ok(!flag.visible && !focus.visible);
++      highlight(null);
++      assert.ok(flag.visible && !focus.visible);
++    }
++  });
++}
+diff --git a/tests/unit/savok-trials.test.js b/tests/unit/savok-trials.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..22b805c7993f82ca9954d79a1414581871046148
+--- /dev/null
++++ b/tests/unit/savok-trials.test.js
+@@ -0,0 +1,96 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { droneSpec } from '../../src/fleet/specs.js';
++import { prepareTracks } from '../../src/savok/raceMarks.js';
++import { Trials, approach, bestTime, stamp } from '../../src/savok/trials.js';
++
++const terrain = { getHeight: () => 0 };
++const all = ['void','vader','moth26','pyro'].flatMap(id => {
++  const { mm, radius } = droneSpec(id);
++  return prepareTracks(terrain, mm, radius);
++});
++const point = ([x,y,z]) => ({x,y,z});
++const pilot = p => ({pos:p,crashed:false,battery:{empty:false}});
++
++test('Савок · класс проверяется повторно при входе, у любой точки маршрута', () => {
++  for (const id of ['void','type-r','vader','moth26','pyro','solovey']) {
++    const s = droneSpec(id);
++    const trials = new Trials(all,s);
++    assert.equal(trials.tracks.length, s.mm ? 3 : 0);
++    for (const route of all) {
++      const centre = point(route.steps[3].center);
++      const quad = pilot(centre);
++      assert.equal(approach([route],s.mm,centre),route.mm === s.mm ? route : null);
++      if (s.mm !== route.mm) continue;
++      assert.equal(trials.invitation(quad),route);
++      quad.pos.y += 80;
++      assert.equal(trials.join(quad),false);
++      quad.pos.y -= 80;
++      quad.crashed = true;
++      assert.equal(trials.join(quad),false);
++      quad.crashed = false;
++      quad.battery.empty = true;
++      assert.equal(trials.join(quad),false);
++      quad.battery.empty = false;
++      assert.ok(trials.join(quad));
++      assert.equal(trials.timer.radius,s.radius);
++      assert.equal(trials.timer.countdown,3);
++      assert.equal(trials.join(quad),false);
++      assert.equal(trials.active,route);
++      trials.leave();
++      assert.equal(trials.timer,null);
++    }
++  }
++});
++
++test('Савок · указатель не разрешает старт издалека', () => {
++  const trials = new Trials(all,droneSpec('moth26'));
++  const pilotAtCentre = pilot({x:56,y:.1,z:-83});
++  trials.cycle();
++  assert.ok(trials.target.stadium);
++  trials.cycle();
++  assert.equal(trials.join(pilotAtCentre),false);
++  trials.cycle();
++  trials.cycle();
++  assert.equal(trials.target,null);
++  assert.ok(trials.join(pilotAtCentre));
++});
++
++test('Савок · зачёт только на финише, хранится лучший результат каждой трассы', t => {
++  const descriptor = Object.getOwnPropertyDescriptor(globalThis,'localStorage');
++  t.after(() => {
++    if (descriptor) Object.defineProperty(globalThis,'localStorage',descriptor);
++    else delete globalThis.localStorage;
++  });
++  const saved = new Map();
++  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
++    setItem:(k,v)=>saved.set(k,v),getItem:k=>saved.get(k),
++  }});
++  const trials = new Trials(all,droneSpec('void'));
++  const atStart = pilot({x:56,y:.2,z:-83});
++  function finish(delta) {
++    assert.ok(trials.join(atStart));
++    const { timer, active } = trials;
++    timer.reset(atStart.pos);
++    timer.sample(atStart.pos,3);
++    const size = saved.size;
++    for (const step of active.steps) {
++      assert.equal(saved.size,size);
++      assert.equal(trials.result,null);
++      timer.sample(point(step.center),delta);
++      trials.update();
++    }
++    const result = trials.result;
++    trials.leave();
++    return result;
++  }
++  assert.equal(stamp(finish(3).best),'01:03.000');
++  assert.equal(saved.size,1);
++  assert.equal(bestTime(trials.tracks[1]),null);
++  assert.equal(finish(4).improved,false);
++  assert.equal(bestTime(trials.tracks[0]),63);
++  assert.equal(finish(2).best,42);
++  Object.defineProperty(globalThis,'localStorage',{configurable:true,get(){throw Error('disabled');}});
++  assert.equal(finish(1).saved,false);
++  assert.equal(stamp(59.9998),'01:00.000');
++});

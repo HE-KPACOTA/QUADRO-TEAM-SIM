@@ -1,0 +1,875 @@
+diff --git a/src/betaflight/choice.js b/src/betaflight/choice.js
+--- a/src/betaflight/choice.js
++++ b/src/betaflight/choice.js
+@@ -9,6 +9,7 @@
+   busy:['SITL занят. Закройте другой сеанс полёта и повторите проверку.',
+     'SITL заняты. Закрыйце іншы сеанс палёту і паўтарыце праверку.',
+     'SITL is busy. Close the other flight session and try again.'],
++  desk:['SITL доступен. Для запуска нужна исправная сборка.', 'SITL даступны. Для запуску патрэбна спраўная зборка.', 'SITL online. A valid build is required to fly.'],
+   retry:['Повторить проверку','Паўтарыць праверку','Check again'],
+   ready:['Готов к полёту. P или CH5 — ARM · M или CH6 — Acro / Angle · B — настройка PID в Betaflight Configurator.',
+     'Гатовы да палёту. P ці CH5 — ARM · M ці CH6 — Acro / Angle · B — налады PID у Betaflight Configurator.',
+@@ -24,14 +25,14 @@
+   root.querySelector('#qf-msg').before(box);
+   const retry = box.querySelector('button');
+   const message = box.querySelector('small');
+-  let active = null, info = 'wait';
++  let active = null, info = 'wait', invalid = false;
+ 
+   function paint() {
+     const lang = {ru:0,be:1,en:2}[document.documentElement.lang] ?? 0;
+     const failed = info === 'unavailable' || info === 'busy';
+     box.dataset.state = info;
+     box.firstChild.textContent = words.title[lang];
+-    message.textContent = words[info][lang];
++    message.textContent = words[invalid && info==='ready' ? 'desk' : info][lang];
+     message.classList.toggle('qf-error', failed);
+     retry.textContent = words.retry[lang];
+     retry.disabled = retry.hidden = !failed;
+@@ -73,5 +74,9 @@
+   retry.onclick = check;
+   document.addEventListener('quadro:language',paint);
+   paint();
+-  return { check, cancel, blocked:() => info !== 'ready' };
++  return { check, cancel, blocked:() => info !== 'ready',
++    workshopBlocked(value) {
++      if (invalid !== value) { invalid = value; paint(); }
++    },
++  };
+ }
+diff --git a/src/betaflight/flight.js b/src/betaflight/flight.js
+--- a/src/betaflight/flight.js
++++ b/src/betaflight/flight.js
+@@ -25,7 +25,7 @@
+     quad.mode = quad.mode === 'acro' ? 'acro' : 'angle';
+     this.radio = new Radio(quad);
+     this.gen = 0;
+-    this.osd = new FirmwareOsd(drone, world.colliders);
++    this.osd = new FirmwareOsd(drone, world.colliders, quad.spec?.hd);
+     this.banner = document.createElement('span');
+     this.banner.id = 'bf-status';
+     this.banner.style.cssText = 'position:fixed;left:2vw;top:11.5%;z-index:4;border-radius:4px;' +
+@@ -97,6 +97,8 @@
+     clearTimeout(this.bootTimer);
+     this.bootTimer = setTimeout(() => this.fail('SITL timeout'), 150000);
+     this.payload = {type:'load',drone:this.drone,world:data};
++    // Resend the electrical checks on every reset, even when reusing the map.
++    if (this.quad.spec?.workshop !== undefined) this.payload.workshop = this.quad.spec.workshop;
+     this.send(this.payload);
+   }
+ 
+@@ -110,6 +112,12 @@
+     } else if (type === 'ready') {
+       clearTimeout(this.bootTimer);
+       this.payload = null;
++      const spec = quad.spec;
++      // Old local servers ignore extra fields. Never arm on a preset instead.
++      if (spec?.workshop !== undefined &&
++          ['buildKey','hd','massG','cells','capacityMah'].some(key => spec[key] !== value.profile?.[key])) {
++        return this.fail('Мост SITL не подтвердил сборку. Перезапустите сервер игры.');
++      }
+       quad.restHeight = value.profile.height;
+       quad.battery = {
+         capacityMah:value.profile.capacityMah, cells:value.profile.cells, racing:!!this.timer(),
+diff --git a/src/betaflight/osd.js b/src/betaflight/osd.js
+--- a/src/betaflight/osd.js
++++ b/src/betaflight/osd.js
+@@ -175,8 +175,8 @@
+ }
+ 
+ export class FirmwareOsd {
+-  constructor(droneId, colliders) {
+-    this.profile = videoProfile(droneId);
++  constructor(droneId, colliders, installedHd) {
++    this.profile = videoProfile(droneId, installedHd);
+     this.facades = new FacadeEcho(colliders);
+     this.digital = this.profile.hd ? new DigitalReceiver() : null;
+     this.screen = surface(1, 1);
+diff --git a/src/betaflight/videoProfile.js b/src/betaflight/videoProfile.js
+--- a/src/betaflight/videoProfile.js
++++ b/src/betaflight/videoProfile.js
+@@ -3,7 +3,9 @@
+ const pal = Object.freeze({ id:'analog', hd:false, cols:30, rows:16, hz:50 });
+ const hd = Object.freeze({ id:'hdzero', hd:true, cols:53, rows:20, hz:60 });
+ 
+-export function videoProfile(droneId) {
++export function videoProfile(droneId, installedHd) {
++  // A matched workshop camera/VTX pair can override either factory format.
++  if (typeof installedHd === 'boolean') return installedHd ? hd : pal;
+   switch (droneId) {
+     case 'void': case 'vader': case 'pyro': case 'moth26': return hd;
+     default: return pal;
+diff --git a/src/cameras/CameraRig.js b/src/cameras/CameraRig.js
+--- a/src/cameras/CameraRig.js
++++ b/src/cameras/CameraRig.js
+@@ -5,7 +5,8 @@
+ import { clamp, lerp } from '../world/noise.js';
+ 
+ export class CameraRig {
+-  constructor(cfg, droneGroup, terrain, chaseScale = 1) {
++  constructor(cfg, droneGroup, terrain, chaseScale = 1, mountOffset = 0) {
++    this.mountOffset = mountOffset;
+     this.cfg = cfg;
+     this.terrain = terrain;
+     this.chaseScale = chaseScale;
+@@ -13,7 +14,7 @@
+     this.mode = 'fpv';
+ 
+     this.fpv = new THREE.PerspectiveCamera(cfg.camera.fpvFov, 1, 0.05, 6000);
+-    this.fpv.rotation.x = THREE.MathUtils.degToRad(cfg.camera.fpvTilt);
++    this.fpv.rotation.x = THREE.MathUtils.degToRad(Math.min(89,cfg.camera.fpvTilt + this.mountOffset));
+     droneGroup.add(this.fpv);
+ 
+     this.ext = new THREE.PerspectiveCamera(70, 1, 0.05, 6000);
+@@ -28,7 +29,7 @@
+   setLosPosition(x, y, z) { this.losPos.set(x, y, z); }
+ 
+   applySettings() {
+-    this.fpv.rotation.x = THREE.MathUtils.degToRad(this.cfg.camera.fpvTilt);
++    this.fpv.rotation.x = THREE.MathUtils.degToRad(Math.min(89,this.cfg.camera.fpvTilt + this.mountOffset));
+   }
+ 
+   cycle() {
+diff --git a/src/drone/DroneModel.js b/src/drone/DroneModel.js
+--- a/src/drone/DroneModel.js
++++ b/src/drone/DroneModel.js
+@@ -7,17 +7,20 @@
+ import { pyro, vader } from '../fleet/sport.js';
+ import { findDrone } from '../fleet/catalog.js';
+ import { droneSpec } from '../fleet/specs.js';
++import { assembleDrone } from '../workshop/assembled.js';
+ 
+ const builders = { 'type-r':typeR, void:voidRacer, moth26, solovey, pyro, vader };
+ 
+ export class DroneModel {
+-  constructor(textures, id, pad) {
++  constructor(textures, id, pad, build = null) {
+     const drone = findDrone(id);
++    if (build && build.id !== drone.id) throw new RangeError('Несовпадение профиля сборки');
+     this.id = drone.id;
+     this.pad = pad;
+     this.group = new Group();
+-    this.group.name = drone.name;
+-    Object.assign(this, buildModel(builders[this.id], textures, droneSpec(this.id)));
++    this.group.name = build?.name || drone.name;
++    Object.assign(this, build ? assembleDrone(build, textures)
++      : buildModel(builders[this.id], textures, droneSpec(this.id)));
+     this.group.add(this.body);
+     const box = new Box3().setFromObject(this.body, true);
+     this.bottom = box.min.y;
+@@ -29,6 +32,7 @@
+   update(quad, dt) {
+     this.group.position.copy(quad.pos);
+     this.group.quaternion.copy(quad.quat);
++    this.updateLights?.((quad.time ?? 0) * 1000);
+     // Move only the resting body down from the model's collision centre.
+     const resting=quad.onGround && !quad.crashed && quad.motor < .06;
+     // The editor's white H stands 20 mm above its collider at unit scale.
+diff --git a/src/fleet/garage.css b/src/fleet/garage.css
+--- a/src/fleet/garage.css
++++ b/src/fleet/garage.css
+@@ -95,3 +95,27 @@
+   #qf-dialog.fleet-wide #fleet-specs { grid-template-columns:1fr auto 1fr auto; column-gap:16px; }
+   #qf-dialog.fleet-wide #fleet-stage { height:clamp(170px,94dvh - 312px - clamp(34px,4.6vw,64px),630px); }
+ }
++#ws-shell {
++  box-sizing:border-box; width:100vw; height:100dvh; max-height:none; max-width:none;
++  inset:0; margin:0; padding:0; border:none; background:#192233;
++  overscroll-behavior:contain; overflow:auto;
++}
++#ws-shell::backdrop { background:#151c27; }
++#qf-dialog .ws-tools { display:flex; gap:7px; align-items:stretch; min-width:0; }
++#qf-dialog #fleet-workshop {
++  flex:1 0 auto; justify-content:center; gap:7px; padding:7px 10px; min-height:37px;
++  color:#cd001a; background:#fff3f5; border-color:#ffb1b9; font-size:14px;
++}
++#qf-dialog #fleet-workshop:hover { background:#ffe5e9; border-color:#e40018; }
++#qf-dialog #fleet-workshop svg { width:17px; height:17px; }
++#qf-dialog #fleet-builds {
++  flex:1 1 54%; width:0; min-width:0; margin:0; padding:5px 6px; border-radius:7px;
++  border:1px solid #d5d9de; background:white; color:#141824; font:700 13px system-ui;
++}
++#qf-dialog #fleet-issue { color:#bb0019; font:650 13px/1.26 system-ui; overflow-wrap:anywhere; }
++#fleet-name { min-width:0; overflow-wrap:anywhere; }
++#fleet-tag { flex-shrink:0; max-width:54%; }
++#qf-dialog #fleet { gap:8px; }
++#qf-dialog:not(.fleet-wide) #fleet-stage { min-height:clamp(128px,calc(100dvh - 605px),174px); }
++@media (max-width:950px) { #qf-dialog:not(.fleet-wide) #fleet-stage { min-height:175px; } }
++@media (max-width:730px) { #qf-dialog:not(.fleet-wide) #fleet-stage { min-height:220px; } }
+diff --git a/src/fleet/garage.js b/src/fleet/garage.js
+--- a/src/fleet/garage.js
++++ b/src/fleet/garage.js
+@@ -1,4 +1,4 @@
+-import { fleet, savedDrone } from './catalog.js';
++import { fleet, savedDrone, findDrone } from './catalog.js';
+ import { droneSpec } from './specs.js';
+ import { videoProfile } from '../betaflight/videoProfile.js';
+ import './garage.css';
+@@ -41,7 +41,7 @@
+ const expand = 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6';
+ const collapse = 'M9 3v6H3m12-6v6h6M3 15h6v6m12-6h-6v6';
+ 
+-export function installGarage(root) {
++export function installGarage(root, onChange) {
+   const section=document.createElement('section');
+   section.id='fleet';
+   section.innerHTML=`
+@@ -59,11 +59,69 @@
+     <dl id="fleet-specs"></dl>
+     <div id="fleet-list" role="group" aria-labelledby="fleet-title">
+       ${fleet.map(item=>'<button data-drone="'+item.id+'">'+item.name+'</button>').join('')}
+-    </div>`;
++    </div>
++    <div class="ws-tools">
++      <select id="fleet-builds" hidden aria-label="Мои сборки"></select>
++      <button id="fleet-workshop" type="button" aria-haspopup="dialog">${svg('M14 6 18 2a6 6 0 0 0-7 8l-8 8a2 2 0 0 0 3 3l8-8a6 6 0 0 0 8-7l-4 4z')}<span></span></button>
++    </div>
++    <small id="fleet-issue" role="status" hidden></small>`;
+   const columns=root.querySelector('.qf-columns');
+   columns.insertBefore(section,columns.lastElementChild);
+   const photo=id('photo'), canvas=id('canvas'), hint=id('hint');
+   let selected=savedDrone(), viewer, revision=0, mode3d=false, hintKey='';
++  const builds=id('builds'), edit=id('workshop'), issue=id('issue');
++  const storageKey='quadro.studio.4.selected';
++  let rows=[], current=null, changing=false, generation=0, error='';
++  const profile=()=>current?.spec || droneSpec(selected.id);
++  function choose(build, preset=selected) {
++    current=build||null;
++    selected=current?findDrone(current.build.id):preset;
++    builds.value=current?.key||'';
++    try { localStorage.setItem(storageKey, builds.value); } catch {}
++    error='';
++    generation++;
++    display(mode3d);
++    onChange();
++  }
++  async function refresh(key, start) {
++    const {savedBuilds}=await import('../workshop/library.js');
++    rows=await savedBuilds();
++    builds.hidden=!rows.length;
++    builds.replaceChildren(new Option(localized(['Заводская','Заводская','Factory']),''));
++    for (const row of rows) {
++      builds.append(new Option((row.invalid?'⚠ ':'')+row.build.name+' · v'+row.revision,row.key));
++    }
++    const match=key && rows.find(v=>v.key===key);
++    choose(match);
++    if (match && start && !match.invalid) await onChange(start);
++  }
++  async function load(editing) {
++    if (changing) return;
++    changing=edit.disabled=builds.disabled=true;
++    generation++;
++    onChange();
++    try {
++      let key, start;
++      if (editing) {
++        const {openWorkshop}=await import('../workshop/mount.js');
++        if(!root.open)return;
++        ({key,start}=await openWorkshop(selected.id,current?.key));
++      } else {
++        try { key=localStorage.getItem(storageKey); } catch {}
++      }
++      if(root.open)await refresh(key,start);
++    } catch (e) {
++      console.error('Workshop',e);
++      error='Не удалось открыть мастерскую. Повторите попытку.';
++    } finally {
++      changing=edit.disabled=builds.disabled=false;
++      info();
++      onChange();
++      if(editing&&root.open)edit.focus({preventScroll:true});
++    }
++  }
++  builds.onchange=()=>choose(rows.find(row=>row.key===builds.value));
++  edit.onclick=()=>load(true);
+   function message(key) {
+     hintKey=key;
+     hint.hidden=!key;
+@@ -76,27 +134,33 @@
+     id('zoom').setAttribute('aria-expanded',String(on));
+   }
+   function info() {
+-    const name=selected.name;
++    const name=current?.build.name||selected.name;
++    edit.querySelector('span').textContent=localized(['Мастерская','Майстэрня','Workshop']);
++    issue.hidden=!(error||current?.invalid);
++    issue.textContent=error||(current?.invalid?'ARM · '+current.invalid:'');
+     photo.alt=name;
+     id('name').textContent=name;
+-    const spec=droneSpec(selected.id);
+-    const detail=spec.mm ? spec.mm+localized([' мм',' мм',' mm']) : selected.badge;
++    const spec=profile();
++    const detail=spec.mm ? spec.mm+localized([' мм',' мм',' mm']) : selected.badge||t('trainer');
+     id('tag').textContent=localized(selected.style)+' · '+detail+(spec.propIn?' · '+spec.propIn+'″':'');
++    if (current) id('tag').textContent=selected.name+' · '+(current.invalid?'Черновик':detail);
+     const specs=id('specs');
++    const fmt=v=>Math.round(v*10)/10;
+     specs.replaceChildren();
+     const rows=spec.mm ? [
+-      ['speed',spec.kmh+' '+t('kmh')],
+-      ['mass',spec.dryG+' / '+spec.massG+' '+t('grams')],
++      ['speed',fmt(spec.kmh)+' '+t('kmh')],
++      ['mass',fmt(spec.dryG)+' / '+fmt(spec.massG)+' '+t('grams')],
+       ['battery',spec.cells+'S · '+spec.capacityMah+' '+t('capacity')],
+-      ['endurance',spec.raceMin+' / '+spec.calmMin+' '+t('minutes')],
++      ['endurance',fmt(spec.raceMin)+' / '+fmt(spec.calmMin)+' '+t('minutes')],
+     ] : [
+       ['races',t('trainer')],
+-      ['loaded',spec.massG+' '+t('grams')],
++      ['loaded',fmt(spec.massG)+' '+t('grams')],
+       ['battery',spec.cells+'S'],
+-      ['cruise',spec.calmMin+' '+t('minutes')],
++      ['cruise',fmt(spec.calmMin)+' '+t('minutes')],
+     ];
+     const video = videoProfile(selected.id);
+-    rows.push(['video',video.hd ? 'HDZero · 720p60' : localized(['Аналог','Аналаг','Analog'])+' · PAL']);
++    rows.push(['video',(spec.hd??video.hd) ? 'HDZero · 720p60' : localized(['Аналог','Аналаг','Analog'])+' · PAL']);
++    if (current?.invalid) rows.length=0;
+     for (const [label,value] of rows) {
+       const dt=document.createElement('dt'), dd=document.createElement('dd');
+       dt.textContent=t(label);
+@@ -107,7 +171,7 @@
+     id('photo-toggle').textContent=t('photo');
+     canvas.setAttribute('aria-label',name+' · '+t('turn'));
+     section.querySelectorAll('[data-drone]').forEach(button=>{
+-      button.setAttribute('aria-pressed',String(selected.id===button.dataset.drone));
++      button.setAttribute('aria-pressed',String(!current&&selected.id===button.dataset.drone));
+     });
+   }
+   async function display(use3d) {
+@@ -116,7 +180,8 @@
+     info();
+     id('photo-toggle').setAttribute('aria-pressed',String(!mode3d));
+     id('3d').setAttribute('aria-pressed',String(mode3d));
+-    if(photo.src!==photos[selected.id]) photo.src=photos[selected.id];
++    const src=current?.image || photos[selected.id];
++    if(photo.src!==src)photo.src=src;
+     photo.hidden=mode3d;
+     canvas.hidden=!mode3d;
+     message('');
+@@ -131,7 +196,7 @@
+         if(token!==revision || !root.open) return;
+         viewer=turntable(canvas);
+       }
+-      viewer.show(selected.id);
++      viewer.show(selected.id,current?.spec ? current.build : undefined);
+       message('turn');
+     }catch{
+       if(token!==revision) return;
+@@ -144,7 +209,7 @@
+   id('photo-toggle').onclick=()=>display(false);
+   id('zoom').onclick=()=>setZoom(!root.classList.contains('fleet-wide'));
+   section.querySelectorAll('[data-drone]').forEach((button,i)=>{
+-    button.onclick=()=>{selected=fleet[i];display(mode3d);};
++    button.onclick=()=>{if(!changing)choose(null,fleet[i])};
+   });
+   function collapseViewer() {
+     if(!root.classList.contains('fleet-wide')) return false;
+@@ -167,9 +232,36 @@
+   return {
+     collapseViewer,
+     open(retry){
+-      if(!retry)selected=savedDrone();
++      if(!retry) {
++        selected=savedDrone();current=null;builds.value='';error='';
++        let has=false;
++        try { has=Number(localStorage.getItem('quadro.studio.4.count'))>0; } catch {}
++        if(has || rows.length)load(false);
++      }
+       setZoom(false);display(false);
+     },
+     selected:()=>selected.id,
++    spec:profile,
++    blocked:()=>changing||!!current?.invalid||!!error,
++    generation:()=>generation,
++    async flight() {
++      if(changing||current?.invalid||error)throw Error('ARM blocked');
++      if(!current)return null;
++      const previous=current;
++      const {savedBuilds}=await import('../workshop/library.js');
++      const latest=(await savedBuilds()).find(x=>x.key===previous.key);
++      if(!latest||latest.invalid||latest.revision!==previous.revision||
++          JSON.stringify(latest.build)!==JSON.stringify(previous.build)) {
++        if(previous===current){
++          error='Сборка изменилась. Откройте мастерскую и выберите сохранённую версию.';
++          info();onChange();
++        }
++        throw Error('Workshop revision changed');
++      }
++      return {spec:latest.spec,build:latest.build};
++    },
++    remember(){
++      try { localStorage.setItem(storageKey,current?.key||''); } catch {}
++    },
+   };
+ }
+diff --git a/src/fleet/specs.js b/src/fleet/specs.js
+--- a/src/fleet/specs.js
++++ b/src/fleet/specs.js
+@@ -43,8 +43,9 @@
+ 
+ // Install before validating the spawn and constructing the gate timer. The
+ // active pilot's rates, PID, stick calibration and saved settings stay intact.
+-export function configureDrone(cfg, id) {
+-  const spec = droneSpec(id);
++export function configureDrone(cfg, id, assembled) {
++  if (assembled && (assembled.id!==id || !assembled.workshop)) throw new Error('Invalid assembly');
++  const spec = assembled || droneSpec(id);
+   const { thrustToWeight, motorTau, propwash } = spec;
+   const mass = spec.massG / 1000;
+   const maxSpeed = spec.kmh ? spec.kmh / 3.6 : Infinity;
+diff --git a/src/fleet/turntable.js b/src/fleet/turntable.js
+--- a/src/fleet/turntable.js
++++ b/src/fleet/turntable.js
+@@ -25,7 +25,7 @@
+   }));
+   shade.position.set(0,-.44,-2);
+   scene.add(shade);
+-  let current, yaw, elevation, drag, disposed=false;
++  let current, currentBuild, yaw, elevation, drag, disposed=false;
+   camera.position.z=5;
+ 
+   function draw() {
+@@ -54,17 +54,28 @@
+   function home() { yaw=Math.PI-.57; elevation=.56; draw(); }
+   function release() {
+     if (!current) return;
+-    const geometries=new Set(),materials=new Set();
+-    current.group.traverse(o=>{ if(o.isMesh){ geometries.add(o.geometry); materials.add(o.material); } });
+-    geometries.forEach(o=>o.dispose());
+-    materials.forEach(o=>o.dispose());
++    const resources=new Set();
++    current.group.traverse(o=>{
++      if (!o.isMesh) return;
++      resources.add(o.geometry);
++      if (o.isInstancedMesh) resources.add(o);
++      for (const mat of [o.material].flat()) {
++        resources.add(mat);
++        if (mat.map) resources.add(mat.map);
++      }
++    });
++    resources.forEach(o=>o.dispose());
+     pivot.clear();
+     current=null;
++    currentBuild=null;
++    delete canvas.dataset.workshop;
+   }
+-  function show(id) {
+-    if (current?.id===id) { draw(); return; }
++  function show(id, build=null) {
++    if (current?.id===id && currentBuild===build) { draw(); return; }
+     release();
+-    current=new DroneModel({},id);
++    current=new DroneModel({},id,null,build);
++    currentBuild=build;
++    if (build) canvas.dataset.workshop=build.name || id;
+     const box=new T.Box3().setFromObject(current.group,true);
+     const span=box.getSize(new T.Vector3());
+     const zoom=1.97/Math.max(span.x,span.z);
+diff --git a/src/flight/picker.js b/src/flight/picker.js
+--- a/src/flight/picker.js
++++ b/src/flight/picker.js
+@@ -1,7 +1,6 @@
+ import './picker.css';
+ import './siteMap.css';
+ import { addControllerPicker } from '../betaflight/choice.js';
+-import { droneSpec } from '../fleet/specs.js';
+ import { installGarage } from '../fleet/garage.js';
+ import { t } from '../i18n/index.js';
+ import { stadiumChoice } from '../luzhniki/entry.js';
+@@ -137,7 +136,20 @@
+       </section>
+     </div>`;
+   document.getElementById('start-overlay').append(root);
+-  const garage = installGarage(root);
++  const garage = installGarage(root, async start => {
++    paint();
++    if (!start) return;
++    const type=start.venue===1?'savok':'luzhniki';
++    await select(type);
++    if (choice.type!==type || pending || fault || !root.open) return;
++    const pad=$(type==='savok'?'point':'pad');
++    const value=start.spot==='free' ? (type==='savok'?'bash':'field') : 'race:'+start.spot;
++    if ([...pad.options].some(o=>o.value===value)) {
++      pad.value=value;setSite();paint();
++    } else {
++      fault='invalid';paint();
++    }
++  });
+   const opener = document.getElementById('btn-start');
+   opener.setAttribute('aria-controls', root.id);
+   opener.setAttribute('aria-haspopup','dialog');
+@@ -152,7 +164,7 @@
+     button.textContent = text('list')+' · '+count;
+     button.onclick = () => {
+       if (!root.open || choice.type!==type || pending || fault) return;
+-      racing.showSites(type, choice.site, droneSpec(garage.selected()).mm, text, value=>{
++      racing.showSites(type, choice.site, garage.spec().mm, text, value=>{
+         select.value = value;
+         select.dispatchEvent(new Event('change', {bubbles:true}));
+         select.focus({preventScroll:true});
+@@ -167,12 +179,12 @@
+     choice.doc = make(site?.pad ?? value);
+     choice.site = site;
+   }
+-  const mismatch = () => choice.site && choice.site.mm!==droneSpec(garage.selected()).mm;
++  const mismatch = () => choice.site && choice.site.mm!==garage.spec().mm;
+   const fc = addControllerPicker(root, paint);
+   function paint() {
+     const {type,doc,filename,course,site} = choice;
+     const valid = !fault && !pending;
+-    const spec = droneSpec(garage.selected());
++    const spec = garage.spec();
+     const allowed = valid && course?.fits(spec.radius);
+     if (!allowed) race = false;
+     for (const id of ['sprint','stock','savok','luzhniki','free','race']) {
+@@ -181,7 +193,8 @@
+     }
+     $('race').disabled = !allowed;
+     $('free').disabled = !valid;
+-    $('start').disabled = !valid || !!mismatch() || fc.blocked();
++    fc.workshopBlocked(garage.blocked());
++    $('start').disabled = !valid || !!mismatch() || fc.blocked() || garage.blocked();
+     $('start').querySelector('span').textContent = text(race?'go':'begin');
+     $('name').textContent = pending ? t('loading') : fault ? text('error') : type==='file' ? doc.name : text(type);
+     $('source').textContent = filename || (valid ? text('source') : '');
+@@ -233,7 +246,7 @@
+       }
+       const [{readChoice,drawPlan},raw] = await Promise.all([import('./plan.js'),file?.text()]);
+       if (mine!==ticket) return;
+-      const selection = readChoice(type, raw, droneSpec(garage.selected()).radius, text('sprint'));
++      const selection = readChoice(type, raw, garage.spec().radius, text('sprint'));
+       drawPlan($('preview'), selection);
+       Object.assign(choice,selection);
+     } catch {
+@@ -277,14 +290,20 @@
+     if (pending) select('stock');
+   };
+   $('start').onclick = async () => {
+-    if (!root.open || pending || fault || mismatch() || fc.blocked()) return;
++    if (!root.open || pending || fault || mismatch() || fc.blocked() || garage.blocked()) return;
++    const generation=garage.generation();
+     // A previous status is not a reservation. Recheck and never launch a
+     // different course, pad, or drone if the pilot edits setup while waiting.
+     const request = {doc:choice.doc, race, drone:garage.selected(), raceSiteId:choice.site?.id};
+     const selection = ticket;
+     if (!await fc.check() || !root.open || fc.blocked() || pending || fault) return;
+-    if (selection !== ticket || request.doc !== choice.doc ||
++    if (generation!==garage.generation() || garage.blocked()) return;
++    try { request.assembly=await garage.flight(); }
++    catch (error) { console.warn('Workshop launch blocked',error);paint();return; }
++    if (!root.open || pending || fault || mismatch() || fc.blocked() ||
++      generation!==garage.generation() || garage.blocked() || selection !== ticket || request.doc !== choice.doc ||
+       race !== request.race || request.drone !== garage.selected()) return;
++    garage.remember();
+     root.close();
+     launch(request);
+   };
+@@ -300,8 +319,9 @@
+   localize();
+   function open(issue='') {
+     fault = issue || fault;
++    root.showModal();
+     garage.open(!!issue);
+-    root.showModal();
++    paint();
+     fc.check();
+     root.scrollTop=0;
+   }
+diff --git a/src/flight/session.js b/src/flight/session.js
+--- a/src/flight/session.js
++++ b/src/flight/session.js
+@@ -30,8 +30,8 @@
+   return session;
+ }
+ 
+-export async function prepareSession({doc, race, drone, raceSiteId}, cfg) {
+-  const spec = configureDrone(cfg, drone);
++export async function prepareSession({doc, race, drone, raceSiteId, assembly}, cfg) {
++  const spec = configureDrone(cfg, drone, assembly?.spec);
+   if (isStadium(doc)) return openVenue('luzhniki', stadiumPoint(doc,race), raceSiteId, spec, cfg);
+   if (isSavok(doc)) return openVenue('savok', cityPoint(doc,race), raceSiteId, spec, cfg);
+   if (raceSiteId != null) throw new RangeError('Race sites require a built-in venue');
+diff --git a/src/main.js b/src/main.js
+--- a/src/main.js
++++ b/src/main.js
+@@ -14,8 +14,8 @@
+ 
+ // Imported only by the explicit flight action. No game objects exist on the title screen.
+ 
+-export function startFlight(audio, session = null, droneId) {
+-  if (!session) configureDrone(config, droneId);
++export function startFlight(audio, session = null, droneId, assembly = null) {
++  if (!session) configureDrone(config, droneId, assembly?.spec);
+   const canvas = document.getElementById('view');
+   const scene = new THREE.Scene();
+   const rendering = new Rendering(canvas, scene, config);
+@@ -27,9 +27,9 @@
+   const link = new FlightLink(quad, world, droneId, () => timer);
+   const input = new InputManager(config, link.radio);
+   const pad = session?.world?.doc?.list?.find(obj => obj.type === 'pad' && !obj.hidden);
+-  const model = new DroneModel(world.textures, droneId, pad);
++  const model = new DroneModel(world.textures, droneId, pad, assembly?.build);
+   scene.add(model.group);
+-  const rig = new CameraRig(config, model.group, world.terrain, model.chaseScale);
++  const rig = new CameraRig(config, model.group, world.terrain, model.chaseScale, assembly?.build.layout.tilt);
+   rendering.setCamera(rig.active);
+   let prevArmed = false;
+   let last = null;
+diff --git a/src/render/Renderer.js b/src/render/Renderer.js
+--- a/src/render/Renderer.js
++++ b/src/render/Renderer.js
+@@ -83,7 +83,8 @@
+   update(t, speed, isFpv) {
+     const fp = this.cfg.graphics.fpvPass;
+     this.fpvPass.uniforms.uTime.value = t;
+-    const hd = isFpv && videoProfile(this.cfg.physics?.spec?.id).hd;
++    const spec = this.cfg.physics?.spec;
++    const hd = isFpv && videoProfile(spec?.id, spec?.hd).hd;
+     this.fpvPass.uniforms.uNoise.value = hd ? 0 : fp.noise;
+     if (isFpv) {
+       this.fpvPass.uniforms.uDistortion.value =
+diff --git a/src/start.js b/src/start.js
+--- a/src/start.js
++++ b/src/start.js
+@@ -23,7 +23,7 @@
+       }
+     }
+     const { startFlight } = await import('./main.js');
+-    startFlight(audio, session, choice.drone);
++    startFlight(audio, session, choice.drone, choice.assembly);
+   } catch (error) {
+     await audio.ctx?.close().catch(() => {});
+     throw error;
+diff --git a/tools/betaflight/bridge.mjs b/tools/betaflight/bridge.mjs
+--- a/tools/betaflight/bridge.mjs
++++ b/tools/betaflight/bridge.mjs
+@@ -2,6 +2,7 @@
+ import { join } from 'node:path';
+ import { WebSocketServer } from 'ws';
+ import { Engine } from './engine.mjs';
++import { workshopLoad } from './workshop-load.mjs';
+ import { ArmWindow } from './arm-window.mjs';
+ import { controls, local, neutral } from './contract.mjs';
+ import { openConfigurator } from './msp.mjs';
+@@ -113,7 +114,7 @@
+   }
+   // Active frames already prove liveness. A big load or a blocked WebGL
+   // renderer must not be mistaken for a disconnected pilot during reset.
+-  let seen = Date.now(), geometry;
++  let seen = Date.now(), geometry, activeBuild;
+   ws.on('pong', () => { seen = Date.now(); });
+   const heartbeat = setInterval(() => {
+     if (!ready || (!msp && !paused) || ws.readyState !== 1) return;
+@@ -142,9 +143,13 @@
+       const p = JSON.parse(raw.toString());
+       if (p.type === 'load') {
+         if (p.gen !== gen+1 || (gen && !ready)) throw new Error('Invalid load');
+-        if (!gen) geometry = { boxes:p.world.boxes, grid:p.world.grid };
++        gen = p.gen; // Route any rejection back to the generation that requested it.
++        // A bad assembly cannot launch the native process or send a stick
++        // sample. Validate again on every reset before scheduling any load.
++        activeBuild = workshopLoad(p, activeBuild);
++        const { build } = activeBuild;
++        if (gen === 1) geometry = { boxes:p.world.boxes, grid:p.world.grid };
+         const world = { ...geometry, spawn:p.world.spawn, groundOffset:p.world.groundOffset };
+-        gen = p.gen;
+         ready = false;
+         paused = requireLow = true;
+         loss = motors = false;
+@@ -154,7 +159,7 @@
+         enqueue(async () => {
+           if (!engine.client) await engine.connect();
+           if (closed) return;
+-          const boot = await engine.load(p.drone,world);
++          const boot = await engine.load(p.drone,world,true,build);
+           if (closed) return;
+           port = boot.port;
+           engine.listen(receive,stop);
+diff --git a/tools/betaflight/engine.mjs b/tools/betaflight/engine.mjs
+--- a/tools/betaflight/engine.mjs
++++ b/tools/betaflight/engine.mjs
+@@ -8,7 +8,7 @@
+ import { videoProfile } from '../../src/betaflight/videoProfile.js';
+ import { ensureHd, videoStorage } from './hd-profile.mjs';
+ import { nativeEnv } from './paths.mjs';
+-import { prepareQuad, profileInfo } from './profiles.mjs';
++import { prepareQuad, profileInfo, workshopStem } from './profiles.mjs';
+ import { prepareWorld } from './world.mjs';
+ import { modelId, mspPort, neutral } from './contract.mjs';
+ 
+@@ -71,14 +71,16 @@
+     this.stopStreams();
+   }
+ 
+-  async load(id, data, realtime = true) {
++  async load(id, data, realtime = true, build) {
+     this.stopStreams();
+     const droneId = modelId(id);
+-    const video = this.video = videoProfile(droneId);
+-    const { dir, palSeed } = await videoStorage(this.paths.data, droneId);
++    const video = this.video = videoProfile(droneId, build?.hd);
++    const { dir, palSeed } = build
++      ? {dir:join(this.paths.data, 'models', 'workshop', workshopStem(droneId, build)), palSeed:false}
++      : await videoStorage(this.paths.data, droneId);
+     await mkdir(dir, {recursive:true, mode:0o700});
+     const worldPath = await prepareWorld({dir, data});
+-    const quadPath = await prepareQuad({dir, palSeed, ofs:this.paths.ofs, droneId, groundOffset:data.groundOffset});
++    const quadPath = await prepareQuad({dir, palSeed, build, ofs:this.paths.ofs, droneId, groundOffset:data.groundOffset});
+     const reply = await this.call('load', {
+       quadPath, worldPath, seed:42, mode:realtime ? 2 : 1, overrunPolicy:1,
+       openLoopFc:false, stabilize:false, keepAlive:true,
+@@ -91,13 +93,13 @@
+     const advance = async seconds => (state = await this.call('run', {seconds}, 45000));
+     if (video.hd) {
+       await advance(3.5);
+-      const rebooted = await ensureHd({ id:droneId, port, advance, state });
++      const rebooted = await ensureHd({ id:droneId, port, advance, state, video });
+       // Keep ordinary lockstep runs exactly 4.5s, including MSP exchanges.
+       const rest = rebooted ? 3.5 : 4.5 - state.timeS;
+       if (rest > 0) await advance(rest);
+     } else await advance(4.5);
+     if (state.motorCmd.length !== 4 || !state.radio?.linkUp) throw new Error('FC or CRSF not ready');
+-    return {port, state, hz:reply.baseHz, profile:profileInfo(droneId)};
++    return {port, state, hz:reply.baseHz, profile:profileInfo(droneId, build)};
+   }
+ 
+   stream(method, request, receive, failed) {
+diff --git a/tools/betaflight/hd-profile.mjs b/tools/betaflight/hd-profile.mjs
+--- a/tools/betaflight/hd-profile.mjs
++++ b/tools/betaflight/hd-profile.mjs
+@@ -83,8 +83,8 @@
+     (collapsed && item.clamped !== item.hd && position(item) === item.clamped));
+ }
+ 
+-export async function ensureHd({ id, port, advance, state }) {
+-  const { cols, rows } = videoProfile(id);
++export async function ensureHd({ id, port, advance, state, video = videoProfile(id) }) {
++  const { cols, rows } = video;
+   const matches = data => data.length === 2 && data[0] === cols && data[1] === rows;
+   const changed = await withSitl(port, advance, async (request, send) => {
+     const canvas = await request(OSD_CANVAS);
+diff --git a/tools/betaflight/profiles.mjs b/tools/betaflight/profiles.mjs
+--- a/tools/betaflight/profiles.mjs
++++ b/tools/betaflight/profiles.mjs
+@@ -1,6 +1,6 @@
+ // OFS v18, quad schema 6. Only the simulator's named airframes may select
+ // files. No user-supplied path, executable, or Betaflight CLI input.
+-import { randomUUID } from 'node:crypto';
++import { createHash, randomUUID } from 'node:crypto';
+ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+ import { dirname, join, resolve } from 'node:path';
+ import { videoProfile } from '../../src/betaflight/videoProfile.js';
+@@ -34,13 +34,24 @@
+   },
+ };
+ 
+-export function profileInfo(id) {
++export function profileInfo(id, build) {
+   if (typeof id !== 'string' || !Object.hasOwn(hardware, id)) throw Error('Unknown QUADRO airframe');
+   const spec = droneSpec(id);
+-  return {
+-    massG: spec.massG, mm: spec.mm || 200, cells: spec.cells,
+-    capacityMah: spec.capacityMah ?? 1500, height: hardware[id].height,
+-  };
++  const mm = build?.wheelbase ?? (spec.mm || 200);
++  const cells = build?.cells ?? spec.cells;
++  const capacityMah = build?.capacityMah ?? spec.capacityMah ?? 1500;
++  const massG = build?.massG ?? spec.massG;
++  const height = hardware[id].height;
++  if (!build) return { massG, mm, cells, capacityMah, height };
++  // Only numeric fields enter the part tables. CLI accepts integer capacity
++  // up to 20000, and the pinned OFS schema allows at most fourteen cells.
++  if (build.id !== id || typeof build.buildKey !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(build.buildKey) ||
++      typeof build.hd !== 'boolean' || !Number.isInteger(cells) || cells < 1 || cells > 14 ||
++      !Number.isInteger(capacityMah) || capacityMah < 1 || capacityMah > 20000 ||
++      ![massG, mm, build.kv ?? 1, build.propIn ?? 1, build.esc ?? 1].every(n => Number.isFinite(n) && n > 0)) {
++    throw Error('Недопустимый профиль сборки SITL');
++  }
++  return { massG, mm, cells, capacityMah, height, hd:build.hd, buildKey:build.buildKey };
+ }
+ 
+ function part(name, tables) {
+@@ -57,9 +68,13 @@
+   return [...values, ...provenance, ''].join('\n');
+ }
+ 
+-function parts(id) {
+-  const { massG, mm, cells, capacityMah, height } = profileInfo(id);
+-  const { propIn, kmh, thrustToWeight } = droneSpec(id);
++function parts(id, build) {
++  const { massG, mm, cells, capacityMah, height } = profileInfo(id, build);
++  const base = droneSpec(id);
++  const propIn = build?.propIn ?? base.propIn;
++  // Keep the reference drag curve. Prop/motor changes are simulated by OFS,
++  // so applying UI thrust estimates as a second multiplier would double count.
++  const { kmh, thrustToWeight } = base;
+   const { motor, prop, r0 } = hardware[id];
+   const [kv, resistance, idle, rotor, pairs, amps] = motor;
+   const [inertia, ct, cp] = prop;
+@@ -93,14 +108,14 @@
+       collision: { spheres_frd_m: spheres, restitution: .22, friction_coeff: .55 },
+     },
+     motors: { motor: {
+-      kv_rpm_per_v: kv, resistance_ohm: resistance, no_load_current_a: idle,
++      kv_rpm_per_v: build?.kv ?? kv, resistance_ohm: resistance, no_load_current_a: idle,
+       rotor_inertia_kgm2: rotor, pole_pairs: pairs,
+     } },
+     props: { prop: {
+       diameter_m: diameter, inertia_kgm2: inertia, windmill_j0: 1,
+       ct_table: [[0, ct], [100000, ct]], cp_table: [[0, cp], [100000, cp]],
+     } },
+-    escs: { esc: { response_tau_s: .002, current_limit_a: amps } },
++    escs: { esc: { response_tau_s: .002, current_limit_a: build?.esc ?? amps } },
+     batteries: { battery: {
+       cells, capacity_mah: capacityMah, r0_ohm: r0, r1_ohm: .40 * r0, c1_f: 18 / (.40 * r0),
+       // The final 10% include a virtual low-charge power cut. No second
+@@ -135,8 +150,8 @@
+   ];
+ }
+ 
+-export function firmware(id, hd = videoProfile(id).hd) {
+-  const { cells, capacityMah } = profileInfo(id);
++export function firmware(id, hd = videoProfile(id).hd, build) {
++  const { cells, capacityMah } = profileInfo(id, build);
+   const { motor, tune } = hardware[id];
+   const [master, rate] = tune;
+   return [
+@@ -172,11 +187,20 @@
+   finally { await rm(temp, { force: true }); }
+ }
+ 
+-export async function prepareQuad({ ofs, dir, droneId, groundOffset = 0, palSeed = false }) {
+-  const { height } = profileInfo(droneId);
+-  const video = videoProfile(droneId);
++// OFS keeps an EEPROM per canonical quad path and verifies the seed diff on
++// every start. Keep wire colour changes on one EEPROM, but isolate forks,
++// different seeds and every stock profile. The key is never used as a path.
++export function workshopStem(id, build) {
++  const seed = firmware(id, build.hd, build);
++  const tag = createHash('sha256').update(build.buildKey).update('\0').update(seed).digest('hex').slice(0, 24);
++  return 'quadro-' + id + '-ws-' + tag;
++}
++
++export async function prepareQuad({ ofs, dir, droneId, groundOffset = 0, palSeed = false, build }) {
++  const { height } = profileInfo(droneId, build);
++  const video = videoProfile(droneId, build?.hd);
+   if (!Number.isFinite(groundOffset) || groundOffset < 0 || groundOffset > 5000) throw Error('Invalid groundOffset');
+-  const stem = 'quadro-' + droneId;
++  const stem = build ? workshopStem(droneId, build) : 'quadro-' + droneId;
+   const root = resolve(dir);
+   const file = join(root, 'quads', stem + '.toml');
+   const vtx = ['pyro', 'moth26'].includes(droneId) ? 'opendrone-smartaudio-400' : 'opendrone-smartaudio-1w';
+@@ -186,10 +210,10 @@
+     const data = await readFile(join(ofs, 'library', rel));
+     await put(join(root, 'library', rel), data);
+   }
+-  for (const [kind, tables] of Object.entries(parts(droneId))) {
++  for (const [kind, tables] of Object.entries(parts(droneId, build))) {
+     await put(join(root, 'library', kind, stem + '.toml'), part(stem + ' ' + kind, tables));
+   }
+-  await put(join(root, 'quads', stem + '.betaflight.diff'), firmware(droneId, video.hd && !palSeed));
++  await put(join(root, 'quads', stem + '.betaflight.diff'), firmware(droneId, video.hd && !palSeed, build));
+   await put(file, [
+     'schema_version = 6', 'name = "QUADRO ' + droneId.toUpperCase() + '"',
+     'frame = "' + stem + '"', ...['motors', 'props', 'escs'].map(key => key + ' = ["' + stem + '"]'),

@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QUADRO.TEAM SIM · Редактор карт</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../src/pro/fonts.css">
+<link rel="stylesheet" href="./src/editor.css">
+<link rel="stylesheet" href="./src/race/style.css">
+<link rel="stylesheet" href="./src/skin.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand"><img alt="" width="47" height="47" src="../src/pro/media/mark.svg"><b>QUADRO.TEAM <i>SIM</i></b></div>
+  <button id="mainMenu" data-icon="back" title="Главное меню">Главное меню</button>
+  <div id="mapTitle"><small>РЕДАКТОР КАРТ</small><label><input id="title" aria-label="Название карты" maxlength="48"><span data-icon="pencil"></span></label></div>
+  <div class="btns">
+    <button id="undo" data-icon="undo" title="Отменить · ⌘ Z"></button><button id="redo" data-icon="redo" title="Повторить · ⇧ ⌘ Z"></button>
+    <div class="vsep"></div>
+    <button id="files" data-icon="folder" title="Карты">Карты</button>
+    <button id="save" class="outline" data-icon="save" title="Скачать карту · ⌘ S">Сохранить</button>
+    <button class="outline" data-icon="play" id="fly" title="Тестовый полёт">Тестовый полёт</button>
+    <button id="raceGo" class="outline" data-icon="flag" title="Гонка" hidden>Гонка</button>
+    <button id="toFlight" class="primary" data-icon="sendMap" title="Открыть карту в подготовке полёта" disabled>В полёт</button>
+  </div>
+</header>
+<main>
+<aside id="left">
+ <nav id="tabs">
+  <button data-tab="objects" data-icon="cube">Объекты</button>
+  <button data-tab="race" data-icon="flag">Трасса</button>
+  <button data-tab="terrain" data-icon="hill">Рельеф</button>
+  <button data-tab="scene" data-icon="layers">Сцена</button>
+ </nav>
+ <div data-page="objects" class="page">
+  <div class="search"><span data-icon="search"></span><input id="search" type="search" placeholder="Поиск объектов" aria-label="Поиск объектов"></div>
+  <select id="category" aria-label="Категория"><option value="">Все категории</option><option>Строения</option><option>Промзона</option><option>Природа</option><option>Трасса</option></select>
+  <div id="catalog" class="scroll"></div>
+  <p class="footnote" id="placeTip">Перетащите объект на карту или выберите его и укажите место.</p>
+ </div>
+ <div data-page="race" class="page" hidden>
+  <div id="raceTabs">
+   <button id="showParts" class="active">Элементы</button>
+   <button id="showRoute">Маршрут <span id="routeCount"></span></button>
+  </div>
+  <div id="markers">
+   <button data-role="start">Старт</button><button data-role="cp">Чекпоинт</button><button data-role="finish">Финиш</button>
+  </div>
+  <div id="partsPanel">
+   <div class="search"><span data-icon="search"></span><input id="partSearch" type="search" placeholder="Название или номер" aria-label="Поиск по трассе"></div>
+   <select id="group" aria-label="Группа элементов"></select>
+   <div id="parts" class="scroll"></div>
+  </div>
+  <div id="routePanel" hidden>
+   <div id="routeList" class="scroll"></div>
+   <p class="info" id="routeInfo"></p>
+   <button id="launchPad" class="outline" data-icon="move">Перенести площадку</button>
+  </div>
+  <div id="raceFoot"><button id="aids" data-icon="eye" aria-pressed="true" class="active">Стрелки</button><button id="example" data-icon="flag" title="Открыть шаблон в меню карт">Спринт</button></div>
+ </div>
+ <div data-page="terrain" class="page scroll" hidden>
+  <h2>Кисть рельефа</h2>
+  <div class="brushes">
+    <button data-brush="raise" data-icon="up">Поднять</button><button data-brush="lower" data-icon="down">Опустить</button>
+    <button data-brush="smooth" data-icon="waves">Сгладить</button><button data-brush="level" data-icon="level">Выровнять</button>
+    <button data-brush="forest" data-icon="tree">Лес</button><button data-brush="erase" data-icon="erase">Проредить</button>
+  </div>
+  <label class="meter">Радиус <output id="radiusOut"></output><input id="radius" type="range" min="3" max="45" value="15"></label>
+  <label class="meter">Сила <output id="strengthOut"></output><input id="strength" type="range" min="5" max="100" step="5" value="45"></label>
+  <label id="heightLabel" class="meter" hidden>Высота <output id="targetOut"></output><input id="target" type="range" min="-15" max="35" step=".5" value="0"></label>
+  <p class="info" id="brushTip">Проведите кистью по карте. Один мазок можно отменить за один шаг.</p>
+  <hr><h2>Окружение</h2>
+  <label class="meter">Уровень воды <output id="waterOut"></output><input id="water" type="range" min="-30" max="30" step=".5"></label>
+  <label class="meter">Высота солнца <output id="sunOut"></output><input id="sun" type="range" min="5" max="85"></label>
+ </div>
+ <div data-page="scene" class="page" hidden>
+  <div class="search"><span data-icon="search"></span><input id="filter" type="search" placeholder="Поиск на карте" aria-label="Поиск на карте"></div>
+  <div id="sceneList" class="scroll"></div>
+  <p class="footnote">Скрытые объекты не участвуют в полёте. Замок защищает от изменений.</p>
+ </div>
+</aside>
+<section id="stage" aria-label="Рабочее поле">
+ <canvas id="view" tabindex="0" aria-label="Трёхмерная карта"></canvas>
+ <canvas id="guides" aria-hidden="true"></canvas>
+ <div id="toolbar" class="float">
+  <button data-mode="select" data-icon="mouse" title="Выбор · V"></button>
+  <button data-mode="move" data-icon="move" title="Перемещение · G"></button>
+  <button data-mode="rotate" data-icon="rotate" title="Поворот · R"></button>
+  <button data-mode="scale" data-icon="scale" title="Масштаб · S"></button>
+  <div class="vsep"></div>
+  <button id="magnet" data-icon="magnet" title="Привязка по 1 м и 15°"></button>
+  <button id="grid" data-icon="grid" title="Сетка · 10 м"></button>
+  <button id="boxes" data-icon="box" title="Показать области столкновения"></button>
+ </div>
+ <div id="views" class="float"><button id="persp" class="active" title="Перспектива">3D</button><button id="plan" title="Вид сверху">Сверху</button></div>
+ <div id="sideTools" class="float"><button data-icon="home" id="home" title="Исходный вид · H"></button><button id="focus" data-icon="focus" title="К выделенному · F"></button><button id="closer" data-icon="plus" title="Приблизить"></button><button id="farther" data-icon="minus" title="Отдалить"></button></div>
+ <div id="canvasTip" hidden></div>
+ <div id="toast" role="status" hidden></div>
+ <div id="load">Подготовка карты…</div>
+ <div id="hints"><span>ПКМ · вращать</span><span>Shift + ЛКМ · сдвиг</span><span>Колесо · зум</span></div>
+ <div id="flying" hidden>
+   <div class="gamebar"><button id="back" class="primary" data-icon="back">В редактор <kbd>Esc</kbd></button><strong id="state"></strong><button id="restart" class="outline" data-icon="rotate">На старт</button></div>
+   <div id="raceCountdown" role="status" hidden></div>
+   <div id="raceHud" hidden><div><b id="raceTarget"></b><span id="raceTime"></span></div><strong id="raceEvent"></strong></div>
+   <div id="reticle">+</div><div class="measure" id="speed"></div><div class="measure" id="alt"></div>
+   <p id="controls"></p>
+ </div>
+</section>
+<aside id="right">
+ <div class="inshead"><h2>Свойства</h2><button id="unselect" data-icon="close" title="Снять выделение"></button></div>
+ <div id="inspector" class="scroll">
+  <div id="empty" class="info">Выберите объект на карте или откройте список «Сцена».</div>
+  <section id="raceSummary" hidden>
+   <div id="raceStats"><div><strong id="courseLength"></strong><small>По прямым</small></div><div><strong id="checkCount"></strong><small>Чекпоинты</small></div></div>
+   <h3 id="readiness"></h3>
+   <div id="summaryList"></div>
+   <button id="manageRoute" class="outline" data-icon="flag">Изменить маршрут</button>
+   <p class="footnote">Выберите ворота на карте. В свойствах укажите роль проёма и сторону входа. Для точки без рамы используйте кнопки над каталогом.</p>
+  </section>
+  <div id="ins">
+   <div class="identity"><img id="thumb" alt=""><div><strong id="what"></strong><small id="dims"></small></div><button id="lock" data-icon="unlock" title="Закрепить"></button></div>
+   <div id="values">
+    <div id="gateProps" class="part" hidden>
+     <label class="prop" id="slotLabel">Проём<select id="slot"></select></label>
+     <label class="prop">Роль<select id="role">
+      <option value="">Вне трассы</option><option value="start">Старт</option><option value="cp">Чекпоинт</option><option value="finish">Финиш</option>
+     </select></label>
+     <div id="gateDirection">
+      <div class="prop"><span id="enterSide"></span><button id="flip" data-icon="rotate" class="outline">Развернуть</button></div>
+      <small id="openingSize"></small>
+     </div>
+    </div>
+    <div class="part"><h3>Положение <span>м</span></h3>
+     <div class="xyz">
+      <label>X<input data-prop="x" type="number" step=".5" min="-192" max="192"></label>
+      <label>Y<input data-prop="y" type="number" title="Смещение от земли" step=".1" min="-25" max="80"></label>
+      <label>Z<input data-prop="z" type="number" step=".5" min="-192" max="192"></label>
+     </div>
+     <button id="land" data-icon="down" class="link">На землю</button>
+    </div>
+    <div class="part">
+     <label class="prop">Поворот, ° <input data-prop="yaw" type="number" step="5" min="0" max="360"></label>
+     <input id="angle" aria-label="Поворот" type="range" min="0" max="360" step="1">
+     <label class="prop">Масштаб <input data-prop="k" type="number" step=".05" min=".25" max="3"></label>
+    </div>
+    <div id="paintPart" class="part"><h3>Цвет</h3><div id="swatches"></div></div>
+   </div>
+   <div class="actions"><button id="copy" class="outline" data-icon="copy" title="Дублировать · ⌘ D">Дублировать</button><button id="delete" data-icon="bin" class="outline danger" title="Удалить · Backspace"></button></div>
+  </div>
+ </div>
+ <div id="overview">
+  <div><h3>Мини-карта</h3><small>384 × 384 м</small></div>
+  <canvas id="mini" width="400" height="230" title="Нажмите, чтобы переместить камеру"></canvas>
+ </div>
+</aside>
+</main>
+<footer><span id="count"></span><span id="pos"></span><span id="saving"></span><button id="help" data-icon="help">Управление</button></footer>
+<dialog id="discardDlg" aria-labelledby="discardTitle" aria-describedby="discardText">
+ <h2 id="discardTitle">Черновик не сохранён</h2>
+ <p id="discardText">Скачайте карту, чтобы не потерять изменения.</p>
+ <div class="fileActions">
+  <button class="outline" data-close autofocus>Остаться</button>
+  <button class="primary" id="discardDraft">Выйти без сохранения</button>
+ </div>
+</dialog>
+<dialog id="filesDlg">
+ <div class="row"><h2>Мои карты</h2><button data-icon="close" data-close title="Закрыть"></button></div>
+ <p class="info">Редактор хранит последний черновик в браузере. Скачайте карту, чтобы оставить отдельную копию.</p>
+ <div class="fileActions"><button id="download" data-icon="save" class="outline">Скачать карту</button><button id="upload" data-icon="folder" class="outline">Открыть файл</button></div>
+ <input hidden type="file" id="import" accept=".json,application/json">
+ <hr><div class="row"><h3>Сохранённые копии</h3><button id="addCopy" class="link" data-icon="plus">Сохранить копию</button></div>
+ <div id="copies" class="scroll"></div>
+ <hr><h3>Создать из шаблона</h3>
+ <div id="templates"><button data-new="flat">Равнина</button><button data-new="valley">Долина</button><button data-new="hills">Холмы</button><button data-new="demo">Промзона</button><button data-new="sprint" data-icon="flag">Спринт</button></div>
+ <p class="info">Текущий черновик сменится. Вернуть его можно через «Отменить» до перезагрузки страницы.</p>
+ <a href="../index.html" id="returnGame" hidden>← В главное меню</a>
+</dialog>
+<dialog id="guide">
+ <div class="row"><h2>Управление</h2><button data-icon="close" data-close title="Закрыть"></button></div>
+ <div class="shortcuts">
+ <b>ПКМ или ⌥ + ЛКМ</b><span>Вращать камеру</span>
+ <b>Shift + ЛКМ</b><span>Сдвигать вид</span>
+ <b>Колесо или трекпад</b><span>Приближать и отдалять</span>
+ <b>⌘ + щелчок</b><span>Выбрать несколько объектов</span>
+ <b>V / G / R / S</b><span>Выбрать, двигать, вращать, менять размер. Тяните за объект.</span>
+ <b>F / H</b><span>Объект / исходный вид</span>
+ <b>⌘ D / ⌫</b><span>Дублировать / удалить</span>
+ <b>⌘ Z / ⇧ ⌘ Z</b><span>Отменить / повторить</span>
+ <b>⌘ S / ⌘ O</b><span>Скачать / открыть карту</span>
+ <b>Esc</b><span>Отменить инструмент или выйти из полёта</span>
+ </div>
+ <p class="info">Перенесите «Площадку», чтобы задать старт. Поверните её в нужную сторону. Y задаёт высоту над рельефом. Цветные линии отмечают оси объекта.</p>
+ <p class="info">Вкладка «Трасса» содержит ворота и отдельные метки. Назначьте старт, чекпоинты и финиш. Выберите проём и разверните стрелку, чтобы поменять сторону входа. Порядок меняется в разделе «Маршрут».</p>
+ <p class="info">Площадка задаёт место взлёта. В гонке время идёт с нуля. Пролетите старт, чекпоинты и финиш по порядку. Для тренировки выберите «Спринт» в разделе «Карты».</p>
+ <button class="primary" data-close>Понятно</button>
+</dialog>
+<script type="module" src="./src/editor.js"></script>
+</body></html>

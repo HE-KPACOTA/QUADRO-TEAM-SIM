@@ -1,5 +1,9 @@
+import { updateFlightOSD } from '../osd/flight.js'; // QUADRO-OSD
 // Betaflight-OSD-style overlay. Text fields update at ~12 Hz to avoid layout
 // thrash; the input bars update every frame (they're transform-only).
+
+import { percentage, powerAlert } from '../osd/telemetry.js';
+import { decimal, t, warningText } from '../i18n/index.js';
 
 export class HUD {
   constructor() {
@@ -13,12 +17,16 @@ export class HUD {
       barRoll: $('bar-roll'), barPitch: $('bar-pitch'),
       barYaw: $('bar-yaw'), barThr: $('bar-thr'),
     };
-    this._acc = 0;
+    this._acc = 1;
+    document.addEventListener('quadro:language', () => {
+      if (this.quad) this.refresh(this.quad, this.input, this.camMode);
+    });
   }
 
   show() { this.el.hud.classList.remove('hidden'); }
 
   update(dt, quad, input, camMode) {
+    updateFlightOSD(dt, quad, input, camMode); // QUADRO-OSD
     // every-frame: stick bars
     const s = input.sticks;
     this.el.barRoll.style.transform = `scaleX(${s.roll.toFixed(3)})`;
@@ -26,40 +34,47 @@ export class HUD {
     this.el.barYaw.style.transform = `scaleX(${s.yaw.toFixed(3)})`;
     this.el.barThr.style.transform = `scaleX(${s.throttle.toFixed(3)})`;
 
+    this.quad = quad;
+    this.input = input;
+    this.camMode = camMode;
     this._acc += dt;
     if (this._acc < 0.083) return;
     this._acc = 0;
 
+    this.refresh(quad, input, camMode);
+  }
+
+  refresh(quad, input, camMode) {
     const e = this.el;
     if (quad.crashed) {
-      e.arm.textContent = 'CRASHED — R TO RESET';
+      e.arm.textContent = t('crashed');
       e.arm.className = 'crashed';
     } else if (quad.armed) {
-      e.arm.textContent = 'ARMED';
+      e.arm.textContent = t('armed');
       e.arm.className = 'armed';
     } else {
-      e.arm.textContent = 'DISARMED';
+      e.arm.textContent = t('disarmed');
       e.arm.className = '';
     }
-    e.mode.textContent = quad.mode.toUpperCase();
-    e.warn.textContent = input.warn;
+    e.mode.textContent = t(quad.mode).toUpperCase();
+    const pack = quad.battery;
+    const power = powerAlert(pack, document.documentElement.lang);
+    e.warn.textContent = pack.empty ? power : warningText(input.warn) || power;
 
     e.speed.textContent = Math.round(quad.speed * 3.6);
-    e.alt.textContent = Math.max(0, quad.altitude).toFixed(1);
+    e.alt.textContent = decimal(Math.max(0, quad.altitude), 1);
 
-    // cosmetic 4S battery: droop over flight time + sag with throttle
-    const v = Math.max(13.6, 16.8 - (quad.flightTime / 240) * 2.2 - quad.motor * 0.9);
-    e.batt.textContent = v.toFixed(1) + 'V';
+    e.batt.textContent = percentage(pack.fraction) + ' · ' + decimal(pack.voltage, 1) + ' ' + t('volt');
 
-    const t = Math.floor(quad.flightTime);
+    const seconds = Math.floor(quad.flightTime);
     e.timer.textContent =
-      String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
-    e.cam.textContent = camMode.toUpperCase();
+      String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
+    e.cam.textContent = t(camMode).toUpperCase();
 
-    e.device.textContent = input.activeDevice;
     const gp = input.gamepad;
+    e.device.textContent = gp.connected ? gp.name : t('keyboard');
     e.raw.textContent = gp.connected
-      ? 'raw: ' + gp.rawAxes.map((a) => a.toFixed(2)).join(' ')
-      : 'raw: — (W/S thr · A/D yaw · arrows)';
+      ? t('raw') + ' · ' + gp.rawAxes.map(a => decimal(a, 2)).join(' ')
+      : t('keysShort');
   }
 }

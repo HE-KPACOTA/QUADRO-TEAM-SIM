@@ -1,0 +1,336 @@
+/* Workshop part library. Scope layout to the three card dialogs. */
+:is(.qSheet,.qMaker,.qCatalogue){--qc-edge:#dfe3ea;--qc-muted:#5c6779;--qc-light:#f5f7fa;--qc-drawing:radial-gradient(#94a1ba30 .9px,transparent 1px) 50% 50%/14px 14px,linear-gradient(137deg,#fafbfd,#eef2f8)}
+:is(.qSheet,.qMaker,.qCatalogue) .flag{display:flex;align-items:flex-start;gap:7px;line-height:1.35;overflow-wrap:anywhere;font-size:13px;font-weight:625;min-width:0}
+:is(.qSheet,.qMaker,.qCatalogue) .flag .icon{flex-shrink:0;margin-top:1px}
+:is(.qSheet,.qMaker) h3{margin:5px 0 7px;font-size:clamp(22px,2.25vw,32px);font-weight:860;letter-spacing:-.043em;line-height:1.12;overflow-wrap:anywhere}
+:is(.qSheet,.qMaker) .eyebrow{font-size:11.5px;line-height:1.45;font-weight:760;text-transform:uppercase;letter-spacing:.065em;overflow-wrap:anywhere}
+:is(.qSheet,.qMaker) .drawing{max-width:100%;margin:auto;min-width:0;width:100%;height:clamp(220px,32dvh,302px);display:flex;align-items:center;justify-content:center;position:relative}
+:is(.qSheet,.qMaker) .drawing>svg{max-height:100%;max-width:100%;display:block}
+:is(.qSheet,.qMaker) .drawing+small{font-size:12px;color:var(--qc-muted);text-align:center;line-height:1.35}
+:is(.qSheet,.qMaker) .checks{background:white;border:1px solid var(--qc-edge);border-radius:11px;display:grid;align-content:start;gap:7px;padding:14px 16px}
+:is(.qSheet,.qMaker) .checks>b{display:block;font-weight:810;letter-spacing:-.03em;font-size:15px;margin-bottom:3px}
+:is(.qSheet,.qMaker) .actions{margin-top:16px;padding-top:16px;border-top:1px solid var(--qc-edge);gap:10px}
+:is(.qSheet,.qMaker) .actions button{min-height:44px}
+:is(.qSheet,.qMaker) .actions .primary{font-size:17px}
+:is(.qMaker,.qCatalogue) :is(input:not([type=checkbox]),select,textarea){border-radius:7px;color:var(--ink);border:1px solid #cfd5df;font-size:14px;padding:7px 10px;display:block;margin:0;width:100%;max-width:100%;min-width:0;height:38px;line-height:1.3;background:white}
+:is(.qMaker,.qCatalogue) :is(input,textarea)::placeholder{color:#7a8495;opacity:1;font-weight:480}
+:is(.qMaker,.qCatalogue) :is(input,textarea,select):hover{border-color:#9ca8b8}
+:is(.qMaker,.qCatalogue) :is(input,textarea,select):focus{outline:2px solid #e4001b16;outline-offset:0;border-color:var(--red)}
+/* Parts shelf */
+.qCatalogue .searchbar{display:grid;grid-template-columns:1.72fr 1fr 1fr auto;gap:10px}
+.qCatalogue .searchbar :is(select,input:not([type=checkbox])){height:42px}
+.qCatalogue .searchbar #search{padding-left:38px;background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23546072' stroke-linecap='round' stroke-width='2'%3E%3Ccircle cx='10.5' cy='10.5' r='7'/%3E%3Cpath d='M16 16l5 5'/%3E%3C/svg%3E") no-repeat 12px 50%/17px}
+.qCatalogue #new{white-space:nowrap;min-height:42px;font-size:14px}
+.qCatalogue .tabshelf{margin:14px 0;gap:9px}
+.qCatalogue .tabshelf label{display:flex;align-items:center;gap:8px;cursor:pointer;margin:0;font-size:13px;font-weight:660;letter-spacing:-.015em;color:#3b4658}
+.qCatalogue #match{accent-color:var(--red);margin:0;cursor:pointer;width:16px;height:16px}
+.qCatalogue #gridparts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px;align-content:start;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#b9c3d1 transparent;overscroll-behavior:contain;max-height:clamp(190px,calc(92dvh - 269px),594px);padding:3px 4px;margin:0 -4px}
+.qCatalogue .prod{display:grid;grid-template-columns:clamp(72px,6.65vw,93px) 1fr;grid-template-rows:1fr auto;gap:10px 12px;padding:12px;min-width:0;align-items:center;border-color:var(--qc-edge);border-radius:12px;letter-spacing:-.01em;line-height:1.2}
+.qCatalogue .prod:hover:enabled{color:inherit;background:white;box-shadow:0 3px 14px #1024470e}
+.qCatalogue .prod:hover:enabled .prodText b{color:var(--red)}
+.qCatalogue .prodPic{display:grid;place-items:center;width:100%;aspect-ratio:1.14;border-radius:8px;background:var(--qc-light);min-width:0;overflow:hidden;padding:4px}
+.qCatalogue .prodText{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;min-width:0;overflow-wrap:anywhere}
+.qCatalogue .prodText b{display:block;font-size:16px;font-weight:805;letter-spacing:-.035em;line-height:1.16}
+.qCatalogue .prodText small{font-size:12px;font-weight:550;line-height:1.31}
+.qCatalogue .prodText small:first-child{font-weight:675;color:#546176}
+.qCatalogue .prod .flag{grid-column:1/-1;border-top:1px solid #e9edf3;padding-top:9px;font-size:12px;gap:6px;align-items:center}
+.qCatalogue .prod .flag .icon{margin:0}
+.qCatalogue .catalogEnd{font-size:13px;margin-top:12px}
+.qCatalogue #found{white-space:nowrap;font-weight:740;color:var(--ink)}
+.qCatalogue .catalogEnd>small:last-child{text-align:right}
+.qCatalogue .missing{display:grid;grid-column:1/-1;min-height:200px;text-align:center;padding:25px;border:1px dashed #c9d0dc;align-items:center;justify-content:center;background:var(--qc-light);border-radius:12px}
+/* Manufacturer card */
+.qSheet .sheet{display:grid;grid-template-columns:minmax(0,36%) minmax(0,1fr);gap:clamp(20px,2.2vw,32px);align-items:start}
+.qSheet .leftPic,.qMaker .draft{background:var(--qc-drawing);border:1px solid var(--qc-edge);border-radius:14px;min-width:0;padding:16px}
+.qSheet .leftPic .drawing{height:clamp(224px,31dvh,288px)}
+.qSheet .leftPic .checks{margin-top:15px}
+.qSheet .sheet>div+div{padding-top:6px;overflow-wrap:anywhere}
+.qSheet .sheet h3{font-size:clamp(24px,2.45vw,36px);letter-spacing:-.044em}
+.qSheet .sheet h3+p{font-size:15px;line-height:1.4;color:#516078}
+.qSheet .sheet p:empty{display:none}
+.qSheet .sheet .values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;border-radius:10px;background:#dfe4eb;border:1px solid #dfe4eb;margin:20px 0 15px;overflow:hidden}
+.qSheet .sheet .values>div{background:white;display:grid;align-content:center;gap:5px;padding:12px;min-height:58px}
+.qSheet .sheet .values>div:last-child:nth-child(3n+1){grid-column:1/-1}
+.qSheet .sheet .values>div:last-child:nth-child(3n+2){grid-column:span 2}
+.qSheet .sheet .values small{color:#5f6b7c;font-size:12px;font-weight:565}
+.qSheet .sheet .values b{font-size:15px;font-weight:760;line-height:1.22;letter-spacing:-.02em}
+.qSheet .sheet .source{display:flex;gap:5px 10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.qSheet .sheet .source a{display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:#275ba2;font-size:14px;font-weight:695;min-width:0}
+.qSheet .sheet .source a:hover{text-decoration:underline}
+.qSheet .sheet .source small{font-size:12px}
+.qSheet .sheet .note{font-size:13px;line-height:1.5;padding:11px 14px;color:#516078;background:var(--qc-light);border-radius:8px;margin-top:14px}
+.qSheet #catBack{margin-right:auto}
+/* Manufacturer text import and manual editing */
+.qMaker .createGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,35%);gap:clamp(18px,2.3vw,34px);align-items:stretch}
+.qMaker .createGrid>div{min-width:0}
+.qMaker .pairTitle{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px;min-height:26px}
+.qMaker .pairTitle b{font-size:17px;line-height:1.2;font-weight:815;letter-spacing:-.04em}
+.qMaker .pairTitle small{font-size:12px;white-space:nowrap}
+.qMaker #fillExample{border-radius:6px;line-height:1.2;font-size:13px;padding:4px 7px;min-height:26px;white-space:nowrap}
+.qMaker .origin{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.8fr);gap:10px}
+.qMaker .createGrid label{margin:0;display:grid;align-content:end;grid-template-columns:minmax(0,1fr);gap:5px;font-weight:645;letter-spacing:-.015em;line-height:1.22;font-size:12px;color:#4f5c6e;min-width:0}
+.qMaker #maker :is(input,select){height:35px;font-weight:610;padding:6px 8px}
+.qMaker #paste{margin-top:10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:stretch}
+.qMaker #paste textarea{height:83px;min-height:70px;max-height:220px;resize:vertical;line-height:1.45;font:540 12.5px/1.44 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:-.025em;scrollbar-width:thin;background:#f8fafc;padding:9px 11px}
+.qMaker #paste textarea:focus{background:white}
+.qMaker #paste textarea::placeholder{font:500 13px/1.45 system-ui,sans-serif;letter-spacing:normal}
+.qMaker #parse{display:flex;flex-direction:column;gap:7px;min-width:106px;min-height:36px;font-size:13px;padding:7px 12px}
+.qMaker #parse .icon{width:20px;height:20px;color:var(--red)}
+.qMaker #parseHint{font-size:12px;line-height:1.38;color:var(--qc-muted);margin:7px 0 15px}
+.qMaker .makerFields{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.qMaker .makerFields :is(.field-brand,.field-kv,.field-amps,.field-fov,.field-rssi,.field-led,.field-system,.field-protocol,.field-plug,.field-chip,.field-gyro,.field-cap,.field-uartIds){grid-column:span 2}
+.qMaker .makerFields .field-name{grid-column:span 4}
+.qMaker .makerFields .field-target{grid-column:span 4}
+.qMaker .makerFields .field-uartIds{grid-column:span 2}
+.qMaker .makerFields .field-led{grid-column:span 4}
+.qMaker .makerFields .field-led select{max-width:100%}
+.qMaker details{font-size:13px;line-height:1.4;margin-top:13px}
+.qMaker details summary{color:#34445c;cursor:pointer;font-weight:685}
+.qMaker details .field-note{margin-top:10px}
+.qMaker #maker details input[type=color]{display:inline-block;width:64px;height:32px;padding:3px;margin-top:8px;cursor:pointer}
+.qMaker .draft{display:flex;flex-direction:column;padding:17px;align-self:stretch}
+.qMaker .draft .drawing{height:clamp(205px,31dvh,298px)}
+.qMaker .draft .checks{margin-top:16px}
+.qMaker #draftTitle{font-size:clamp(21px,1.8vw,26px);margin-bottom:13px}
+.qMaker #err{margin-right:auto;max-width:52%;font-size:13px}
+@media(min-width:881px) and (max-height:825px){
+ :is(.qSheet,.qMaker,.qCatalogue){padding-block:16px}
+ :is(.qSheet,.qMaker,.qCatalogue) .dh{margin-bottom:12px;padding-bottom:10px}
+ :is(.qSheet,.qMaker) .actions{margin-top:12px;padding-top:12px}
+ :is(.qSheet,.qMaker) .actions button{min-height:39px;font-size:14px;padding-block:8px}
+ :is(.qSheet,.qMaker) .checks{padding:10px 12px;gap:5px}
+ .qCatalogue #gridparts{max-height:clamp(170px,calc(92dvh - 240px),556px)}
+ .qCatalogue .prod{padding:10px;gap:9px 11px}
+ .qCatalogue .tabshelf{margin:11px 0}
+ .qSheet .sheet .values{margin:14px 0 11px}
+ .qSheet .sheet .values>div{min-height:46px;padding:9px 11px;gap:3px}
+ .qSheet .sheet .note{font-size:12px;margin-top:10px;padding-block:9px}
+ .qMaker .pairTitle{margin-bottom:6px;min-height:21px}
+ .qMaker .pairTitle b{font-size:16px}
+ .qMaker #maker :is(input,select){height:30px;font-size:13px;padding:4px 7px}
+ .qMaker #paste{margin-top:8px}
+ .qMaker #paste textarea{height:65px;min-height:55px;padding:6px 8px}
+ .qMaker #parseHint{margin:5px 0 9px}
+ .qMaker .makerFields{gap:7px 10px}
+ .qMaker .createGrid label{gap:3px}
+ .qMaker .draft{padding:14px}
+ .qMaker #draftTitle{margin-bottom:8px;font-size:22px}
+ .qMaker details,.qMaker .draft .checks{margin-top:9px}
+}
+@media(max-width:980px){
+ .qCatalogue #gridparts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .qCatalogue .searchbar{grid-template-columns:1.4fr 1fr 1fr auto;gap:7px}
+ .qCatalogue .searchbar :is(select,input:not([type=checkbox])){font-size:13px}
+ .qSheet .sheet{grid-template-columns:minmax(0,40%) minmax(0,1fr)}
+ .qMaker .makerFields{gap:9px 7px}
+ .qMaker .origin{grid-template-columns:1.2fr 1fr}
+ .qMaker .draft{padding:14px}
+ .qMaker #maker :is(input,select){font-size:13px}
+}
+@media(max-width:810px){
+ .qMaker .createGrid,.qSheet .sheet{grid-template-columns:minmax(0,1fr)}
+ .qSheet .leftPic{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;align-items:center}
+ .qSheet .leftPic .checks{grid-column:2;grid-row:1/3;margin:0}
+ .qSheet .leftPic .drawing{height:203px}
+ .qSheet .leftPic .drawing+small{font-size:11px}
+ .qSheet .sheet>div+div{padding-top:0}
+ .qMaker .draft{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;align-items:start}
+ .qMaker .draft .checks{grid-column:2;grid-row:1/5;margin-top:0;align-self:center}
+ .qMaker .draft .drawing{height:212px}
+ .qMaker #draftTitle{margin:3px 0}
+ .qMaker #err{max-width:100%}
+ .qCatalogue .searchbar{grid-template-columns:1fr 1fr 1fr auto}
+ .qCatalogue .searchbar #search{grid-column:1/-1}
+ .qCatalogue .searchbar{grid-template-columns:1fr 1fr auto}
+ .qCatalogue #gridparts{max-height:clamp(185px,calc(92dvh - 315px),530px)}
+ .qCatalogue .prod{padding:10px;gap:9px}
+ .qCatalogue .prodText b{font-size:15px}
+ .qCatalogue .prodText small{font-size:11px}
+}
+@media(max-width:680px){
+ .qCatalogue #gridparts{grid-template-columns:1fr}
+ .qCatalogue .tabshelf{align-items:flex-start;flex-direction:column}
+ .qCatalogue .searchbar{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .qCatalogue .searchbar #search{grid-column:1;grid-row:1}
+ .qCatalogue .searchbar #new{grid-column:2;grid-row:1}
+ .qCatalogue .searchbar #new,.qCatalogue .searchbar :is(select,input:not([type=checkbox])){height:37px;min-height:37px;font-size:12px;padding-right:6px}
+ .qCatalogue #shelf{width:100%}
+ .qCatalogue #gridparts{max-height:clamp(195px,calc(92dvh - 347px),480px)}
+ .qCatalogue .catalogEnd small{font-size:11px}
+ .qCatalogue .tabshelf label{font-size:12px}
+ .qCatalogue .tabshelf{margin:11px 0 13px}
+ .qCatalogue .prod{grid-template-columns:74px 1fr}
+ .qCatalogue .prod .flag{padding-top:7px}
+ .qCatalogue .prodText small{font-size:12px}
+ .qSheet .leftPic,.qMaker .draft{display:block;padding:13px}
+ .qSheet .leftPic .checks,.qMaker .draft .checks{margin-top:14px}
+ .qSheet .sheet .values{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .qSheet .sheet .values>div:last-child:nth-child(3n+1),.qSheet .sheet .values>div:last-child:nth-child(3n+2){grid-column:auto}
+ .qSheet .sheet .values>div:last-child:nth-child(2n+1){grid-column:1/-1}
+ .qSheet .sheet .values>div{padding:9px}
+ .qSheet .sheet .values b{font-size:14px}
+ .qSheet .sheet h3{font-size:25px}
+ .qSheet .sheet .source{justify-content:flex-start}
+ .qMaker .origin{grid-template-columns:1fr;gap:9px}
+ .qMaker #paste{grid-template-columns:1fr;gap:6px}
+ .qMaker #paste textarea{height:89px}
+ .qMaker #parse{flex-direction:row;min-height:34px}
+ .qMaker #parse .icon{width:16px;height:16px}
+ .qMaker .pairTitle b{font-size:15px}
+ .qMaker #fillExample{font-size:12px}
+ .qMaker #parseHint{font-size:11px;line-height:1.4}
+ .qMaker .makerFields{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 7px}
+ .qMaker .makerFields label[class^=field-]{grid-column:auto}
+ .qMaker .makerFields :is(.field-target,.field-led)[class^=field-]{grid-column:span 2}
+ .qMaker .createGrid label{font-size:12px}
+ .qMaker #maker :is(input,select){font-size:14px}
+ .qMaker .draft .drawing{margin:10px auto 6px}
+ :is(.qSheet,.qMaker) .actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ :is(.qSheet,.qMaker) .actions button{padding:9px 8px;font-size:14px}
+ .qMaker #err,.qMaker #saveFit,.qSheet #install{grid-column:1/-1}
+ .qMaker #err{text-align:center;margin:0 auto}
+ .qSheet #catBack,.qMaker #savePart{margin:0}
+ .qMaker #savePart{grid-column:1/-1}
+}
+@media(min-width:881px) and (max-height:744px){
+ .qMaker .dh{padding-bottom:8px;margin-bottom:10px}
+ .qMaker #paste textarea{height:59px}
+ .qMaker .makerFields{row-gap:5px}
+ .qMaker .actions{margin-top:9px;padding-top:9px}
+}
+@media(min-width:681px) and (max-width:980px){
+ .qMaker .makerFields{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .qMaker .makerFields .field-name,.qMaker .makerFields .field-led{grid-column:span 2}
+ .qMaker .makerFields .field-uartIds{grid-column:span 4}
+}
+@media(max-width:680px){
+ :is(.qSheet,.qMaker) .dh{position:sticky;z-index:3;top:-15px;background:white;margin-top:-15px;padding-top:15px}
+ .qCatalogue .searchbar #search{text-overflow:ellipsis}
+ .qMaker .makerFields{grid-template-columns:repeat(6,minmax(0,1fr))}
+ .qMaker .makerFields label[class^=field-]{grid-column:span 2}
+ .qMaker .makerFields :is(.field-brand,.field-name,.field-chip,.field-gyro,.field-protocol,.field-system,.field-rssi,.field-plug,.field-fov)[class^=field-]{grid-column:span 3}
+ .qMaker .makerFields :is(.field-target,.field-uartIds)[class^=field-]{grid-column:1/-1}
+ .qMaker .makerFields .field-led[class^=field-]{grid-column:span 4}
+ .qMaker .makerFields .field-cellsMax[class^=field-]:has(+.field-chip),.qMaker .makerFields .field-cellsMin[class^=field-]:has(+.field-cellsMax+.field-chip){grid-column:span 3}
+ .qMaker .makerFields .field-uart[class^=field-]:has(+.field-bec),.qMaker .makerFields .field-bec[class^=field-]{grid-column:span 3}
+ .qMaker .makerFields .field-led[class^=field-]{grid-column:1/-1}
+ .qMaker .makerFields .field-name[class^=field-]{min-width:0}
+}
+/* Studio tools, component comparison and provenance */
+.qCatalogue .qc-wrap{position:relative;display:grid;min-width:0}
+.qCatalogue .prod{width:100%;height:100%;grid-template-columns:clamp(72px,6.45vw,93px) minmax(0,1fr);align-content:start}
+.qCatalogue .prodText{padding-right:21px}
+.qCatalogue .prod .flag{align-items:flex-start;min-height:27px}
+.qCatalogue .qc-tools{position:absolute;top:7px;right:6px;display:grid;gap:4px}
+.qCatalogue .qc-tools button,.qc-quick .qc-star{display:flex;align-items:center;justify-content:center;min-height:27px;padding:4px;width:27px;color:#66758c;background:white;border-radius:6px;border:1px solid #e1e6ef}
+.qCatalogue .qc-tools button:disabled{opacity:.42}
+.qCatalogue .qc-tools button:enabled:hover,.qc-quick .qc-star:hover{background:#ffedef;border-color:#ffc9d3;color:var(--red)}
+.qCatalogue .qc-tools [aria-pressed=true],.qc-quick .qc-star[aria-pressed=true]{color:var(--red);background:#fff3f4;border-color:#fec8d2}
+.qCatalogue .picked .prod{border-color:var(--red);box-shadow:inset 0 0 0 .45px var(--red)}
+.qCatalogue .qc-basket{display:flex;align-items:center;justify-content:flex-end;min-width:0;gap:8px;min-height:32px}
+.qCatalogue .qc-basket button{padding:5px 9px;min-height:32px;font-size:13px;font-weight:720;gap:7px}
+.qCatalogue .qc-basket .qc-chip{max-width:215px;min-width:0;background:#f5f7fb}
+.qCatalogue .qc-basket button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.qCatalogue .qc-basket button#compareParts{flex-shrink:0}
+.qCatalogue .qc-basket button#compareParts:enabled{color:#fff;background:var(--red);border-color:var(--red)}
+.qCatalogue .qc-basket small{font-size:12px}
+.qCatalogue .prodPic img{position:absolute;inset:0}
+.qCatalogue .prodPic{position:relative}
+.qCatalogue .prod:hover .prodPic svg{transform:scale(1.05);transition:transform .18s ease-out}
+.qMaker .createGrid label>span{display:flex;align-items:center;min-width:0;gap:4px}
+.qMaker .createGrid .qc-recognized>span:after,.qc-dot{content:"";display:inline-block;width:6px;height:6px;background:#3269d6;border-radius:50%;vertical-align:middle;flex-shrink:0}
+.qSheet .qc-dot{margin-left:5px}
+.qMaker .createGrid .qc-recognized input:not(:focus){background:#f6f9ff;border-color:#d1ddf0}
+.qMaker .qc-drop{box-shadow:inset 0 0 0 2px var(--red);border-radius:8px}
+.qMaker .draft #imageTip button{font-size:12px;padding:3px 6px}
+.qMaker .draft #imageTip #removePhoto{color:#556177}
+.qMaker .draft #draftDrawing img,.qSheet .drawing img{border-radius:9px}
+.qc-quick{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.qc-quick #addPhoto{flex-shrink:0;display:flex;align-items:center;gap:5px;min-height:26px;padding:2px 6px;font-size:12px;background:white;border-radius:6px;box-shadow:0 1px 3px #36466b12}
+.qc-fit-list{display:grid;gap:6px;align-content:start;max-height:147px;overflow:auto;scrollbar-width:thin;padding-right:2px}
+.qMaker .qc-fit-list{max-height:125px}
+.qMaker .draft .drawing{height:clamp(189px,28dvh,256px)}
+.qSheet .leftPic #altView{display:flex;margin:0 auto}
+.qSheet .qc-change{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(2,minmax(0,1fr));gap:6px;border-radius:8px;padding:12px;background:#f4f6fa;margin:13px 0}
+.qSheet .qc-change>div{display:grid;align-content:start;gap:4px}
+.qSheet .qc-change small{font-size:12px}
+.qSheet .qc-change b{font-size:14px;letter-spacing:-.02em}
+.qSheet .sheet .values{margin:12px 0}
+.qSheet .sheet .values>div{padding:9px 10px;gap:3px;min-height:50px}
+.qSheet .sheet>div+div{padding-top:0}
+.qSheet .sheet .note{font-size:12.5px}
+.qSheet .qc-del{padding-inline:10px}
+.qcConfirm h2{font-size:22px;letter-spacing:-.04em}
+.qcConfirm p{font-size:14px;color:#4e5e74;line-height:1.55;margin-top:12px;overflow-wrap:anywhere}
+.qComparison .qc-ctop{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:12px}
+.qComparison .qc-ctop b{font-size:16px;letter-spacing:-.035em}
+.qComparison .qc-ctop label{display:flex;align-items:center;gap:5px;margin:0;font-size:13px;white-space:nowrap}
+.qComparison input{margin:0;width:16px;height:16px;accent-color:var(--red)}
+.qComparison .qc-crow{display:grid;grid-template-columns:24% 38% 38%;align-items:stretch}
+.qComparison .qc-crow>*{align-self:stretch;display:flex;align-items:center;padding:9px 12px;min-width:0;overflow-wrap:anywhere;letter-spacing:-.01em;line-height:1.3}
+.qComparison .qc-crow>div{font-size:14px;font-weight:685}
+.qComparison .qc-crow>small{font-size:13px;font-weight:640}
+.qComparison .qc-heading{border-radius:11px 11px 0 0;background:#eff2f7;overflow:hidden}
+.qComparison .qc-heading button{display:flex;justify-content:flex-start;background:none;border:none;padding-block:12px;gap:13px}
+.qComparison .qc-heading button small{font-weight:550;margin-bottom:2px}
+.qComparison .qc-heading button b{font-size:18px;font-weight:790;letter-spacing:-.04em}
+.qComparison .qc-heading button>span{display:block;width:75px;height:65px;flex-shrink:0}
+.qComparison #qc-table{max-height:clamp(162px,calc(92dvh - 350px),500px);overflow:auto;scrollbar-width:thin}
+.qComparison #qc-table .qc-crow{border-bottom:1px solid #e3e7ed}
+.qComparison #qc-table .qc-crow>*+*{border-left:1px solid #e3e7ed}
+.qComparison #qc-table .diff{background:#fff4f5;box-shadow:inset 3px 0 var(--red)}
+.qComparison #qc-table .diff>small{color:#a8071c}
+.qComparison #qc-table .only,.qComparison #qc-table.only .qc-crow:not(.diff),.qComparison #qc-table .qc-nodiff{display:none}
+.qComparison #qc-table.only:not(:has(.diff)) .qc-nodiff{display:block;padding:20px}
+.qComparison #qc-table .flag{font-weight:610;gap:6px;align-items:flex-start}
+.qComparison #qc-table a{display:flex;align-items:center;gap:5px;color:#275ba2;font-size:13px;text-decoration:none}
+.qComparison .qc-cactions{margin:13px 0}
+.qComparison .qc-cactions button{margin:0 8px;justify-content:center}
+.qComparison #pairBack{margin-left:0}
+.qComparison .inside>small{font-size:12px}
+@media(min-width:881px) and (max-height:825px){
+ .qMaker .draft .drawing{height:clamp(162px,25.5dvh,207px)}
+ .qMaker .qc-fit-list{max-height:113px}
+ .qSheet .qc-fit-list{max-height:99px}
+ .qSheet .sheet h3{margin:2px 0 4px;font-size:25px}
+ .qSheet .sheet h3+p{font-size:13px}
+ .qSheet .sheet .values{margin:9px 0}
+ .qSheet .sheet .values>div{min-height:41px;padding:6px 9px;gap:2px}
+ .qSheet .sheet .values b{font-size:13.5px}
+ .qSheet .sheet .qc-change{padding:8px 10px;margin:9px 0;gap:7px}
+ .qSheet .sheet .note{font-size:12px;margin-top:9px;padding:8px 10px}
+}
+@media(max-width:980px){
+ .qCatalogue .qc-basket .qc-chip{max-width:122px}
+ .qComparison .qc-heading button b{font-size:16px}
+ .qComparison .qc-heading button>span{width:58px;height:54px}
+ .qComparison .qc-heading button{gap:7px}
+ .qMaker .createGrid .qc-recognized>span:after{width:5px;height:5px}
+}
+@media(max-width:680px){
+ .qCatalogue #shelf button{font-size:11.5px;padding-inline:5px;letter-spacing:-.03em}
+ .qCatalogue .qc-basket{flex-wrap:wrap;justify-content:flex-end;gap:4px}
+ .qCatalogue .qc-basket .qc-chip{max-width:90px;padding-inline:4px}
+ .qCatalogue .qc-basket .qc-chip span{font-size:11px}
+ .qCatalogue .qc-basket small{text-align:right;font-size:11px}
+ .qCatalogue .qc-basket button#compareParts{font-size:12px}
+ .qCatalogue .prod{grid-template-columns:70px minmax(0,1fr)}
+ .qCatalogue .prodText{padding-right:23px}
+ .qCatalogue .catalogEnd{margin-top:8px;gap:7px}
+ .qMaker .draft .drawing{height:225px}
+ .qMaker .qc-fit-list,.qSheet .qc-fit-list{max-height:none}
+ .qSheet .qc-change{padding:9px}
+ .qSheet .qc-change small{font-size:10px}
+ .qSheet .qc-change b{font-size:12px}
+ .qComparison .qc-ctop b,.qComparison .qc-ctop label{font-size:12px}
+ .qComparison .qc-crow{grid-template-columns:25% 37.5% 37.5%}
+ .qComparison .qc-crow>*{padding:7px 5px}
+ .qComparison .qc-heading button{flex-direction:column;align-items:start;gap:4px}
+ .qComparison .qc-heading button>span{width:48px;height:42px}
+ .qComparison .qc-heading button b{font-size:13px}
+ .qComparison .qc-crow>small,.qComparison .qc-heading button small,.qComparison #qc-table .flag,.qComparison #qc-table a{font-size:11px}
+ .qComparison .qc-crow>div,.qComparison .qc-crow button{font-size:12px}
+ .qComparison #qc-table .qc-crow svg,.qComparison #pairBack svg{display:none}
+ .qComparison .qc-cactions button{margin:0 3px}
+ .qComparison #qc-table{max-height:clamp(162px,calc(92dvh - 385px),496px)}
+}

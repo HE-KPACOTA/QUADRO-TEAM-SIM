@@ -1,0 +1,55 @@
+<div class="qm-head">
+  <div>
+    <p class="qm-mark">QUADRO.TEAM <strong>SIM</strong></p>
+    <h2 id="qm-heading"></h2>
+  </div>
+  <button type="button" class="qm-close" data-i18n-aria="close" autofocus>×</button>
+</div>
+
+<section id="qm-controls" hidden>
+  <p class="qm-source" role="status" id="qm-device"></p>
+  <div class="qm-axis-head" aria-hidden="true">
+    <span data-i18n="channel"></span><span data-i18n="value"></span><span data-i18n="invert"></span>
+  </div>
+  <div id="qm-axes"></div>
+  <p class="qm-note" data-i18n="radioHint"></p>
+  <button type="button" id="qm-open-controller" data-controller data-rc="title" aria-haspopup="dialog" aria-controls="rc-dialog">Настройка пульта</button>
+  <details>
+    <summary data-i18n="keys"></summary>
+    <p data-i18n="keyAxes"></p>
+    <p data-i18n="keyActions"></p>
+  </details>
+</section>
+<section id="qm-options" hidden>
+  <fieldset class="language-field">
+    <legend data-i18n="language"></legend>
+    <div id="qm-language" class="language-switch" data-languages="qm-save"></div>
+  </fieldset>
+  <div class="qm-fields">
+    <label><span data-i18n="flightMode"></span>
+      <select id="qm-mode">
+        <option value="angle" data-i18n="angle"></option>
+        <option value="acro" data-i18n="acro"></option>
+      </select>
+    </label>
+    <label><span data-i18n="quality"></span>
+      <select id="qm-quality">
+        <option value="low" data-i18n="low"></option>
+        <option value="medium" data-i18n="medium"></option>
+        <option value="high" data-i18n="high"></option>
+        <option value="ultra" data-i18n="ultra"></option>
+      </select>
+    </label>
+  </div>
+  <label class="qm-range" for="qm-tilt"><span data-i18n="tilt"></span> <output for="qm-tilt"></output></label>
+  <input id="qm-tilt" type="range" min="0" max="50" step="1">
+  <label class="qm-range" for="qm-fov"><span data-i18n="fov"></span> <output for="qm-fov"></output></label>
+  <input id="qm-fov" type="range" min="80" max="140" step="1">
+  <label class="qm-sound"><input id="qm-audio" type="checkbox"> <span data-i18n="sound"></span></label>
+  <p class="qm-note" data-i18n="modeHint"></p>
+  <button type="button" id="qm-options-controller" data-controller data-rc="title" aria-haspopup="dialog" aria-controls="rc-dialog">Настройка пульта</button>
+</section>
+<footer>
+  <span id="qm-save" role="status" data-i18n="autosave"></span>
+  <button type="button" id="qm-done" data-i18n="done"></button>
+</footer>

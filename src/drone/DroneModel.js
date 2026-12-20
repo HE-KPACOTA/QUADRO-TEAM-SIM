@@ -1,99 +1,89 @@
-// Visual 5" freestyle quad built from primitives. Mostly seen in chase/LOS
-// views; spinning prop discs + LEDs sell the state.
+// Visible model in chase, LOS and the preflight turntable. The FPV camera
+// stays on the unscaled root so visual dimensions cannot change its view.
+import { Box3, Group, Vector3 } from 'three';
+import { animateRotor, motorIndex } from './hangarBlades.js';
+import { plume } from './hangarPlume.js';
+import { buildModel } from '../fleet/geometry.js';
+import { typeR, voidRacer } from '../fleet/open.js';
+import { moth26, solovey } from '../fleet/ducted.js';
+import { pyro, vader } from '../fleet/sport.js';
+import { findDrone } from '../fleet/catalog.js';
+import { droneSpec } from '../fleet/specs.js';
+import { assembleDrone } from '../workshop/assembled.js';
 
-import * as THREE from 'three';
+const builders = { 'type-r':typeR, void:voidRacer, moth26, solovey, pyro, vader };
 
 export class DroneModel {
-  constructor(textures) {
-    this.group = new THREE.Group();
+  constructor(textures, id, pad, build = null) {
+    const drone = findDrone(id);
+    if (build && build.id !== drone.id) throw new RangeError('Несовпадение профиля сборки');
+    this.id = drone.id;
+    this.pad = pad;
+    this.group = new Group();
+    this.group.name = build?.name || drone.name;
+    Object.assign(this, build ? assembleDrone(build, textures)
+      : buildModel(builders[this.id], textures, droneSpec(this.id)));
+    this.group.add(this.body);
+    const box = new Box3().setFromObject(this.body, true);
+    this.bottom = box.min.y;
+    this.customFrame = !!build?.cutFrame?.id && build.p[0] === 0 &&
+      build.real?.frame?.cutId === build.cutFrame.id;
+    this.width = box.max.x - box.min.x;
+    this.pack = new Vector3();
+    this.vent = new Vector3();
+    const pack = this.body.getObjectByName('bat');
+    if (pack) new Box3().setFromObject(pack).getCenter(this.pack);
+    this.group.addEventListener('removed', () => this.clearPlume());
+    // Keep tiny frames readable at rest without making every model equally
+    // wide on screen. At speed the chase camera follows at its usual distance.
+    this.chaseScale = Math.min(1, Math.max(.25, .06 + (box.max.x - box.min.x) / .44));
+  }
 
-    const carbon = new THREE.MeshStandardMaterial({ color: 0x1c1c20, roughness: 0.55, metalness: 0.3 });
-    const canopyMat = new THREE.MeshStandardMaterial({ color: 0xc84a10, roughness: 0.4, metalness: 0.1 });
-    const motorMat = new THREE.MeshStandardMaterial({ color: 0x8a8f96, roughness: 0.35, metalness: 0.85 });
-    const battMat = new THREE.MeshStandardMaterial({ color: 0x22262c, roughness: 0.7 });
-    this.ledMat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0x00ff88, emissiveIntensity: 0 });
+  clearPlume() {
+    this.plume?.dispose();
+    this.plume = null;
+  }
 
-    const add = (geo, mat, x, y, z, ry = 0) => {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(x, y, z);
-      m.rotation.y = ry;
-      m.castShadow = true;
-      this.group.add(m);
-      return m;
-    };
-
-    // frame plates
-    add(new THREE.BoxGeometry(0.09, 0.012, 0.16), carbon, 0, 0, 0);
-    add(new THREE.BoxGeometry(0.09, 0.012, 0.16), carbon, 0, 0.032, 0);
-    // canopy
-    add(new THREE.BoxGeometry(0.07, 0.035, 0.13), canopyMat, 0, 0.055, -0.005);
-    // battery on top
-    add(new THREE.BoxGeometry(0.055, 0.035, 0.11), battMat, 0, 0.095, 0.01);
-    // FPV cam block
-    add(new THREE.BoxGeometry(0.03, 0.03, 0.03), carbon, 0, 0.055, -0.075);
-
-    // arms + motors + props (X layout)
-    this.props = [];
-    this.blades = [];
-    const armLen = 0.16;
-    const positions = [
-      [1, -1], [-1, -1], [1, 1], [-1, 1], // FR, FL, BR, BL (z- = front)
-    ];
-    for (const [sx, sz] of positions) {
-      const ang = Math.atan2(sx, sz);
-      const arm = add(new THREE.BoxGeometry(0.028, 0.012, armLen), carbon,
-        (sx * armLen * 0.5) / 1.41, 0.016, (sz * armLen * 0.5) / 1.41, ang);
-      arm.castShadow = false;
-      const mx = (sx * armLen) / 1.41, mz = (sz * armLen) / 1.41;
-      add(new THREE.CylinderGeometry(0.014, 0.016, 0.02, 10), motorMat, mx, 0.045, mz);
-      // spinning prop disc (armed)
-      const disc = new THREE.Mesh(
-        new THREE.CircleGeometry(0.064, 24),
-        new THREE.MeshBasicMaterial({
-          map: textures.propDisc, transparent: true, opacity: 0.55,
-          side: THREE.DoubleSide, depthWrite: false,
-        })
-      );
-      disc.rotation.x = -Math.PI / 2;
-      disc.position.set(mx, 0.058, mz);
-      disc.visible = false;
-      this.group.add(disc);
-      this.props.push(disc);
-      // static blades (disarmed)
-      const bladeGroup = new THREE.Group();
-      for (let b = 0; b < 3; b++) {
-        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.003, 0.06), carbon);
-        blade.rotation.y = (b / 3) * Math.PI * 2;
-        blade.position.set(
-          Math.sin((b / 3) * Math.PI * 2) * 0.032, 0,
-          Math.cos((b / 3) * Math.PI * 2) * 0.032
-        );
-        bladeGroup.add(blade);
-      }
-      bladeGroup.position.set(mx, 0.058, mz);
-      bladeGroup.userData.phase = Math.random() * 3;
-      this.group.add(bladeGroup);
-      this.blades.push(bladeGroup);
+  updatePlume(phase, dt) {
+    if (phase === 'off' || !phase || !this.group.parent) {
+      if (this.plume) this.clearPlume();
+      return;
     }
-
-    // rear LEDs
-    for (const sx of [-1, 1]) {
-      const led = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.008, 0.006), this.ledMat);
-      led.position.set(sx * 0.03, 0.02, 0.082);
-      this.group.add(led);
+    if (!this.plume) {
+      if (phase !== 'smoke' && phase !== 'fire') return;
+      this.plume = plume(this.width);
+      this.group.parent.add(this.plume.group);
     }
+    // Use the pack's local centre for ignition. Once emitted, particles
+    // remain in the scene when the craft rolls over or falls.
+    this.group.updateMatrix();
+    this.vent.copy(this.pack).add(this.body.position).applyMatrix4(this.group.matrix);
+    if (!this.plume.tick(this.vent, dt, phase) && phase === 'spent') this.clearPlume();
   }
 
   update(quad, dt) {
     this.group.position.copy(quad.pos);
     this.group.quaternion.copy(quad.quat);
-    const spinning = quad.armed && quad.motor > 0.02;
-    for (let i = 0; i < 4; i++) {
-      this.props[i].visible = spinning;
-      this.blades[i].visible = !spinning;
-      if (spinning) this.props[i].rotation.z += (i % 2 ? 1 : -1) * (30 + quad.motor * 160) * dt;
+    this.updateLights?.((quad.time ?? 0) * 1000);
+    // Move only the resting body down from the model's collision centre.
+    const resting=quad.onGround && !quad.crashed && quad.motor < .06;
+    // The editor's white H stands 20 mm above its collider at unit scale.
+    // Clear that raised paint at spawn without moving the pilot or physics.
+    const pad=this.pad;
+    const onMark=resting && pad && Math.hypot(quad.pos.x-pad.x, quad.pos.z-pad.z)<.55*pad.k;
+    const floor=(onMark ? .0205*pad.k : 0)-(quad.restHeight ?? quad.cfg?.physics?.colliderRadius ?? .16)-this.bottom;
+    this.body.position.y = resting ? floor : this.body.position.y*Math.exp(-dt*20);
+    const active = quad.armed && !quad.hangar?.powerOff;
+    for (let i=0; i<this.props.length; i++) {
+      const motor = motorIndex(this.blades[i], i, this.customFrame);
+      const cmd = quad.fc?.motorCmd?.[motor] ?? quad.motor;
+      animateRotor(this.blades[i], this.props[i], quad.hangar?.rotors?.[motor],
+        motor, active ? cmd : 0, dt);
     }
-    this.ledMat.emissiveIntensity = quad.armed ? 3.5 : (quad.crashed ? 1.5 : 0.4);
-    this.ledMat.emissive.setHex(quad.crashed ? 0xff2020 : 0x00ff88);
+    for (const lamp of this.lamps) {
+      lamp.emissiveIntensity = quad.hangar?.powerOff ? 0 : quad.crashed ? 1.5 : quad.armed ? 2.1 : .25;
+      lamp.emissive.setHex(quad.crashed ? 0xff2020 : lamp.userData.color);
+    }
+    this.updatePlume(quad.hangar?.fire, dt);
   }
 }

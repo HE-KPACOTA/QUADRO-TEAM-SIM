@@ -1,0 +1,16 @@
+{
+  "name": "quadro-social-infra",
+  "description": "QUADRO.TEAM SIM · local social infrastructure, stage 01",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "dependencies": {
+    "fastify": "5.12.10",
+    "nodemailer": "10.6.8",
+    "pg": "8.23.1",
+    "ws": "8.23.4"
+  }
+}

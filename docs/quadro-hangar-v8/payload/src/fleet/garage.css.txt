@@ -1,0 +1,84 @@
+#ws-shell {
+  box-sizing:border-box; width:100vw; height:100dvh; max-height:none; max-width:none;
+  inset:0; margin:0; padding:0; border:none; background:#192233;
+  overscroll-behavior:contain; overflow:auto;
+}
+#ws-shell::backdrop { background:#151c27; }
+#fleet,.fleet-choices,.fleet-spec {display:contents}
+.fleet-view.qp-panel {position:relative;padding:0;gap:0;flex:1;overflow:hidden;border:none;background:radial-gradient(ellipse at center,#39465b,#12192621)}
+#fleet-stage{position:relative;flex:1;isolation:isolate;min-height:6em;overflow:hidden}
+#fleet-stage.original {background:#fff}
+#fleet-photo,#fleet-canvas {position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#fleet-canvas {cursor:grab;touch-action:none}
+#fleet-canvas:active {cursor:grabbing}
+#fleet-canvas:focus-visible {outline:2px solid #fff;outline-offset:-3px}
+#fleet-zoom {position:absolute;right:.4em;top:.4em;min-height:auto;padding:.45em;background:#11172080;border:0}
+#fleet-hint {position:absolute;bottom:.4em;left:50%;transform:translateX(-50%);white-space:nowrap;max-width:95%;
+  text-overflow:ellipsis;overflow:hidden;padding:.3em .6em;border-radius:.4em;background:#0d121ae6;color:white;pointer-events:none}
+#fleet-tag,#fleet-specs,#fleet-use,#fleet-title{display:none}
+.fleet-views,.ws-tools{display:flex;gap:.45em}
+.fleet-views button,.ws-tools button{flex:1}
+.fleet-views{background:#0b0f18b0;border-radius:.55em;padding:.22em;gap:.15em;font-size:.81em}
+.fleet-views button{background:transparent;border:0;min-height:1.75em;font-size:.95em}
+.fleet-views button[aria-pressed=true]{background:#3a4659}
+.fleet-ident {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.5em;line-height:1.1}
+#fleet-name {overflow-wrap:anywhere}
+#fleet-builds {font-size:.85em}
+#fleet-issue {overflow-wrap:anywhere}
+#qf-dialog[data-tab=prep]:not(.fleet-wide) #fleet-list {
+  grid-template-columns:repeat(6,minmax(0,1fr));order:0;flex:none;gap:.3em;
+}
+#qf-dialog[data-tab=prep]:not(.fleet-wide) #fleet-list button {padding:0;justify-content:center;min-height:1.75em;border-radius:.3em}
+#qf-dialog[data-tab=prep]:not(.fleet-wide) #fleet-list img {height:1.55em;width:100%;object-fit:contain}
+#qf-dialog[data-tab=prep]:not(.fleet-wide) #fleet-list button span {display:none}
+#qf-dialog:is(.fleet-wide,[data-tab=garage]) :is(.qf-pilot,#fleet) {display:contents}
+#qf-dialog:is(.fleet-wide,[data-tab=garage]) :is(.qf-map,.qf-launch,.qf-pilot> :not(#fleet),#fleet-detail,#fleet-type) {display:none}
+#qf-dialog:is(.fleet-wide,[data-tab=garage]) :is(.fleet-choices,.fleet-spec){display:flex}
+#qf-dialog:is(.fleet-wide,[data-tab=garage]) #fleet-title{display:block}
+#qf-dialog:is(.fleet-wide,[data-tab=garage]) .fleet-view{border:1px solid var(--thin);padding:var(--pad);background:radial-gradient(ellipse farthest-side at 50% 56%,#36455a,#1a212d)}
+#qf-dialog:is(.fleet-wide,[data-tab=garage]) .fleet-view::before {
+  content:"";position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(#fff1 1px,transparent 1px),linear-gradient(90deg,#fff1 1px,transparent 1px);background-size:2.5em 2.5em;opacity:.24;mask-image:linear-gradient(transparent 25%,#000)
+}
+#qf-dialog:is(.fleet-wide,[data-tab=garage]) #fleet-stage::before{
+  content:attr(data-model);position:absolute;top:8%;text-align:center;width:100%;
+  color:#fff1;-webkit-text-stroke:1px #fff3;transform:skew(-8deg);
+  font:700 clamp(38px,7vw,162px)/1.2 Sport,system-ui,sans-serif;text-transform:uppercase;
+}
+#qf-dialog:is(.fleet-wide,[data-tab=garage]) #fleet-tag {
+  display:block;position:absolute;left:.3em;top:.3em;z-index:1;max-width:80%;color:#e6edf7;
+  font-size:.8em;font-weight:700;text-transform:uppercase;letter-spacing:.11em;text-shadow:0 1px 5px #111;
+}
+#qf-dialog:is(.fleet-wide,[data-tab=garage]) .fleet-views {width:80%;align-self:center;font-size:1em}
+#qf-dialog:is(.fleet-wide,[data-tab=garage]) .fleet-views button{min-height:calc(var(--row)*.9)}
+#qf-dialog:is(.fleet-wide,[data-tab=garage]) #fleet-list img{width:32%;height:min(7vh,5vw);object-fit:contain}
+#qf-dialog:is(.fleet-wide,[data-tab=garage]) #fleet-list button[aria-pressed=true]::after {
+  content:'✓';margin-left:auto;border-radius:100%;color:#ff4053;font-weight:700;font-size:.86em;
+  border:2px solid;display:grid;place-items:center;flex:none;width:1em;height:1em;
+}
+#qf-dialog:is(.fleet-wide,[data-tab=garage]) .fleet-ident {justify-content:start;font:700 clamp(30px,2.85vw,74px)/1.1 Sport,system-ui,sans-serif}
+#qf-dialog[data-tab=garage] #fleet-use{display:flex}
+#qf-dialog[data-tab=garage] #fleet-specs {display:grid;flex:1;grid-template-columns:1fr auto;margin:0;font-size:.93em}
+#fleet-specs :is(dt,dd) {margin:0;display:flex;align-items:center;border-bottom:1px solid var(--thin);padding:.45em 0}
+#fleet-specs dt {color:var(--fog);padding-right:.4em}
+#fleet-specs dd {justify-content:flex-end;font-weight:700}
+.fleet-spec {overflow:auto}
+#qf-dialog.fleet-wide .qf-columns {grid-template-columns:minmax(210px,22%) 1fr}
+#qf-dialog.fleet-wide .qf-columns .fleet-spec {display:none}
+@media(max-width:815px) {
+  #qf-dialog:is(.fleet-wide,[data-tab=garage]) #fleet-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #qf-dialog:is(.fleet-wide,[data-tab=garage]) #fleet-list button {font-size:.9em;gap:.45em}
+  #qf-dialog:is(.fleet-wide,[data-tab=garage]) #fleet-list button[aria-pressed=true]::after{display:none}
+  #qf-dialog:is(.fleet-wide,[data-tab=garage]) #fleet-list img {height:40px}
+  #qf-dialog:is(.fleet-wide,[data-tab=garage]) #fleet-stage {min-height:clamp(240px,65vw,420px)}
+  #qf-dialog:is(.fleet-wide,[data-tab=garage]) .fleet-views {width:100%}
+  #fleet-stage {min-height:145px}
+}
+#qf-dialog[data-tab=prep]:not(.fleet-wide) .fleet-view{min-height:8.2em;flex-shrink:0}
+#qf-dialog[data-tab=prep]:not(.fleet-wide) #fleet-warning {display:none}
+#qf-dialog[data-tab=prep]:not(.fleet-wide) .ws-tools button{font-size:.93em;padding-inline:.35em}
+#qf-dialog:not([data-tab=garage]) #fleet-empty,#qf-dialog.fleet-wide #fleet-empty{display:none}
+
+#qf-dialog .ws-tools #fleet-hangar-pro{color:#fff;border-color:#ef374c;background:#7d1d2c;flex:1;white-space:nowrap;min-width:0}
+#qf-dialog .ws-tools #fleet-hangar-pro:is(:hover,:focus-visible){background:#b91e37}
+#qf-dialog[data-tab=prep]:not(.fleet-wide) .ws-tools #fleet-hangar-pro{flex:0 0 3.65em}
+#qf-dialog[data-tab=prep]:not(.fleet-wide) #fleet-hangar-pro span{display:none}

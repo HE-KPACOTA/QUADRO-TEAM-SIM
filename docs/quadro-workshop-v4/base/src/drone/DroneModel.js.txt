@@ -1,0 +1,51 @@
+// Visible model in chase, LOS and the preflight turntable. The FPV camera
+// stays on the unscaled root so visual dimensions cannot change its view.
+import { Box3, Group } from 'three';
+import { buildModel } from '../fleet/geometry.js';
+import { typeR, voidRacer } from '../fleet/open.js';
+import { moth26, solovey } from '../fleet/ducted.js';
+import { pyro, vader } from '../fleet/sport.js';
+import { findDrone } from '../fleet/catalog.js';
+import { droneSpec } from '../fleet/specs.js';
+
+const builders = { 'type-r':typeR, void:voidRacer, moth26, solovey, pyro, vader };
+
+export class DroneModel {
+  constructor(textures, id, pad) {
+    const drone = findDrone(id);
+    this.id = drone.id;
+    this.pad = pad;
+    this.group = new Group();
+    this.group.name = drone.name;
+    Object.assign(this, buildModel(builders[this.id], textures, droneSpec(this.id)));
+    this.group.add(this.body);
+    const box = new Box3().setFromObject(this.body, true);
+    this.bottom = box.min.y;
+    // Keep tiny frames readable at rest without making every model equally
+    // wide on screen. At speed the chase camera follows at its usual distance.
+    this.chaseScale = Math.min(1, Math.max(.25, .06 + (box.max.x - box.min.x) / .44));
+  }
+
+  update(quad, dt) {
+    this.group.position.copy(quad.pos);
+    this.group.quaternion.copy(quad.quat);
+    // Move only the resting body down from the model's collision centre.
+    const resting=quad.onGround && !quad.crashed && quad.motor < .06;
+    // The editor's white H stands 20 mm above its collider at unit scale.
+    // Clear that raised paint at spawn without moving the pilot or physics.
+    const pad=this.pad;
+    const onMark=resting && pad && Math.hypot(quad.pos.x-pad.x, quad.pos.z-pad.z)<.55*pad.k;
+    const floor=(onMark ? .0205*pad.k : 0)-(quad.restHeight ?? quad.cfg?.physics?.colliderRadius ?? .16)-this.bottom;
+    this.body.position.y = resting ? floor : this.body.position.y*Math.exp(-dt*20);
+    const spinning = quad.armed && quad.motor > .02;
+    for (let i=0; i<this.props.length; i++) {
+      this.props[i].visible = spinning;
+      this.blades[i].visible = !spinning;
+      if (spinning) this.props[i].rotation.z += (i===0||i===3 ? 1 : -1)*(30+quad.motor*160)*dt;
+    }
+    for (const lamp of this.lamps) {
+      lamp.emissiveIntensity = quad.crashed ? 1.5 : quad.armed ? 2.1 : .25;
+      lamp.emissive.setHex(quad.crashed ? 0xff2020 : lamp.userData.color);
+    }
+  }
+}

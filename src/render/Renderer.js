@@ -3,10 +3,12 @@
 
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { LensScenePass } from './LensScenePass.js';
+import { hasFault } from '../cameras/TrueLens.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { videoProfile } from '../betaflight/videoProfile.js';
 import { FPVShader } from './FPVPass.js';
 import { clamp } from '../world/noise.js';
 
@@ -35,8 +37,8 @@ export class Rendering {
     this.renderer.setSize(w, h);
 
     if (this.composer) {
-      this.composer.renderTarget1.dispose();
-      this.composer.renderTarget2.dispose();
+      for (const pass of this.composer.passes) pass.dispose?.();
+      this.composer.dispose();
     }
     const target = new THREE.WebGLRenderTarget(
       Math.floor(w * this.pixelRatio), Math.floor(h * this.pixelRatio),
@@ -46,7 +48,7 @@ export class Rendering {
     this.composer.setPixelRatio(this.pixelRatio);
     this.composer.setSize(w, h);
 
-    this.renderPass = new RenderPass(this.scene, this.camera);
+    this.renderPass = new LensScenePass(this.scene, this.camera);
     this.composer.addPass(this.renderPass);
 
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.25, 0.55, 1.0);
@@ -79,14 +81,32 @@ export class Rendering {
     this.composer.setSize(w, h);
   }
 
-  update(t, speed, isFpv) {
+  update(t, speed, isFpv, damage) {
     const fp = this.cfg.graphics.fpvPass;
     this.fpvPass.uniforms.uTime.value = t;
-    if (isFpv) {
+    const spec = this.cfg.physics?.spec;
+    const hd = isFpv && videoProfile(spec?.id, spec?.hd).hd;
+    this.fpvPass.uniforms.uNoise.value = hd ? 0 : fp.noise;
+    const lens = isFpv && this.camera?.lens;
+    const u = this.fpvPass.uniforms;
+    u.uProfiled.value = !!lens;
+    if (lens) {
+      const m = lens;
+      const state = damage || spec?.hangar;
+      const tilt = this.camera.rotation.x;
+      u.uLens.value.set(m.sx,m.sy,m.k,m.bias);
+      u.uLensFit.value.set(m.fitX,m.fitY,m.fade,+m.wide);
+      u.uDiag.value = m.ud;
+      u.uView.value.set(m.sn,m.cs,m.tx,m.ty);
+      u.uFaults.value.set(+hasFault(state,'V02'),+hasFault(state,'V03'),
+        +hasFault(state,'V04'),+hasFault(state,'X03'));
+      u.uMount.value.set(Math.sin(tilt),Math.cos(tilt),
+        +(m.rings && !hasFault(state,'D30')));
+    } else if (isFpv) {
       this.fpvPass.uniforms.uDistortion.value =
         fp.distortion + fp.speedDistortion * clamp(speed / 40, 0, 1);
-      this.fpvPass.uniforms.uVignette.value = fp.vignette;
-      this.fpvPass.uniforms.uChromatic.value = fp.chromatic;
+      this.fpvPass.uniforms.uVignette.value = fp.vignette * (hd ? .7 : 1);
+      this.fpvPass.uniforms.uChromatic.value = fp.chromatic * (hd ? .16 : 1);
     } else {
       // external cameras: clean lens
       this.fpvPass.uniforms.uDistortion.value = 0.02;

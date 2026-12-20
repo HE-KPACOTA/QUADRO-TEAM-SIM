@@ -1,0 +1,33 @@
+/* One in-flight prompt. Keep the centre of the FPV picture clear. */
+#savok-trial {
+  position:fixed; z-index:6; pointer-events:none; user-select:none;
+  left:50%; transform:translateX(-50%); top:24%; width:max-content;
+  max-width:min(94vw,560px); color:#fff; background:#141a22f2;
+  border-radius:9px; box-shadow:0 3px 14px #0f141f55; overflow:hidden;
+  font:700 clamp(12px,1.3vw,16px)/1.28 system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+#savok-trial:not([hidden]) { display:flex; align-items:center; }
+#savok-trial i { width:3.1em; flex:none; background:#df0019; align-self:stretch; display:grid; place-items:center; }
+#savok-trial svg { width:1.75em; height:1.75em; fill:currentColor; }
+#savok-trial div { padding:.55em .9em; }
+#savok-trial b { display:block; font-size:1.06em; font-weight:850; font-style:italic; }
+#savok-trial small { display:block; font-size:.88em; color:#e7edf4; }
+#savok-trial kbd {
+  background:white; color:#171c24; padding:.3em .65em; margin-right:.85em;
+  font:800 .85em/1.2 system-ui,sans-serif; text-transform:uppercase; border-radius:5px;
+}
+#savok-trial[data-mode=run], #savok-trial[data-mode=finish], #savok-trial[data-mode=nav] {
+  top:auto; bottom:14%; text-align:center;
+}
+#savok-trial[data-mode=run] { font-size:clamp(11px,1.06vw,14px); background:#141a22d9; }
+#savok-trial[data-mode=run] div { padding:.44em .82em; }
+#savok-trial[data-mode=finish] i { background:#00694b; }
+#savok-trial[data-mode=nav] { bottom:14%; }
+#savok-trial:not([data-mode=join]) kbd,
+#savok-trial[data-mode=run] i, #savok-trial small:empty { display:none; }
+#savok-trial[data-mode=nav] svg { transform:rotate(var(--bearing)); }
+@media (max-height:520px) {
+  #savok-trial { font-size:11px; top:25%; }
+  #savok-trial div { padding:.36em .7em; }
+}

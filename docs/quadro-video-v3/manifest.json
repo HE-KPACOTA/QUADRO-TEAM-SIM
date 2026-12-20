@@ -1,0 +1,67 @@
+{
+  "format": "quadro-video/3",
+  "files": [
+    {
+      "name": "src/betaflight/digitalSnow.js",
+      "before": null,
+      "after": "14225f049dcd4034d790ed4319560cf34c220d6dbf3cfa9dfdc75c2ad419499b",
+      "mode": 420
+    },
+    {
+      "name": "src/betaflight/osd.js",
+      "before": "212e8e8f8c294d26cf42a8a8b1cec28ec1a1b1a026d82bfaf664822887935a03",
+      "after": "578672e222cd27a13a56f800889c861b3843fc96039fa42fce27470ac1a601dd",
+      "mode": 420,
+      "beforeV2": "3edb4578004536673f1676731b73fc93ab59d2d93303b1c434103e697ccf950d"
+    },
+    {
+      "name": "src/betaflight/videoReceiver.js",
+      "before": "f8f1dc72645981b406ec5d373299c51f017b8a2cc1ffd9fae470421aca923c67",
+      "after": "8595479e5cdc37263835769443df15a49de79713949ccf444219580d472d9506",
+      "mode": 420
+    },
+    {
+      "name": "src/betaflight/videoShadow.js",
+      "before": null,
+      "after": "9e123eedbdec75dbc84d11231d019c433547e842b37ba41e120edf012b628c4b",
+      "mode": 420
+    },
+    {
+      "name": "tests/browser/hd-snow.spec.js",
+      "before": null,
+      "after": "d8039f50c4fb74a831354866eab0184a963ba59ede2f675ba4a8400666aa4367",
+      "mode": 420
+    },
+    {
+      "name": "tests/browser/savok-trials.spec.js",
+      "before": "584a965b922ae47d1a2c216061655f941f11fc3d4233fbfadae31b64123b428c",
+      "after": "0064101db7ffa8ccd913720afe50dbd4fd05d8800bcd096675bb85027b0a04a2",
+      "mode": 420
+    },
+    {
+      "name": "tests/unit/bf-video.test.js",
+      "before": "503bcb0a9e5cd9438a85372126a50da9184e47180335c0afe960dc30ecfe9baa",
+      "after": "ef0de4824279cbe9a5b7fa5e2205c1283de0d48012052c8471416dfa7c007cc2",
+      "mode": 420
+    },
+    {
+      "name": "tests/unit/hd-link.test.js",
+      "before": null,
+      "after": "809f6166ccbc416491bbf5ff71f8804e4443bc017f48ddf83ac104f0435e8043",
+      "mode": 420
+    },
+    {
+      "name": "tests/video-link/range.mjs",
+      "before": null,
+      "after": "87f341d39f25994302377f0ec5a0142338d9ecfe2db4b8dc6af95164fdfdb7b9",
+      "mode": 420
+    },
+    {
+      "name": "tests/video-link/verify.mjs",
+      "before": "469f05183dd294be696192112d85fc80e4750964cfb073167e6fcbcff16b86e8",
+      "after": "8365806a0b450e9e9292675ba392b88d1086e98c3cc750f2604c8acf3ff01193",
+      "mode": 420
+    }
+  ],
+  "patch": "57521cf6cbb1fc988c8085bc01aaaaa0a55a35e874d767d3ea768c47325589df"
+}

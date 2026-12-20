@@ -1,0 +1,128 @@
+{
+  "format": "quadro-video/4",
+  "files": [
+    {
+      "name": "src/betaflight/choice.js",
+      "before": "7c5075d8445cb05c872331da3bf6bd00968bf7e2ac78e6ad57605d46922c96b8",
+      "after": "a5a46060d9865031c0f92958c553918d5b012f93b91b563cf958e6d3e09638b1",
+      "mode": 420
+    },
+    {
+      "name": "src/betaflight/digitalSnow.js",
+      "before": "14225f049dcd4034d790ed4319560cf34c220d6dbf3cfa9dfdc75c2ad419499b",
+      "after": "a7f74a5f9656936d8f158524177940a72260c72c6de19e05df312a3fb860945e",
+      "mode": 420
+    },
+    {
+      "name": "src/betaflight/flight.js",
+      "before": "ab1bf79e2ae3de8b9fc0783ea41e6b8826784bf4f13d6c985d5a62bb8bbb18a6",
+      "after": "d461972bdc66fc19dd73a004f6b61375f5b5f6f0d96e2da291036e268695dfb4",
+      "mode": 420
+    },
+    {
+      "name": "src/betaflight/osd.js",
+      "before": "578672e222cd27a13a56f800889c861b3843fc96039fa42fce27470ac1a601dd",
+      "after": "578672e222cd27a13a56f800889c861b3843fc96039fa42fce27470ac1a601dd",
+      "mode": 420,
+      "legacy": "3edb4578004536673f1676731b73fc93ab59d2d93303b1c434103e697ccf950d"
+    },
+    {
+      "name": "src/betaflight/videoProfile.js",
+      "before": "1216eb53d985253e94dbb5aa4ba63eccf54c0510e167b4d12d1da89df68041d0",
+      "after": "1216eb53d985253e94dbb5aa4ba63eccf54c0510e167b4d12d1da89df68041d0",
+      "mode": 420,
+      "legacy": "000d96584c32a433f96aca5498e867157fbfd43271a69d83e45e45162e261232"
+    },
+    {
+      "name": "src/betaflight/workshopProfile.js",
+      "before": null,
+      "after": "b3d6de369aad75c9eeedddc4557de7ba3a437c51ed774044a6593f33e857ca70",
+      "mode": 420
+    },
+    {
+      "name": "src/flight/picker.js",
+      "before": "e6a9172d05fd30f8bf7c173d5ac26c10bb8df7c867c9ee19f50f8e7138db2c4a",
+      "after": "1b3155a87f2fdd328f5660855392fdb0deea8f30bdca5c3efad49c22accbbc61",
+      "mode": 420
+    },
+    {
+      "name": "src/render/Renderer.js",
+      "before": "6d34745550a0d68395ad14d3b4a45604fc389a01c51809421b5914eccf1be956",
+      "after": "6d34745550a0d68395ad14d3b4a45604fc389a01c51809421b5914eccf1be956",
+      "mode": 420,
+      "legacy": "4026425c57de4b52a7662cbaf7e7a286f06fbf90a51bad5369ca8de2bbddb295"
+    },
+    {
+      "name": "tests/browser/hd-snow.spec.js",
+      "before": "d8039f50c4fb74a831354866eab0184a963ba59ede2f675ba4a8400666aa4367",
+      "after": "f76babd3e91ab8b8447d1a3fef0e2c1153399a1aa020789930afd3e315170a96",
+      "mode": 420
+    },
+    {
+      "name": "tests/browser/vader-analog.spec.js",
+      "before": null,
+      "after": "5b9eaeca56fd21d9bdd0f9fd741fe5a3cf76dcda22d8dc658b017e59f0ed9007",
+      "mode": 420
+    },
+    {
+      "name": "tests/unit/bf-video.test.js",
+      "before": "ef0de4824279cbe9a5b7fa5e2205c1283de0d48012052c8471416dfa7c007cc2",
+      "after": "eb7a1722eeec26a80f26f2365843ff155245793768e9c0ad0b536f45c4019806",
+      "mode": 420
+    },
+    {
+      "name": "tests/unit/workshop-sitl.test.js",
+      "before": "d46b8e562ecff00e1f54491c43084f7a29e6301d4cdf6144f967fea4e17f3b41",
+      "after": "1764c73bbe3de3a98a0003c8759dc0978ff86caacb243ba3745b796f7d488bd6",
+      "mode": 420
+    },
+    {
+      "name": "tests/video-link/status-v4.mjs",
+      "before": null,
+      "after": "8af64c8ef7cfd749edfb4e6dc7348a9a846713db75fb36f43b59cc09ed7d7187",
+      "mode": 420
+    },
+    {
+      "name": "tests/video-link/workshop-v4.mjs",
+      "before": null,
+      "after": "a6c5fa2181c3afdf502a782c214adc503c3f4a328e0c26fe5a1a3a964f8e5eab",
+      "mode": 420
+    },
+    {
+      "name": "tools/betaflight/bridge.mjs",
+      "before": "55856d6592b44d7b6f038fa2c00bc2a4fe1b969b16c6880dcd090ebb9599e79f",
+      "after": "c65486b9c1aa14fc279fc01620bb7a38a110f24269d8da2ea8ffb7d0338b1047",
+      "mode": 420,
+      "legacy": "18fd475cbd45fe77922fca75bb47fa3c060fcf90f8c8ea255bd6339ffe59f32c"
+    },
+    {
+      "name": "tools/betaflight/engine.mjs",
+      "before": "9f0312874c5afba8e138f7cf5d99ab222cb4aab5f9ef64b75cd070f41f1fff23",
+      "after": "baa4e6404c520eb32c1674ee24a18183eb6efb5edec0406d3081f3f6d63a7672",
+      "mode": 420,
+      "legacy": "30ecc7663885fd91f46d4ccd71b517753b780769201af0f72dbba184a1af3e1b"
+    },
+    {
+      "name": "tools/betaflight/hd-profile.mjs",
+      "before": "12be4194eb717871bafff8a917bc57df58b8accb09d3e748c4f1c6a8e59b7da7",
+      "after": "12be4194eb717871bafff8a917bc57df58b8accb09d3e748c4f1c6a8e59b7da7",
+      "mode": 420,
+      "legacy": "c21078daae643f2d3291f2fa3ce08f77ed61898e776bc96e7cfe1406cdfad847"
+    },
+    {
+      "name": "tools/betaflight/profiles.mjs",
+      "before": "db5ccffb9cbb3c3253ae44c3ec0829d5a0de9e58150416d02bd2033e784445f7",
+      "after": "ec225b30076c441bd6f2814757e4f596ee95885f33252f1c7ee9c93f44a3cdd8",
+      "mode": 420,
+      "legacy": "82936c473c6a6a92a91bb47a6332f526570272565cf586c414b583af0faa1104"
+    },
+    {
+      "name": "tools/betaflight/workshop-load.mjs",
+      "before": "9b6328dceec0d6cbfc31d15ea6252caee46f50adb14ae143e05652b047ddf913",
+      "after": "2e4d822224212a29c09ef5851f4bac6cf01539cdbc06db287d55c139fa0ded20",
+      "mode": 420,
+      "legacy": null
+    }
+  ],
+  "patch": "0ac9d62e6c0cccb55a295985b74eb0e1d72658a50d761ba855ea53aad92c1faf"
+}

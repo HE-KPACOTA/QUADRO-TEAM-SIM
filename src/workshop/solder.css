@@ -1,0 +1,207 @@
+#bench,#tester{display:none}
+.ws-body.soldering :is(#left,#right,#stats),.soldering #style [data-view=isolate],.soldering #hint{display:none}
+#bar [data-act=solder]{font-weight:800}
+#bar [data-act=solder] .icon{stroke-width:2}
+.ws-body.soldering #workspace{grid-template-columns: minmax(0,1.14fr) minmax(0,1fr);gap:clamp(14px,1.4vw,25px)}
+.soldering #mid{gap:11px}
+.soldering #bench{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:clamp(8px,1.3vh,17px);min-height:0;min-width:0}
+.soldering #tester{display:flex;flex-direction:column;gap:10px}
+#bench button,#tester button{font-size:13px;font-weight:700;min-height:35px;padding:5px 11px;gap:6px;white-space:nowrap;line-height:1.15}
+#bench .ironTop,#bench .ironPage,.ironSettings,.ironNames,.ironActions,.wireProgress,.testLamp,.ironLabel,.groupChoice,.wireSwatches,#jointLine,#jointLine b,.eduBox,.blocked{display:flex;align-items:center;gap:9px}
+.ironFlex{flex:1}
+#bench .ironPage{gap:0}
+.ironPage button:first-child{border-radius:8px 0 0 8px}
+.ironPage button+button{border-radius:0 8px 8px 0;border-left:none}
+#bench .ironPage button{padding:5px;min-width:34px}
+.groupChoice{gap:3px;min-width:0}
+.groupChoice .icon{color:var(--red)}
+#ironGroup{font:800 17px/1.26 system-ui;letter-spacing:-.03em;padding:4px 19px 4px 4px;margin:0;width:auto;min-width:0;cursor:pointer;background-color:#fff;border:0;height:35px}
+#ironGroup option{font-size:14px}
+#bench [data-job=hint][aria-pressed=true],#tester [data-job=all][aria-pressed=true]{color:#1352a7;background:#eff6ff;border-color:#acc8f3}
+.ironBoard{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;border:1px solid #d5dde8;min-height:0;overflow:hidden;border-radius:13px;background:linear-gradient(180deg,#f6f9fc,#fafdff 65%,#f1f5fb)}
+.ironNames{padding:11px 15px 3px;justify-content:space-between;align-items:start}
+.ironNames>div{max-width:49%;min-width:0}
+.ironNames>div+div{text-align:right}
+.ironNames b,.ironNames small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ironNames b{font-size:14px;letter-spacing:-.025em}
+.ironNames small{font-size:10px;letter-spacing:.085em;text-transform:uppercase;font-weight:760;color:#6b798e}
+#padStage{min-height:0;min-width:0;overflow:hidden;padding:0 4px}
+#jointLine{background:white;border-top:1px solid #d7dfe9;gap:11px;padding:6px 12px;min-height:43px;font-weight:650;font-size:13px}
+#jointLine>span{display:block;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#jointLine b{gap:5px;border-right:1px solid #d5dde6;padding-right:10px;color:#19243a;white-space:nowrap;font-size:14px}
+#jointLine.swap{color:#1f61b5}
+#jointLine button{padding:4px 7px;min-height:28px;gap:4px;font-size:12px}
+#jointLine button.correct{color:#1967ae;background:#f3f9ff}
+#jointLine em,.pinRows em{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid #18253b30}
+.ironSettings{justify-content:space-between;gap:clamp(10px,2vw,34px)}
+.wirePaint{flex:1 1 50%;min-width:0}
+.leadWay{flex:1 1 43%;min-width:0}
+.ironLabel{justify-content:space-between;margin-bottom:6px;letter-spacing:-.02em;font-size:13px}
+#ironHex{color:#53647a;font:600 12px ui-monospace,monospace}
+.wireSwatches{height:34px;gap:0;justify-content:space-between;padding-inline:3px}
+#bench .wireSwatches button,.wireSwatches label{display:block;position:relative;width:clamp(16px,1.55vw,24px);height:auto;min-height:0;padding:0;aspect-ratio:1;border:1px solid #19283925;border-radius:50%;background:var(--inkWire);margin:0;cursor:pointer}
+#bench .wireSwatches button[aria-pressed=true]{outline:2px solid #243b55;outline-offset:3px}
+.wireSwatches label{border-radius:5px;overflow:hidden;background:conic-gradient(#ee2530,#ffd456,#00de88,#2a81fc,#a649f4,#ee2530)}
+#wireInk{display:block;opacity:0;position:absolute;inset:0;cursor:pointer;padding:0;width:100%;height:100%;min-height:0;margin:0}
+.wireSwatches label:focus-within{outline:2px solid var(--red)}
+#bench .switch{padding:3px;max-width:100%;min-height:34px}
+#bench .switch button{min-height:28px;font-size:12px;padding:4px 7px;flex:1 1 auto}
+.ironActions{gap:12px;align-items:center;justify-content:space-between;padding-top:12px;border-top:1px solid var(--line)}
+.ironMode{display:grid;grid-template-columns:auto minmax(95px,1fr);column-gap:16px;row-gap:2px;align-items:center;flex:1;min-width:0}
+.ironMode .switch{grid-row:span 2}
+#tempScale{height:6px;border-radius:5px;background:linear-gradient(to right,#aac6e3 0 29.56%,#16a475 29.56% 73.91%,#f29a4a 73.91% 87%,#e83a49 87%);position:relative;margin:3px 4px}
+#heatTick{position:absolute;height:14px;background:#233249;width:4px;box-shadow:0 0 0 1.5px #fff;border-radius:3px;left:0;top:-4px;transform:translateX(-50%)}
+#heatDesc{font-size:11.5px;font-weight:605;line-height:1.15}
+#bench #fuse{touch-action:none;user-select:none;min-height:45px;padding:8px 19px;font-size:17px;min-width:130px}
+#bench [data-job=erase]{color:#455269;min-height:40px}
+#bench.heating #fuse{background:#ff6326;cursor:progress}
+#bench.heating #padStage{pointer-events:none}
+#bench.heating .ironActions button:not(#fuse),#bench.heating .ironSettings,#bench.heating .ironTop{opacity:.62;pointer-events:none}
+.jointMade{animation:jointSuccess .65s ease}
+@keyframes jointSuccess{30%{filter:drop-shadow(0 0 6px #00ce91)}}
+.soldering .stage-head{align-items:center;gap:5px}
+.soldering #model{cursor:grab}
+.soldering .tools{gap:6px;margin:0 12px 12px}
+.soldering .tools [data-act=fpv]{display:none}
+.soldering .tools [data-act=night]{margin-left:0}
+.soldering .tools .group{margin-left:auto}
+.soldering #stage{min-height:245px}
+.soldering #stage.spinLive{box-shadow:inset 0 0 0 3px #14c692}
+#tester [data-job=board]{border:0;padding:0;gap:7px;font-size:14px}
+#tester [data-job=board] .icon{color:var(--red)}
+#tester [data-job=board] strong{font-size:12px;color:#48576a;background:#eef2f7;padding:5px 7px;border-radius:7px}
+.testLamp,.blocked{align-items:center;gap:10px;background:#fff2f3;border:1px solid #ffd4d9;border-radius:11px;color:#c71329;padding:11px 14px}
+.testLamp.safe{color:#007354;border-color:#bfe3d8;background:#eff9f5}
+.testLamp.busy{color:#154fac;border-color:#cddffa;background:#f0f7ff}
+.testLamp>div{min-width:0;flex:1}
+.testLamp b,.testLamp small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.testLamp small,.blocked small{font-size:12px;color:#485369;margin-top:3px;font-weight:565}
+.testLamp b{font-size:16px;letter-spacing:-.03em}
+#tester #armTest{border-color:currentColor;padding:7px 13px;color:inherit;background:white}
+#tester #armTest:hover{background:#ffffff80}
+#tester.spinning #armTest{background:#007354;color:white}
+.simCaution{font-size:11.5px;line-height:1.3;color:#697589;font-weight:540}
+.ironEmpty{grid-row:1/-1;align-self:center;justify-self:center;display:grid;justify-items:center;text-align:center;gap:15px;max-width:370px}
+.ironEmpty p{margin:0;color:var(--grey)}
+.ironEmpty .icon{color:var(--red)}
+#bench .ironEmpty button{padding:9px 22px}
+.eduBox{padding:12px;background:#f1f4f8;border-radius:9px;margin:14px 0 8px;justify-content:space-between}
+.iTasks{display:grid;gap:5px;margin-bottom:14px}
+.iTasks button{background:white;gap:10px;text-align:left;justify-content:flex-start;padding:11px;white-space:normal}
+.iTasks button:hover{border-color:#e00d24;background:#fff8f8}
+.iTasks button:first-child .icon:first-child{color:var(--red)}
+.iTasks span{flex:1}
+.iTasks small{margin-top:4px;font-size:13px;font-weight:550}
+.iCols{display:grid;grid-template-columns:24% 1fr;gap:20px;margin-top:12px}
+.seq{display:flex;flex-direction:column;gap:3px;overflow-y:auto;max-height:53vh}
+.seq .cList{min-height:34px;font-size:13px;gap:8px;padding:5px 8px;justify-content:flex-start;text-align:left;border-color:transparent}
+.seq .cList.selected{background:#fff5f6;color:var(--red);border-color:#ea3644}
+.seq .cList small{margin-left:auto;font-size:12px}
+.iSheet{min-width:0}
+.iRef{height:clamp(168px,30vh,330px);margin:10px 0;background:#f6f8fb;border-radius:10px}
+.iSheet h3{margin:0;font-size:18px}
+.pinRows{display:grid;gap:2px;max-height:22vh;overflow:auto}
+.pinRows button{justify-content:start;padding:4px 9px;min-height:30px;font-size:13px;gap:8px;border-color:#e8ecf1}
+.pinRows small{margin-left:auto;font-size:12px;text-align:right;white-space:normal}
+.pinRows .icon{flex-shrink:0}
+.iDialog .actions{margin:12px 0;flex-wrap:wrap}
+.iDialog .actions button{min-height:39px;font-size:14px;padding-block:6px}
+@media(min-width:861px) and (max-width:1240px){
+ #bar button{font-size:12px;gap:4px}
+ #bar{gap:4px}
+ #bar button .icon{width:16px}
+ .ironSettings,.ironActions{gap:9px}
+ #bench button,#tester button{font-size:12px;padding:5px 8px;gap:4px}
+ #ironGroup{font-size:15px;padding-right:3px}
+ #bench .switch button{font-size:11.5px;padding:4px}
+ #bench #fuse{min-width:109px;padding-inline:10px;font-size:15px}
+ #tester [data-job=board]{font-size:13px;gap:5px}
+ .ironMode{column-gap:9px}
+ #heatDesc,.simCaution{font-size:10.8px}
+ #jointLine{font-size:11.5px;gap:6px}
+ #jointLine b{font-size:12px}
+ .testLamp{padding:9px 11px}
+}
+@media(min-width:861px) and (max-width:1080px){
+ #bar button .icon{display:none}
+ #bench .ironTop button .icon:not(.ironPage .icon),#bench [data-job=erase] svg,#tester [data-job=all] svg,#tester [data-job=learn] svg{display:none}
+ #bench .ironTop .ironPage button svg{display:block}
+ #bench .ironTop{gap:5px}
+ #bench .ironPage button{min-width:27px}
+ .ironActions{gap:6px}
+ .ironMode .switch{grid-column:span 2;grid-row:auto}
+ .ironMode{grid-template-columns:1fr 1fr}
+ #bench.heating .ironMode{grid-template-columns:1fr 1fr}
+ .ironMode #heatDesc{font-size:10px}
+ .ironMode #tempScale{min-width:56px}
+ #tester .testLamp>svg,#tester [data-job=board] svg{display:none}
+ #tester [data-job=board]{gap:3px}
+ #tester [data-job=board] strong{font-size:11px;padding:3px 5px}
+ #tester button{padding-inline:6px}
+ #tester #armTest{font-size:11px;padding:6px 7px}
+ .wireProgress{gap:5px}
+ .testLamp b{font-size:14px}
+ .testLamp small{font-size:11px}
+ #bench .switch button{font-size:11px;padding:5px 3px}
+ #bench .wireSwatches button,.wireSwatches label{width:14px}
+ .ironNames small{font-size:9px}
+ .ironNames b{font-size:12px}
+ .soldering .stage-head{flex-direction:column;align-items:start}
+ .soldering .stage-head .model-text{display:flex;flex-direction:row;align-items:center;max-width:100%;gap:8px}
+ .soldering #style{width:100%}
+}
+@media(min-width:861px) and (max-height:820px){
+ #bench .ironTop button,#ironGroup{min-height:29px;height:30px}
+ .ironNames{padding:6px 11px 0}
+ .ironNames b{font-size:12px}
+ .ironLabel{margin-bottom:3px;font-size:12px}
+ .ironActions{padding-top:7px}
+ #bench #fuse{min-height:40px}
+ #jointLine{padding:4px 9px;min-height:34px}
+ .soldering #tester{gap:6px}
+ .soldering #mid{gap:6px}
+ .testLamp{padding:8px 10px}
+ .testLamp b{font-size:14px}
+ .simCaution{font-size:10.6px}
+}
+@media(max-width:860px){
+ .ws-body.soldering #workspace{display:flex;flex-direction:column;gap:18px}
+ .soldering #bench{display:flex;flex-direction:column;order:0}
+ .soldering #mid{order:1}
+ .soldering #stage{height:370px;flex:auto}
+ #padStage{height:auto;aspect-ratio:640/300}
+ #bar{justify-content:start}
+ .iCols{grid-template-columns:1fr}
+ .seq{display:flex;flex-direction:row;overflow-x:auto}
+ .seq .cList{flex-shrink:0}
+ .wireSwatches{gap:8px}
+ #bench .wireSwatches button,.wireSwatches label{width:20px}
+}
+@media(max-width:610px){
+ #bench .ironTop{flex-wrap:wrap;gap:6px}
+ #bench .ironPage{margin-left:auto}
+ #bench .ironTop .ironFlex{display:none}
+ #bench [data-job=hint],#bench [data-job=reference]{flex:1}
+ .ironSettings{flex-direction:column;align-items:stretch;gap:8px}
+ .ironActions{flex-wrap:wrap}
+ .ironMode{flex-basis:100%}
+ #bench [data-job=erase],#bench #fuse{flex:1}
+ .ironNames{padding:8px}
+ .ironNames b{font-size:11px}
+ #jointLine{flex-wrap:wrap;gap:6px;font-size:12px}
+ #jointLine>span{flex-basis:55%;white-space:normal}
+ #jointLine b{font-size:12px;gap:2px}
+ .ironLabel{margin:0}
+ .soldering .tools .bigView{display:flex}
+ .soldering #stage{height:320px}
+ #tester .wireProgress{gap:5px;flex-wrap:wrap}
+ #tester [data-job=all] svg,#tester [data-job=learn] svg,#tester [data-job=board] svg,.testLamp>svg{display:none}
+ #tester button,#tester [data-job=board]{font-size:11px;min-height:31px;padding:5px}
+ #tester [data-job=board] strong{padding:3px 5px;font-size:10px}
+ #tester [data-job=board]{gap:3px}
+ .testLamp{padding:8px}
+ .testLamp b{font-size:13px}.testLamp small{font-size:11px;white-space:normal}
+ #tester #armTest{padding:6px;font-size:12px}
+ .simCaution{font-size:11px}
+ .iDialog .actions button{min-height:34px;font-size:12px}
+}

@@ -1,0 +1,41 @@
+.ws-body{background:#11141a;font-family:UI,system-ui,sans-serif;font-weight:400;--red:#ef1d36;--ink:#131925;--line:#d6dbe2;--grey:#526075}
+.ws-body:before,.ws-body:after{display:none}
+button{border-radius:8px;font-weight:700}
+main>header{background:#11141a;box-sizing:border-box;color:#fff;gap:14px}
+main>header .brand{gap:14px;white-space:nowrap}
+.qmark{display:flex;align-items:center;gap:10px;font:700 21px/1 Mark,UI,sans-serif;letter-spacing:-.8px;white-space:nowrap}
+.qmark img{margin:-5px 0 -5px -5px;flex-shrink:0}.qmark em{color:#ff3247;font-style:normal}
+header .title{text-transform:none;transform:none;font-size:23px;border-left:1px solid #ffffff36;line-height:1.35;margin:0 0 0 8px;padding-left:23px;font-weight:700;letter-spacing:-.55px}
+header .title:before{display:none}
+header .title span{font-size:11px;padding:3px 6px;border-radius:4px;background:var(--red);color:white;letter-spacing:.6px;vertical-align:4px;margin-left:4px}
+#help{color:#d8dfe9;border-color:#67717c;background:transparent;height:25px;min-height:25px}
+header button,header .back,nav .back,header .outline{border-radius:7px;min-height:42px;padding:9px 14px;font-weight:700;font-size:15px;letter-spacing:-.02em;color:#e5e9f1;border:1px solid #373c45;background:#20242c}
+header .back,nav .back,header .plain{background:transparent;color:#fff;border-color:transparent}
+header button .icon,header .back .icon,nav .back .icon,header .outline .icon{color:#dbe1ec}
+header button[data-act='add']{background:#e81630;color:#fff;border:1px solid #e81630}
+header button[data-act='add'] .icon{color:#fff}
+header button#help:hover,header button:hover:enabled{color:white;background:#323d4d;border-color:#aab5c3}
+header button#help:hover .icon,header button:hover:enabled .icon{color:#fff}
+header button[data-act='add']:hover{background:#fd2e47;border-color:#fd2e47}
+header nav{gap:10px}
+header #num{background:#353f4d;color:#fff}
+header kbd{font:600 12px UI;color:#d0d5df;border-color:#8993a2}
+.ws-body #bar button{font-weight:700}
+#bar [aria-pressed=true]{background:linear-gradient(180deg,#eff2f500,#fff1f4)}
+#state b,.model-text small{letter-spacing:-.03em}
+main footer #save{font-weight:700;border-radius:9px;min-height:49px;box-shadow:none;background:#e81630;transform:none;letter-spacing:-.4px}
+main footer #save:hover{background:#ce0a24}
+button,select{transition:background .12s,border-color .12s,filter .12s}
+dialog{font:400 16px/1.35 UI,Arial}
+dialog button{font-weight:700}
+@media(min-width:1200px){
+ main{margin:0;padding-block:0 17px;width:100%;height:100dvh;border-radius:0;max-width:none;box-shadow:none;background:#fff;--pad:34px}
+ main>header{padding:0 var(--pad);margin-inline:calc(-1 * var(--pad));min-height:82px}
+ #bar{min-height:57px}
+ #workspace{margin:18px 0}
+ .ws-body #bar button{font-size:16px;padding-inline:12px}
+ #bar button[aria-pressed=true]{background:linear-gradient(#fff,#fff1f4)}
+}
+@media(max-width:1455px){.qmark span{display:none}.ws-body #bar button{font-size:14px;padding-inline:6px}header nav{gap:6px}}
+@media(max-width:1199px){main>header{padding:12px;flex-wrap:wrap;border-radius:8px}.qmark{display:none}.brand .title{border:0;padding:0}header nav{flex-wrap:wrap}header nav button{min-height:34px;padding:4px 8px;font-size:13px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

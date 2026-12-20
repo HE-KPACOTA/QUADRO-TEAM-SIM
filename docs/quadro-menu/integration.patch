@@ -1,0 +1,233 @@
+diff --git a/index.html b/index.html
+index 3977557..fc34598 100644
+--- a/index.html
++++ b/index.html
+@@ -1,13 +1,15 @@
+ <!doctype html>
+-<html lang="en">
++<html lang="ru">
+ <head>
+   <meta charset="UTF-8" />
+   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='13' font-size='13'>🛸</text></svg>" />
+-  <title>Hoarder Sam's FPV Drone Simulator</title>
++  <title>QUADRO.TEAM SIM</title>
++  <link rel="stylesheet" href="./src/style.css">
++  <link rel="stylesheet" href="./src/ui/main-menu.css">
+ </head>
+ <body>
+-  <canvas id="view"></canvas>
++  <canvas id="view" class="hidden" tabindex="-1" aria-label="Полёт"></canvas>
+ 
+   <!-- OSD / HUD -->
+   <div id="hud" class="hidden">
+@@ -36,21 +38,19 @@
+     </div>
+   </div>
+ 
+-  <!-- Start overlay -->
+-  <div id="start-overlay">
+-    <div class="panel">
+-      <h1>HOARDER SAM'S FPV DRONE SIMULATOR</h1>
+-      <p class="sub">acro / angle / hover &mdash; industrial bando &amp; open terrain</p>
+-      <div class="controls">
+-        <div><b>Keyboard</b> — W/S throttle &middot; A/D yaw &middot; Arrows pitch/roll<br/>
+-        F arm &middot; M mode &middot; R reset &middot; C camera &middot; Esc menu</div>
+-        <div><b>Radio / Gamepad</b> — plug in a USB RC transmitter (EdgeTX joystick
+-        mode) or an Xbox-style pad. Pull throttle fully down, then arm
+-        (ch5 switch / A button).</div>
+-      </div>
+-      <button id="btn-start">CLICK TO FLY</button>
+-    </div>
+-  </div>
++  <main id="start-overlay">
++    <nav id="qm-board" aria-label="QUADRO.TEAM SIM">
++      <img id="qm-art" src="./src/assets/menu/quadro-team.webp" width="1672" height="941"
++           alt="" fetchpriority="high" draggable="false">
++      <button type="button" class="qm-hit" id="btn-start" aria-label="Полёт"></button>
++      <button type="button" class="qm-hit" id="qm-controls-btn" aria-label="Настройка управления"
++              aria-haspopup="dialog" aria-controls="qm-dialog"></button>
++      <button type="button" class="qm-hit" id="qm-options-btn" aria-label="Настройки игры"
++              aria-haspopup="dialog" aria-controls="qm-dialog"></button>
++    </nav>
++    <p id="qm-status" role="status" hidden></p>
++  </main>
++  <dialog id="qm-dialog" aria-labelledby="qm-heading"></dialog>
+ 
+   <!-- Pause menu -->
+   <div id="menu" class="hidden">
+@@ -100,6 +100,6 @@
+     </div>
+   </div>
+ 
+-  <script type="module" src="/src/main.js"></script>
++  <script type="module" src="./src/start.js"></script>
+ </body>
+ </html>
+diff --git a/src/main.js b/src/main.js
+index a1dffd0..69b8054 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -1,5 +1,4 @@
+ import * as THREE from 'three';
+-import './style.css';
+ import { config } from './config.js';
+ import { World } from './world/World.js';
+ import { Quad } from './physics/Quad.js';
+@@ -8,10 +7,9 @@ import { DroneModel } from './drone/DroneModel.js';
+ import { CameraRig } from './cameras/CameraRig.js';
+ import { Rendering } from './render/Renderer.js';
+ import { HUD } from './ui/HUD.js';
+-import { Menu, loadSettings } from './ui/Menu.js';
+-import { AudioEngine } from './audio/AudioEngine.js';
++import { Menu } from './ui/Menu.js';
+ 
+-loadSettings(config);
++// Imported only by the explicit flight action. No game objects exist on the title screen.
+ 
+ const canvas = document.getElementById('view');
+ const scene = new THREE.Scene();
+@@ -25,7 +23,7 @@ scene.add(model.group);
+ const rig = new CameraRig(config, model.group, world.terrain);
+ rendering.setCamera(rig.active);
+ const hud = new HUD();
+-const audio = new AudioEngine(config);
++let audio, menu;
+ 
+ const spawnGroundY = config.world.plateauHeight + 0.12; // launch pad top
+ function resetDrone() {
+@@ -34,29 +32,30 @@ function resetDrone() {
+ }
+ resetDrone();
+ 
+-const menu = new Menu(config, {
+-  quad, input, rig, audio,
+-  onQuality: (preset) => {
+-    world.applyQuality(preset);
+-    rendering.applyQuality(preset);
+-  },
+-  onReset: resetDrone,
+-});
+-
+-document.getElementById('btn-start').addEventListener('click', () => {
+-  document.getElementById('start-overlay').classList.add('hidden');
+-  audio.start();
++export function startFlight(engine) {
++  audio = engine;
++  menu = new Menu(config, {
++    quad, input, rig, audio,
++    onQuality: (preset) => {
++      world.applyQuality(preset);
++      rendering.applyQuality(preset);
++    },
++    onReset: resetDrone,
++  });
++  canvas.classList.remove('hidden');
+   hud.show();
+-});
++  onResize();
++  last = performance.now();
++  requestAnimationFrame(frame);
++}
+ 
+ function onResize() { rig.resize(window.innerWidth / window.innerHeight); }
+ window.addEventListener('resize', onResize);
+-onResize();
+ 
+ let prevArmed = false;
+ const PDT = config.physics.dt;
+ let acc = 0;
+-let last = performance.now();
++let last;
+ 
+ function frame(now) {
+   requestAnimationFrame(frame);
+@@ -100,7 +99,6 @@ function frame(now) {
+ 
+   rendering.render();
+ }
+-requestAnimationFrame(frame);
+ 
+ // dev/debug hook (used by automated tests too)
+ window.__sim = { quad, input, config, world, rig, rendering, resetDrone };
+diff --git a/src/style.css b/src/style.css
+index fbfc5d9..2884f78 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -59,7 +59,7 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+ .fill.mid { left: 50%; width: 50%; }
+ 
+ /* ---------- overlays ---------- */
+-#start-overlay, #menu {
++#menu {
+   position: fixed; inset: 0; z-index: 10;
+   display: flex; align-items: center; justify-content: center;
+   background: rgba(4, 10, 8, 0.72); backdrop-filter: blur(4px);
+@@ -71,11 +71,7 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+   box-shadow: 0 0 40px rgba(0,0,0,0.6);
+   padding: 34px 44px; max-width: 720px; text-align: center;
+ }
+-.panel h1 { letter-spacing: 3px; font-size: 23px; color: #7dff7d; }
+ .panel h2 { letter-spacing: 4px; color: #7dff7d; margin-bottom: 18px; }
+-.panel .sub { margin: 8px 0 20px; opacity: 0.75; letter-spacing: 1px; }
+-.controls { text-align: left; font-size: 13px; line-height: 1.7; display: grid; gap: 12px; margin-bottom: 24px; }
+-.controls b { color: #9fd4ff; }
+ 
+ button {
+   font-family: inherit; font-size: 16px; letter-spacing: 3px;
+diff --git a/src/ui/Menu.js b/src/ui/Menu.js
+index acff233..33bee87 100644
+--- a/src/ui/Menu.js
++++ b/src/ui/Menu.js
+@@ -23,6 +23,28 @@ export function loadSettings(cfg) {
+   }
+ }
+ 
++export function saveSettings(cfg, mode) {
++  try {
++    const invFlags = (p) => ({
++      rollInvert: p.rollInvert, pitchInvert: p.pitchInvert,
++      yawInvert: p.yawInvert, throttleInvert: p.throttleInvert,
++    });
++    localStorage.setItem(STORE_KEY, JSON.stringify({
++      rates: cfg.rates,
++      camera: { fpvTilt: cfg.camera.fpvTilt, fpvFov: cfg.camera.fpvFov },
++      quality: cfg.graphics.quality,
++      audio: cfg.audio.enabled,
++      mode,
++      gamepadRC: invFlags(cfg.input.gamepadRC),
++      gamepadStandard: invFlags(cfg.input.gamepadStandard),
++    }));
++    return true;
++  } catch (error) {
++    console.warn('settings save failed', error);
++    return false;
++  }
++}
++
+ export class Menu {
+   constructor(cfg, { quad, input, rig, onQuality, onReset, audio }) {
+     this.cfg = cfg;
+@@ -32,21 +54,7 @@ export class Menu {
+     const $ = (id) => document.getElementById(id);
+     this.root = $('menu');
+ 
+-    const save = () => {
+-      const invFlags = (p) => ({
+-        rollInvert: p.rollInvert, pitchInvert: p.pitchInvert,
+-        yawInvert: p.yawInvert, throttleInvert: p.throttleInvert,
+-      });
+-      localStorage.setItem(STORE_KEY, JSON.stringify({
+-        rates: cfg.rates,
+-        camera: { fpvTilt: cfg.camera.fpvTilt, fpvFov: cfg.camera.fpvFov },
+-        quality: cfg.graphics.quality,
+-        audio: cfg.audio.enabled,
+-        mode: quad.mode,
+-        gamepadRC: invFlags(cfg.input.gamepadRC),
+-        gamepadStandard: invFlags(cfg.input.gamepadStandard),
+-      }));
+-    };
++    const save = () => saveSettings(cfg, quad.mode);
+ 
+     const bindRange = (id, get, set) => {
+       const el = $(id), lab = el.nextElementSibling;

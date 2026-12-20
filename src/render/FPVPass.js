@@ -1,3 +1,6 @@
+import { Vector3, Vector4 } from 'three';
+import { lensShader } from './LensShader.js';
+
 // The "FPV camera" look in one pass: barrel/fisheye distortion, edge
 // chromatic aberration, vignette and faint sensor noise. Distortion scales
 // slightly with speed for a sense of acceleration.
@@ -6,6 +9,13 @@ export const FPVShader = {
   name: 'FPVShader',
   uniforms: {
     tDiffuse: { value: null },
+    uProfiled: { value: false },
+    uLens: { value: new Vector4() },
+    uLensFit: { value: new Vector4() },
+    uView: { value: new Vector4() },
+    uFaults: { value: new Vector4() },
+    uMount: { value: new Vector3() },
+    uDiag: { value: 1 },
     uDistortion: { value: 0.14 },
     uChromatic: { value: 0.35 },
     uVignette: { value: 0.42 },
@@ -39,7 +49,12 @@ export const FPVShader = {
       return fract(sin(dot(p, vec2(127.1, 311.7)) + uTime * 61.7) * 43758.5453);
     }
 
+    ${lensShader}
     void main() {
+      if (uProfiled) {
+        gl_FragColor = vec4(sensorView((2.*vUv-1.)*uLensFit.xy),1.);
+        return;
+      }
       vec2 c = vUv - 0.5;
       float r2 = dot(c, c);
       float ca = uChromatic * r2;

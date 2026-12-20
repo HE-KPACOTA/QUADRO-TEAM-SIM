@@ -1,0 +1,115 @@
+import { test, expect } from '@playwright/test';
+import { generate, obj } from '../../map-editor/src/model.js';
+import { assign } from '../../map-editor/src/race/course.js';
+
+test('Гонка на карте из файла · отсчёт, пауза, старт, КП, финиш и перезапуск', async ({page}) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.setViewportSize({width:860,height:540});
+  await page.addInitScript(() => {
+    localStorage.setItem('fpvsim.settings.v1', JSON.stringify({quality:'low'}));
+    localStorage.setItem('quadro.editor.v1.draft','unchanged');
+  });
+  const doc = generate('flat','Вертикальный спринт');
+  for (const [i, role] of ['start','cp','finish'].entries()) {
+    const gate = obj('14-champ-launch',0,0,{y:i*4});
+    doc.list.push(gate);
+    assign(doc,gate,0,role);
+  }
+  const q = s=>page.locator(s);
+  const upload = map => q('#qf-file').setInputFiles({
+    name:'race.quadro.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(map)),
+  });
+  await page.goto('/');
+  await q('#btn-start').click();
+  await upload({...doc,water:1});
+  await expect(q('#qf-race')).toBeEnabled();
+  await q('#qf-start').click();
+  await expect(q('#qf-msg')).toContainText('под водой');
+  await expect(q('#qf-start')).toBeDisabled();
+  await upload(doc);
+  await q('#qf-race').click();
+  await page.evaluate(() => {
+    const counter = document.getElementById('raceCountdown');
+    window.digits = [];
+    new MutationObserver(() => window.digits.push(counter.textContent))
+      .observe(counter, {childList:true});
+  });
+  await q('#qf-start').click();
+  await expect(q('#raceCountdown')).toHaveText('3',{timeout:60000});
+  await page.keyboard.press('f');
+  await expect(q('#raceCountdown')).toHaveText('2');
+  await expect(q('#raceTime')).toHaveText('00:00.000');
+  expect(await page.evaluate(()=>window.__sim.quad.armed)).toBe(false);
+  await expect(q('#raceCountdown')).toBeHidden();
+  expect(await page.evaluate(()=>window.digits)).toEqual(['3','2','1','0']);
+  await expect(q('#raceHud')).toHaveAttribute('data-next','start');
+  await expect(q('#raceTime')).not.toHaveText('00:00.000');
+  await page.keyboard.press('Escape');
+  await expect(q('#menu')).toBeVisible();
+  const elapsed = () => page.evaluate(()=>window.__sim.timer.elapsed);
+  const paused = await elapsed();
+  await page.waitForTimeout(500);
+  expect(await elapsed()).toBe(paused);
+  await page.keyboard.press('Escape');
+  await expect.poll(elapsed).toBeGreaterThan(paused);
+  await page.keyboard.press('f');
+  await page.waitForFunction(()=>window.__sim.quad.armed);
+  await page.keyboard.down('w');
+  await expect(q('#raceHud')).toHaveAttribute('data-next','done',{timeout:45000});
+  await page.keyboard.up('w');
+  const end = await elapsed();
+  const splits = await page.evaluate(()=>window.__sim.timer.splits);
+  expect(splits).toHaveLength(3);
+  expect(splits[0]).toBeGreaterThan(paused);
+  expect(splits[1]).toBeGreaterThan(splits[0]);
+  expect(splits[2]).toBeGreaterThan(splits[1]);
+  expect(splits[2]).toBe(end);
+  await page.waitForTimeout(400);
+  expect(await elapsed()).toBe(end);
+  await page.keyboard.press('r');
+  await expect(q('#raceCountdown')).toHaveText('3');
+  await expect(q('#raceTime')).toHaveText('00:00.000');
+  await expect(q('#raceHud')).toHaveAttribute('data-next','start');
+  expect(await page.evaluate(()=>localStorage.getItem('quadro.editor.v1.draft'))).toBe('unchanged');
+  await page.keyboard.press('Escape');
+  await q('#qf-home').click();
+  await expect(q('#btn-start')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('Спринт · расстояние и сторона входа считаются от дрона в FPV, Chase и LOS', async ({page}) => {
+  await page.setViewportSize({width:840,height:510});
+  await page.addInitScript(() => {
+    localStorage.setItem('fpvsim.settings.v1', JSON.stringify({quality:'low'}));
+    const fill = CanvasRenderingContext2D.prototype.fillText;
+    window.gateHints = {};
+    CanvasRenderingContext2D.prototype.fillText = function(text,...args) {
+      if (this.canvas.id==='guides' && window.__sim) {
+        window.gateHints[window.__sim.rig.mode]=text;
+      }
+      return fill.call(this,text,...args);
+    };
+  });
+  await page.goto('/');
+  for (const id of ['btn-start','qf-sprint','qf-race','qf-start']) {
+    await page.locator('#'+id).click();
+  }
+  await expect(page.locator('#raceCountdown')).toBeVisible({timeout:60000});
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#menu')).toBeVisible();
+  const remaining = () => page.evaluate(()=>window.__sim.timer.countdown);
+  const frozen = await remaining();
+  await page.waitForTimeout(1150);
+  expect(await remaining()).toBe(frozen);
+  await page.keyboard.press('Escape');
+  for (const mode of ['fpv','chase','los']) {
+    if (mode!=='fpv') await page.keyboard.press('c');
+    await expect.poll(()=>page.evaluate(k=>window.gateHints[k],mode)).toMatch(/^СТАРТ\s+·\s+7 м$/);
+  }
+  await page.keyboard.press('Escape');
+  await page.locator('#set-language-en').check();
+  await page.keyboard.press('r');
+  await expect(page.locator('#raceTarget')).toHaveText('Start');
+  await expect(page.locator('#raceCountdown')).toHaveText('3');
+});

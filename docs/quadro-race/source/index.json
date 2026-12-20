@@ -1,0 +1,834 @@
+[
+  {
+    "id": "01-open-gate",
+    "group": "Open",
+    "title": "Одинарные ворота",
+    "info": "5 × 5 ft  ·  Open",
+    "note": "Квадратный проём до земли. Полосы по бокам и сверху шириной 1 фут. Габарит рамы 7 × 6 футов.",
+    "w": 1.524,
+    "h": 1.524,
+    "ref": "https://www.multigp.com/wp-content/uploads/2018/07/multigp-drone-racing-course-obstacle-5x5-gate.jpg",
+    "bounds_m": [
+      2.14882,
+      1.8288,
+      0.03499
+    ],
+    "decals": [
+      "side-304.8x1524-left.svg",
+      "side-304.8x1524-right.svg",
+      "top-2133.6x304.8.svg"
+    ]
+  },
+  {
+    "id": "02-open-double",
+    "group": "Open",
+    "title": "Двойные ворота",
+    "info": "5 × 5 ft  ·  2 яруса",
+    "note": "Два одинаковых проёма один над другим. Верхний начинается в 6 футах от земли. Высота сборки 12 футов.",
+    "w": 1.524,
+    "h": 1.524,
+    "ref": "https://www.multigp.com/wp-content/uploads/2018/07/multigp-drone-racing-course-obstacle-5x5-tower-double-gate.jpg",
+    "bounds_m": [
+      2.14882,
+      3.6576,
+      0.03499
+    ],
+    "decals": [
+      "side-304.8x1524-left.svg",
+      "side-304.8x1524-right.svg",
+      "top-2133.6x304.8.svg"
+    ]
+  },
+  {
+    "id": "03-open-ladder",
+    "group": "Open",
+    "title": "Лестница",
+    "info": "5 × 5 ft  ·  3 яруса",
+    "note": "Три проёма с шагом по высоте 6 футов. Полная высота конструкции 18 футов.",
+    "w": 1.524,
+    "h": 1.524,
+    "ref": "https://www.multigp.com/wp-content/uploads/2018/07/multigp-drone-racing-course-obstacle-5x5-ladder.jpg",
+    "bounds_m": [
+      2.14882,
+      5.4864,
+      0.03499
+    ],
+    "decals": [
+      "side-304.8x1524-left.svg",
+      "side-304.8x1524-right.svg",
+      "top-2133.6x304.8.svg"
+    ]
+  },
+  {
+    "id": "04-open-tower",
+    "group": "Open",
+    "title": "Башня",
+    "info": "5 × 5 ft  ·  опоры 5 ft",
+    "note": "Под нижней панелью остаётся 5 футов. Проём расположен между отметками 6 и 11 футов.",
+    "w": 1.524,
+    "h": 1.524,
+    "ref": "https://www.multigp.com/wp-content/uploads/2018/07/multigp-drone-racing-course-obstacle-5x5-tower.jpg",
+    "bounds_m": [
+      2.15859,
+      3.6576,
+      0.04173
+    ],
+    "decals": [
+      "top-2133.6x304.8.svg",
+      "side-304.8x1524-left.svg",
+      "side-304.8x1524-right.svg"
+    ]
+  },
+  {
+    "id": "05-open-flag-right",
+    "group": "Open",
+    "title": "Ворота с флагом справа",
+    "info": "5 × 5 ft  ·  флаг 1 × 5 ft",
+    "note": "Панель над углом ворот продолжает боковую стойку. Общая высота 11 футов.",
+    "w": 1.524,
+    "h": 1.524,
+    "ref": "https://www.multigp.com/wp-content/uploads/2023/03/gateflag.png",
+    "bounds_m": [
+      2.15188,
+      3.35463,
+      0.04471
+    ],
+    "decals": [
+      "side-304.8x1524-left.svg",
+      "side-304.8x1524-right.svg",
+      "top-2133.6x304.8.svg",
+      "flag-304.8x1524.svg"
+    ]
+  },
+  {
+    "id": "06-open-flag-left",
+    "group": "Open",
+    "title": "Ворота с флагом слева",
+    "info": "5 × 5 ft  ·  флаг 1 × 5 ft",
+    "note": "Панель над углом ворот продолжает боковую стойку. Общая высота 11 футов. Зеркальный вариант.",
+    "w": 1.524,
+    "h": 1.524,
+    "ref": "https://www.multigp.com/wp-content/uploads/2023/03/gateflag.png",
+    "bounds_m": [
+      2.15188,
+      3.35463,
+      0.04471
+    ],
+    "decals": [
+      "side-304.8x1524-left.svg",
+      "side-304.8x1524-right.svg",
+      "top-2133.6x304.8.svg",
+      "flag-304.8x1524.svg"
+    ]
+  },
+  {
+    "id": "07-open-timing",
+    "group": "Open",
+    "title": "Старт и финиш",
+    "info": "5 × 5 ft  ·  Open",
+    "note": "Обычный проём Open. Шахматная полоса отличает линию отсчёта времени от остальных ворот.",
+    "w": 1.524,
+    "h": 1.524,
+    "ref": "https://shop.multigp.com/shop/?category=racing-gates&sub=standard-chapter-size-5x5",
+    "bounds_m": [
+      2.14882,
+      1.8288,
+      0.03499
+    ],
+    "decals": [
+      "side-304.8x1524-left-timing.svg",
+      "side-304.8x1524-right-timing.svg",
+      "top-2133.6x304.8-timing.svg"
+    ]
+  },
+  {
+    "id": "08-champ-gate",
+    "group": "Champ",
+    "title": "Чемпионские ворота",
+    "info": "7 × 6 ft  ·  Champ",
+    "note": "Внешний габарит 10 × 8 футов. Боковые панели по 1,5 фута, верхняя высотой 2 фута.",
+    "w": 2.1336,
+    "h": 1.8288,
+    "ref": "https://www.multigp.com/wp-content/uploads/2018/07/multigp-drone-racing-course-obstacle-7x6-gate.jpg",
+    "bounds_m": [
+      3.06322,
+      2.4384,
+      0.0351
+    ],
+    "decals": [
+      "side-457.2x1828.8-left.svg",
+      "side-457.2x1828.8-right.svg",
+      "top-3048x609.6.svg"
+    ]
+  },
+  {
+    "id": "09-champ-tower",
+    "group": "Champ",
+    "title": "Высокая башня",
+    "info": "7 × 6 ft  ·  опоры 6 ft",
+    "note": "Высота стоек под нижней панелью 6 футов. Нижний край проёма в 8 футах от земли, верхний в 14.",
+    "w": 2.1336,
+    "h": 1.8288,
+    "ref": "https://www.multigp.com/wp-content/uploads/2018/07/multigp-drone-racing-course-obstacle-7x6-tower.jpg",
+    "bounds_m": [
+      3.07299,
+      4.8768,
+      0.04184
+    ],
+    "decals": [
+      "top-3048x609.6.svg",
+      "side-457.2x1828.8-left.svg",
+      "side-457.2x1828.8-right.svg"
+    ]
+  },
+  {
+    "id": "10-champ-double",
+    "group": "Champ",
+    "title": "Двойные ворота",
+    "info": "7 × 6 ft  ·  2 яруса",
+    "note": "Два одинаковых проёма с шагом по высоте 8 футов. Высота конструкции 16 футов.",
+    "w": 2.1336,
+    "h": 1.8288,
+    "ref": "https://www.multigp.com/wp-content/uploads/2018/07/multigp-drone-racing-course-obstacle-7x6-tower-double-gate.jpg",
+    "bounds_m": [
+      3.06322,
+      4.8768,
+      0.0351
+    ],
+    "decals": [
+      "side-457.2x1828.8-left.svg",
+      "side-457.2x1828.8-right.svg",
+      "top-3048x609.6.svg"
+    ]
+  },
+  {
+    "id": "11-champ-ladder",
+    "group": "Champ",
+    "title": "Лестница",
+    "info": "7 × 6 ft  ·  3 яруса",
+    "note": "Три проёма для последовательного прохода вверх или вниз. Высота 24 фута.",
+    "w": 2.1336,
+    "h": 1.8288,
+    "ref": "https://www.multigp.com/wp-content/uploads/2018/07/multigp-drone-racing-course-obstacle-7x6-ladder.jpg",
+    "bounds_m": [
+      3.06322,
+      7.3152,
+      0.0351
+    ],
+    "decals": [
+      "side-457.2x1828.8-left.svg",
+      "side-457.2x1828.8-right.svg",
+      "top-3048x609.6.svg"
+    ]
+  },
+  {
+    "id": "12-champ-topless",
+    "group": "Champ",
+    "title": "Открытая лестница",
+    "info": "7 × 6 ft  ·  без верхней панели",
+    "note": "Два закрытых яруса и две боковые панели наверху. Общая высота 22 фута, у последнего прохода нет верхней границы.",
+    "w": 2.1336,
+    "h": 1.8288,
+    "ref": "https://www.multigp.com/wp-content/uploads/2018/07/multigp-drone-racing-course-obstacle-7x6-ladder-topless.jpg",
+    "bounds_m": [
+      3.06322,
+      6.7056,
+      0.0351
+    ],
+    "decals": [
+      "side-457.2x1828.8-left.svg",
+      "side-457.2x1828.8-right.svg",
+      "top-3048x609.6.svg"
+    ]
+  },
+  {
+    "id": "13-champ-dive",
+    "group": "Champ",
+    "title": "Пикирование",
+    "info": "7 × 6 ft  ·  Dive Gate",
+    "note": "Наклонная рама 10 × 10 футов. Высоты опор 15 и 12 футов дают расчётный наклон 17,46°. Передние стойки вынесены на 2 фута в стороны.",
+    "w": 2.1336,
+    "h": 1.8288,
+    "ref": "https://www.multigp.com/wp-content/uploads/2018/07/multigp-drone-racing-course-obstacle-7x6-dive-gate.jpg",
+    "bounds_m": [
+      4.31536,
+      4.59608,
+      2.95577
+    ],
+    "decals": [
+      "top-3048x609.6.svg",
+      "side-457.2x1828.8-left.svg",
+      "side-457.2x1828.8-right.svg"
+    ]
+  },
+  {
+    "id": "14-champ-launch",
+    "group": "Champ",
+    "title": "Вертикальный взлёт",
+    "info": "7 × 6 ft  ·  Launch Gate",
+    "note": "Рама 10 × 10 футов на четырёх опорах высотой 15 футов. Вход снизу, панель горизонтальная.",
+    "w": 2.1336,
+    "h": 1.8288,
+    "ref": "https://www.multigp.com/wp-content/uploads/2018/07/multigp-drone-racing-course-obstacle-7x6-launch-gate.jpg",
+    "bounds_m": [
+      3.09616,
+      4.59608,
+      3.09616
+    ],
+    "decals": [
+      "top-3048x609.6.svg",
+      "side-457.2x1828.8-left.svg",
+      "side-457.2x1828.8-right.svg"
+    ]
+  },
+  {
+    "id": "15-champ-split-s",
+    "group": "Champ",
+    "title": "Разворот Split-S",
+    "info": "7 × 6 ft  ·  2 флага",
+    "note": "Флаги стоят на 1,5 фута дальше и на 1,5 фута в стороны от внешних углов. Проход через верх с возвратом в ворота.",
+    "w": 2.1336,
+    "h": 1.8288,
+    "ref": "https://www.multigp.com/wp-content/uploads/2018/07/multigp-drone-racing-course-obstacle-7x6-gate-split-s.jpg",
+    "bounds_m": [
+      5.46335,
+      4.5885,
+      0.50897
+    ],
+    "decals": [
+      "side-457.2x1828.8-left.svg",
+      "side-457.2x1828.8-right.svg",
+      "top-3048x609.6.svg",
+      "flag-749.8296326x3962.4-plume.svg"
+    ]
+  },
+  {
+    "id": "16-champ-offset90",
+    "group": "Champ",
+    "title": "Поворот на 90°",
+    "info": "7 × 6 ft  ·  Offset 90",
+    "note": "Башня и нижние ворота образуют прямой угол. Вход через верхний проём, выход через нижний.",
+    "w": 2.1336,
+    "h": 1.8288,
+    "ref": "https://www.multigp.com/wp-content/uploads/2018/07/multigp-drone-racing-course-obstacle-7x6-gate-tower-offset90.jpg",
+    "bounds_m": [
+      3.09218,
+      4.8768,
+      3.07299
+    ],
+    "decals": [
+      "side-457.2x1828.8-left.svg",
+      "side-457.2x1828.8-right.svg",
+      "top-3048x609.6.svg"
+    ]
+  },
+  {
+    "id": "17-champ-timing",
+    "group": "Champ",
+    "title": "Старт и финиш",
+    "info": "7 × 6 ft  ·  Champ",
+    "note": "Полноразмерная стартовая рама с контрастной шахматной разметкой для чемпионской трассы.",
+    "w": 2.1336,
+    "h": 1.8288,
+    "ref": "https://shop.multigp.com/shop/?category=racing-gates&sub=championship-7x6",
+    "bounds_m": [
+      3.06322,
+      2.4384,
+      0.0351
+    ],
+    "decals": [
+      "side-457.2x1828.8-left-timing.svg",
+      "side-457.2x1828.8-right-timing.svg",
+      "top-3048x609.6-timing.svg"
+    ]
+  },
+  {
+    "id": "18-hurdle-flags",
+    "group": "Барьеры",
+    "title": "Барьер с флагами",
+    "info": "10 × 5 ft  ·  2 флага",
+    "note": "Размер указан для сплошного полотна. Два флага отмечают края препятствия, смещение по каждой оси 1,5 фута.",
+    "w": 3.048,
+    "h": 1.524,
+    "ref": "https://www.multigp.com/wp-content/uploads/2018/07/multigp-drone-racing-course-obstacle-hurdle.jpg",
+    "bounds_m": [
+      5.46335,
+      4.5885,
+      0.50589
+    ],
+    "decals": [
+      "wall-3048x1524.svg",
+      "flag-749.8296326x3962.4-plume.svg"
+    ]
+  },
+  {
+    "id": "19-super-hurdle-flags",
+    "group": "Барьеры",
+    "title": "Супербарьер с флагами",
+    "info": "20 × 10 ft  ·  2 флага",
+    "note": "Размер указан для сплошного полотна. Два флага отмечают края препятствия, смещение по каждой оси 1,5 фута.",
+    "w": 6.096,
+    "h": 3.048,
+    "ref": "https://www.multigp.com/wp-content/uploads/2018/07/multigp-drone-racing-course-obstacle-super-hurdle.jpg",
+    "bounds_m": [
+      8.51135,
+      4.5885,
+      0.50595
+    ],
+    "decals": [
+      "wall-6096x3048.svg",
+      "flag-749.8296326x3962.4-plume.svg"
+    ]
+  },
+  {
+    "id": "20-h-hurdle-right",
+    "group": "Барьеры",
+    "title": "h-барьер с флагом справа",
+    "info": "10 × 5 ft  ·  флаг 1 × 5 ft",
+    "note": "Вертикальное полотно над краем барьера увеличивает общую высоту до 10 футов.",
+    "w": 3.048,
+    "h": 1.524,
+    "ref": "https://www.multigp.com/wp-content/uploads/2023/03/hurdle-flag.png",
+    "bounds_m": [
+      3.06628,
+      3.04983,
+      0.04471
+    ],
+    "decals": [
+      "wall-3048x1524.svg",
+      "flag-304.8x1524.svg"
+    ]
+  },
+  {
+    "id": "21-h-hurdle-left",
+    "group": "Барьеры",
+    "title": "h-барьер с флагом слева",
+    "info": "10 × 5 ft  ·  флаг 1 × 5 ft",
+    "note": "Вертикальное полотно над краем барьера увеличивает общую высоту до 10 футов. Зеркальный вариант.",
+    "w": 3.048,
+    "h": 1.524,
+    "ref": "https://www.multigp.com/wp-content/uploads/2023/03/hurdle-flag.png",
+    "bounds_m": [
+      3.06628,
+      3.04983,
+      0.04471
+    ],
+    "decals": [
+      "wall-3048x1524.svg",
+      "flag-304.8x1524.svg"
+    ]
+  },
+  {
+    "id": "22-hurdle",
+    "group": "Барьеры",
+    "title": "Барьер без флагов",
+    "info": "10 × 5 ft  ·  полотно",
+    "note": "Отдельное полотно с опорами. Используйте для свободной компоновки с флагами и воротами.",
+    "w": 3.048,
+    "h": 1.524,
+    "ref": "https://www.multigp.com/wp-content/uploads/2018/07/multigp-drone-racing-course-obstacle-hurdle.jpg",
+    "bounds_m": [
+      3.06322,
+      1.524,
+      0.03202
+    ],
+    "decals": [
+      "wall-3048x1524.svg"
+    ]
+  },
+  {
+    "id": "23-super-hurdle",
+    "group": "Барьеры",
+    "title": "Супербарьер без флагов",
+    "info": "20 × 10 ft  ·  полотно",
+    "note": "Отдельное полотно с опорами. Используйте для свободной компоновки с флагами и воротами.",
+    "w": 6.096,
+    "h": 3.048,
+    "ref": "https://www.multigp.com/wp-content/uploads/2018/07/multigp-drone-racing-course-obstacle-super-hurdle.jpg",
+    "bounds_m": [
+      6.11122,
+      3.048,
+      0.03208
+    ],
+    "decals": [
+      "wall-6096x3048.svg"
+    ]
+  },
+  {
+    "id": "24-feather-flag",
+    "group": "Флаги",
+    "title": "Флаг-перо",
+    "info": "длина шеста 5 м",
+    "note": "Гибкий флагшток длиной 5 м. Высота с учётом изгиба около 4,57 м. Выкройка полотна разработана для симулятора.",
+    "w": 0,
+    "h": 0,
+    "ref": "https://shop.multigp.com/shop/drone-racing-flag-fabric/",
+    "bounds_m": [
+      0.76935,
+      4.5885,
+      0.08855
+    ],
+    "decals": [
+      "flag-749.8296326x3962.4-plume.svg"
+    ]
+  },
+  {
+    "id": "25-square-flag",
+    "group": "Флаги",
+    "title": "Прямоугольный флаг",
+    "info": "8 ft  ·  полотно",
+    "note": "Высота полотна 8 футов. Для симулятора выбрана ширина 1 фут, нижний край приподнят на 0,5 фута.",
+    "w": 0.3048,
+    "h": 2.4384,
+    "ref": "https://shop.multigp.com/shop/8ft-drone-racing-square-flag/",
+    "bounds_m": [
+      0.31895,
+      2.59263,
+      0.03908
+    ],
+    "decals": [
+      "flag-304.8x2438.4.svg"
+    ]
+  },
+  {
+    "id": "26-gq-flag",
+    "group": "Флаги",
+    "title": "Отдельный флаг GQ",
+    "info": "1 × 5 ft  ·  верх на 8 ft",
+    "note": "Минимальные размеры для квалификации 2022 года. Нижний край полотна на высоте 3 футов.",
+    "w": 0.3048,
+    "h": 1.524,
+    "ref": "https://www.multigp.com/wp-content/uploads/2022/03/2022-MultiGP-GQ-track-official-diagram-imperial.pdf",
+    "bounds_m": [
+      0.31895,
+      2.44023,
+      0.03908
+    ],
+    "decals": [
+      "flag-304.8x1524.svg"
+    ]
+  },
+  {
+    "id": "27-flag-extension",
+    "group": "Флаги",
+    "title": "Угловой флаг",
+    "info": "1 × 5 ft  ·  модуль",
+    "note": "Самостоятельная верхняя секция для угла ворот или барьера. Основание совпадает с нижним краем полотна.",
+    "w": 0.3048,
+    "h": 1.524,
+    "ref": "https://www.multigp.com/multigp-drone-race-course-obstacles/",
+    "bounds_m": [
+      0.31547,
+      1.52583,
+      0.0356
+    ],
+    "decals": [
+      "flag-304.8x1524.svg"
+    ]
+  },
+  {
+    "id": "28-whoop-class",
+    "group": "Другие классы",
+    "title": "Whoop · класс",
+    "info": "30 × 30″",
+    "note": "Проём по таблице классов. Ширина панелей в модели 3 дюйма. Версия из магазина с проёмом 25 дюймов приведена отдельно.",
+    "w": 0.762,
+    "h": 0.762,
+    "ref": "https://www.multigp.com/class-specifications/",
+    "bounds_m": [
+      0.92308,
+      0.8382,
+      0.02065
+    ],
+    "decals": [
+      "side-76.2x762-left.svg",
+      "side-76.2x762-right.svg",
+      "top-914.4x76.2.svg"
+    ]
+  },
+  {
+    "id": "29-whoop-gate",
+    "group": "Другие классы",
+    "title": "Whoop · серийные",
+    "info": "25 × 25″",
+    "note": "Серийный комплект. Полоса сверху 31 × 3 дюйма, боковые панели 3 × 25 дюймов.",
+    "w": 0.635,
+    "h": 0.635,
+    "ref": "https://shop.multigp.com/shop/whoop-standard-drone-racing-gate-31-x-25/",
+    "bounds_m": [
+      0.79608,
+      0.7112,
+      0.02068
+    ],
+    "decals": [
+      "side-76.2x635-left.svg",
+      "side-76.2x635-right.svg",
+      "top-787.4x76.2.svg"
+    ]
+  },
+  {
+    "id": "30-whoop-timing",
+    "group": "Другие классы",
+    "title": "Whoop · старт и финиш",
+    "info": "25 × 25″",
+    "note": "Стартовый вариант серийных ворот с панелями шириной 3 дюйма.",
+    "w": 0.635,
+    "h": 0.635,
+    "ref": "https://shop.multigp.com/shop/?category=racing-gates&sub=whoop-31-by-25",
+    "bounds_m": [
+      0.79608,
+      0.7112,
+      0.02068
+    ],
+    "decals": [
+      "side-76.2x635-left-timing.svg",
+      "side-76.2x635-right-timing.svg",
+      "top-787.4x76.2-timing.svg"
+    ]
+  },
+  {
+    "id": "31-micro-wide",
+    "group": "Другие классы",
+    "title": "Micro · серийные",
+    "info": "48 × 40″",
+    "note": "Проём из каталога MultiGP шире, чем выше. Для модели выбраны полосы шириной 6 дюймов.",
+    "w": 1.2192,
+    "h": 1.016,
+    "ref": "https://shop.multigp.com/shop/micro-sized-drone-racing-gate-top/",
+    "bounds_m": [
+      1.53922,
+      1.1684,
+      0.03411
+    ],
+    "decals": [
+      "side-152.4x1016-left.svg",
+      "side-152.4x1016-right.svg",
+      "top-1524x152.4.svg"
+    ]
+  },
+  {
+    "id": "32-micro-tall",
+    "group": "Другие классы",
+    "title": "Micro · вертикальные",
+    "info": "40 × 48″",
+    "note": "Вариант по порядку сторон из таблицы классов. Полосы шириной 6 дюймов выбраны для модели.",
+    "w": 1.016,
+    "h": 1.2192,
+    "ref": "https://www.multigp.com/class-specifications/",
+    "bounds_m": [
+      1.33602,
+      1.3716,
+      0.03412
+    ],
+    "decals": [
+      "side-152.4x1219.2-left.svg",
+      "side-152.4x1219.2-right.svg",
+      "top-1320.8x152.4.svg"
+    ]
+  },
+  {
+    "id": "33-micro-timing",
+    "group": "Другие классы",
+    "title": "Micro · старт и финиш",
+    "info": "48 × 40″",
+    "note": "Горизонтальный вариант со стартовой разметкой. Ширина панелей модели 6 дюймов.",
+    "w": 1.2192,
+    "h": 1.016,
+    "ref": "https://shop.multigp.com/shop/?category=racing-gates&sub=micro-48x40",
+    "bounds_m": [
+      1.53922,
+      1.1684,
+      0.03411
+    ],
+    "decals": [
+      "side-152.4x1016-left-timing.svg",
+      "side-152.4x1016-right-timing.svg",
+      "top-1524x152.4-timing.svg"
+    ]
+  },
+  {
+    "id": "34-mega-gate",
+    "group": "Другие классы",
+    "title": "Mega · ворота",
+    "info": "12 × 12 ft",
+    "note": "Крупный квадратный проём. Полосы модели шириной 2 фута.",
+    "w": 3.6576,
+    "h": 3.6576,
+    "ref": "https://shop.multigp.com/shop/mega-size-drone-racing-gate-top-panel/",
+    "bounds_m": [
+      4.89202,
+      4.2672,
+      0.03515
+    ],
+    "decals": [
+      "side-609.6x3657.6-left.svg",
+      "side-609.6x3657.6-right.svg",
+      "top-4876.8x609.6.svg"
+    ]
+  },
+  {
+    "id": "35-mega-timing",
+    "group": "Другие классы",
+    "title": "Mega · старт и финиш",
+    "info": "12 × 12 ft",
+    "note": "Ворота Mega со стартовой разметкой. Для модели выбраны полосы по 2 фута.",
+    "w": 3.6576,
+    "h": 3.6576,
+    "ref": "https://shop.multigp.com/shop/?category=racing-gates&sub=mega-12x12",
+    "bounds_m": [
+      4.89202,
+      4.2672,
+      0.03515
+    ],
+    "decals": [
+      "side-609.6x3657.6-left-timing.svg",
+      "side-609.6x3657.6-right-timing.svg",
+      "top-4876.8x609.6-timing.svg"
+    ]
+  },
+  {
+    "id": "36-mega-utt9",
+    "group": "Другие классы",
+    "title": "Mega · флаги с лентой",
+    "info": "12 × 12 ft  ·  UTT 9",
+    "note": "Допустимая для UTT 9 конструкция из двух флагов и ленты. Пролёт между стойками и высота до нижнего края ленты по 12 футов.",
+    "w": 3.6576,
+    "h": 3.6576,
+    "ref": "https://www.multigp.com/mega-utt-released-and-mega-gates-now-available/",
+    "bounds_m": [
+      5.18781,
+      4.5885,
+      0.08855
+    ],
+    "decals": [
+      "flag-749.8296326x3962.4-plume.svg",
+      "tape-3657.6x73.152.svg"
+    ]
+  },
+  {
+    "id": "37-utt-19",
+    "group": "UTT",
+    "title": "Micro и Whoop · UTT",
+    "info": "19 × 19″",
+    "note": "Малые ворота по правилам Universal Time Trial. Ширину панелей 3 дюйма выбрали для модели.",
+    "w": 0.4826,
+    "h": 0.4826,
+    "ref": "https://www.multigp.com/universal-time-trial-utt/",
+    "bounds_m": [
+      0.64368,
+      0.5588,
+      0.02061
+    ],
+    "decals": [
+      "side-76.2x482.6-left.svg",
+      "side-76.2x482.6-right.svg",
+      "top-635x76.2.svg"
+    ]
+  },
+  {
+    "id": "38-utt-19-timing",
+    "group": "UTT",
+    "title": "UTT · старт и финиш",
+    "info": "19 × 19″",
+    "note": "Вариант для хронометража с проёмом из регламента UTT. Полосы по 3 дюйма.",
+    "w": 0.4826,
+    "h": 0.4826,
+    "ref": "https://www.multigp.com/universal-time-trial-utt/",
+    "bounds_m": [
+      0.64368,
+      0.5588,
+      0.02061
+    ],
+    "decals": [
+      "side-76.2x482.6-left-timing.svg",
+      "side-76.2x482.6-right-timing.svg",
+      "top-635x76.2-timing.svg"
+    ]
+  },
+  {
+    "id": "39-gq-flag-right",
+    "group": "GQ 2022",
+    "title": "GQ · флаг справа",
+    "info": "5 × 5 ft  ·  отступ 2 ft",
+    "note": "Отдельный флаг размером 1 × 5 футов стоит в 2 футах от края ворот. Верх флага в 8 футах от земли.",
+    "w": 1.524,
+    "h": 1.524,
+    "ref": "https://www.multigp.com/wp-content/uploads/2022/03/2022-MultiGP-GQ-track-official-diagram-imperial.pdf",
+    "bounds_m": [
+      3.05561,
+      2.44023,
+      0.04471
+    ],
+    "decals": [
+      "side-304.8x1524-left.svg",
+      "side-304.8x1524-right.svg",
+      "top-2133.6x304.8.svg",
+      "flag-304.8x1524.svg"
+    ]
+  },
+  {
+    "id": "40-gq-flag-left",
+    "group": "GQ 2022",
+    "title": "GQ · флаг слева",
+    "info": "5 × 5 ft  ·  отступ 2 ft",
+    "note": "Отдельный флаг размером 1 × 5 футов стоит в 2 футах от края ворот. Верх флага в 8 футах от земли.",
+    "w": 1.524,
+    "h": 1.524,
+    "ref": "https://www.multigp.com/wp-content/uploads/2022/03/2022-MultiGP-GQ-track-official-diagram-imperial.pdf",
+    "bounds_m": [
+      3.05561,
+      2.44023,
+      0.04471
+    ],
+    "decals": [
+      "side-304.8x1524-left.svg",
+      "side-304.8x1524-right.svg",
+      "top-2133.6x304.8.svg",
+      "flag-304.8x1524.svg"
+    ]
+  },
+  {
+    "id": "41-gq-combo-right",
+    "group": "GQ 2022",
+    "title": "GQ · барьер справа",
+    "info": "5 × 5 ft  ·  барьер 10 × 5 ft",
+    "note": "Связка по мотивам участка 8–11 квалификации 2022 года. Между флагом и воротами 2 фута. Барьер примыкает к другой стойке. Зеркальная сборка.",
+    "w": 1.524,
+    "h": 1.524,
+    "ref": "https://www.multigp.com/wp-content/uploads/2022/03/2022-MultiGP-GQ-track-official-diagram-imperial.pdf",
+    "bounds_m": [
+      6.10361,
+      2.44023,
+      0.05842
+    ],
+    "decals": [
+      "side-304.8x1524-left.svg",
+      "side-304.8x1524-right.svg",
+      "top-2133.6x304.8.svg",
+      "flag-304.8x1524.svg",
+      "wall-3048x1524.svg"
+    ]
+  },
+  {
+    "id": "42-gq-combo-left",
+    "group": "GQ 2022",
+    "title": "GQ · барьер слева",
+    "info": "5 × 5 ft  ·  барьер 10 × 5 ft",
+    "note": "Связка по мотивам участка 8–11 квалификации 2022 года. Между флагом и воротами 2 фута. Барьер примыкает к другой стойке.",
+    "w": 1.524,
+    "h": 1.524,
+    "ref": "https://www.multigp.com/wp-content/uploads/2022/03/2022-MultiGP-GQ-track-official-diagram-imperial.pdf",
+    "bounds_m": [
+      6.10361,
+      2.44023,
+      0.05842
+    ],
+    "decals": [
+      "side-304.8x1524-left.svg",
+      "side-304.8x1524-right.svg",
+      "top-2133.6x304.8.svg",
+      "flag-304.8x1524.svg",
+      "wall-3048x1524.svg"
+    ]
+  }
+]

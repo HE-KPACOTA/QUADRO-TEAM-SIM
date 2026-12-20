@@ -1,0 +1,159 @@
+import { test, expect } from '@playwright/test';
+
+const errors = new WeakMap();
+
+test.beforeEach(async ({ page }) => {
+  const issues = [];
+  errors.set(page, issues);
+  page.on('pageerror', err => issues.push(err.message));
+  page.on('console', msg => {
+    if (msg.type() === 'error') issues.push(msg.text());
+  });
+  page.on('response', r => {
+    if (r.status() >= 400) issues.push(r.status() + ' ' + r.url());
+  });
+  // Fresh, isolated browser context. Never read or edit the pilot's browser profile.
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('fpvsim.settings.v1')) {
+      localStorage.setItem('fpvsim.settings.v1', JSON.stringify({ quality: 'low', audio: false, language: 'en' }));
+    }
+    Object.defineProperty(navigator, 'getGamepads', {
+      value: () => [null, window.testPad ?? null],
+    });
+  });
+  await page.addInitScript(() => {
+    window.audioStarts = 0;
+    const OriginalAudio = window.AudioContext;
+    window.AudioContext = class extends OriginalAudio {
+      constructor(...args) { super(...args); window.audioStarts++; }
+    };
+  });
+  await page.goto('/');
+  await expect(page.locator('#start-overlay')).toBeVisible();
+  await expect(page.locator('#view')).toBeHidden();
+  await page.locator('#qm-art').evaluate(img => img.decode());
+  expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
+});
+
+test.afterEach(async ({ page }) => {
+  expect(errors.get(page), 'Ошибки страницы, консоли или HTTP').toEqual([]);
+});
+
+async function snapshot(page, info, name) {
+  const path = info.outputPath(name + '.png');
+  await page.screenshot({ path, animations: 'disabled' });
+  info.attachments.push({ name, path, contentType: 'image/png' });
+}
+
+async function start(page, repeat = false) {
+  await page.locator('#btn-start').click();
+  await expect(page.locator('#qf-dialog')).toBeVisible();
+  await expect(page.locator('#qf-start')).toBeEnabled();
+  expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
+  if (repeat) {
+    await page.locator('#qf-start').evaluate(button => { button.click(); button.click(); });
+  } else {
+    await page.locator('#qf-start').click();
+  }
+  await expect.poll(() => page.evaluate(() => (window.__sim?.quad.time ?? 0) > 0),
+    { timeout: 60_000, message: 'Симулятор должен загрузиться и сделать шаг физики' }).toBe(true);
+  await expect(page.locator('#view')).toBeVisible();
+  expect(await page.evaluate(() => window.audioStarts)).toBe(1);
+  expect(await page.evaluate(() => {
+    const { renderer } = window.__sim.rendering;
+    return renderer.info.render.frame > 0 && !renderer.getContext().isContextLost();
+  })).toBe(true);
+  await expect(page.locator('#start-overlay')).toBeHidden();
+  await expect(page.locator('#hud')).toBeVisible();
+  await expect(page.locator('#osd-arm')).toHaveText('DISARMED');
+}
+
+test('Старт, HUD, режимы, камеры, пауза и сброс с клавиатуры', async ({ page }, info) => {
+  await snapshot(page, info, '01-start');
+  await start(page);
+  await expect(page.locator('#osd-mode')).toHaveText('ANGLE');
+  await expect(page.locator('#osd-cam')).toHaveText('FPV');
+  await expect(page.locator('#osd-bottom')).toBeInViewport({ ratio: 1 });
+  const aim = await page.locator('#crosshair').boundingBox();
+  const screen = page.viewportSize();
+  expect(Math.abs(aim.x + aim.width / 2 - screen.width / 2)).toBeLessThan(2);
+  expect(Math.abs(aim.y + aim.height / 2 - screen.height / 2)).toBeLessThan(2);
+  await snapshot(page, info, '02-fpv');
+  for (const mode of ['HOVER', 'ACRO', 'ANGLE']) {
+    await page.keyboard.press('KeyM');
+    await expect(page.locator('#osd-mode')).toHaveText(mode);
+  }
+  for (const cam of ['CHASE', 'LOS', 'FPV']) {
+    await page.keyboard.press('KeyC');
+    await expect(page.locator('#osd-cam')).toHaveText(cam);
+    expect(await page.evaluate(() => window.__sim.rig.active === window.__sim.rendering.camera)).toBe(true);
+  }
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#menu')).toBeVisible();
+  await expect(page.locator('#set-quality')).toHaveValue('low');
+  const simTime = () => page.evaluate(() => window.__sim.quad.time);
+  const paused = await simTime();
+  await snapshot(page, info, '03-menu');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await simTime()).toBe(paused);
+  await expect(page.locator('#set-language-en')).toBeChecked();
+  await page.locator('#set-language-be').check();
+  await expect(page.locator('#pause-heading')).toHaveText('Паўза');
+  await expect(page.locator('#osd-mode')).toHaveText('ВЫРАЎНОЎВАННЕ');
+  await expect(page.locator('#osd-arm')).toHaveText('РУХАВІКІ ВЫКЛ.');
+  await expect(page.locator('#osd-left small')).toHaveText('км/г');
+  await expect(page.locator('#osd-batt')).toHaveText(/\d+,\d В/);
+  await expect(page.locator('#input-device')).toContainText('Клавіятура');
+  await expect(page.locator('#pause-save')).toHaveText('Налады захаваны');
+  await expect(page.locator('#btn-resume')).toHaveText('Працягнуць Esc');
+  await snapshot(page, info, '03-pause-be');
+  await page.locator('#set-language-be').press('ArrowLeft');
+  await expect(page.locator('#set-language-ru')).toBeChecked();
+  await expect(page.locator('#osd-mode')).toHaveText('СТАБИЛИЗАЦИЯ');
+  await expect(page.locator('#set-device')).toContainText('Геймпад не обнаружен');
+  await expect(page.locator('#set-mode')).toHaveValue('angle');
+  expect(await page.evaluate(() => JSON.parse(localStorage['fpvsim.settings.v1']).language)).toBe('ru');
+  await page.locator('#set-language-en').check();
+  await expect(page.locator('#osd-arm')).toHaveText('DISARMED');
+  await expect(page.locator('#osd-mode')).toHaveText('ANGLE');
+  await expect(page.locator('#osd-batt')).toHaveText(/\d+\.\d V/);
+  expect(await simTime()).toBe(paused);
+  await page.locator('#btn-resume').click();
+  await expect(page.locator('#menu')).toBeHidden();
+  await expect.poll(simTime).toBeGreaterThan(paused);
+  await page.keyboard.press('KeyF');
+  await expect(page.locator('#osd-arm')).toHaveText('ARMED');
+  await page.keyboard.press('KeyR');
+  await expect(page.locator('#osd-arm')).toHaveText('DISARMED');
+  expect(await page.evaluate(() => window.__sim.quad.flightTime)).toBe(0);
+});
+
+test('Имитация RC, инверсия, сохранение и возвращение к клавиатуре', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await start(page);
+  await page.evaluate(() => {
+    window.testPad = { id: 'QA simulated RC', connected: true, mapping: '',
+      axes: [0.8, 0, -1, 0, -1, -1, 0, 0], buttons: [] };
+  });
+  await expect(page.locator('#input-device')).toHaveText('QA simulated RC');
+  await expect(page.locator('#osd-mode')).toHaveText('ACRO');
+  const roll = () => page.evaluate(() => window.__sim.input.sticks.roll);
+  await expect.poll(roll).toBeGreaterThan(0.7);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#set-device')).toContainText('RC transmitter');
+  expect(await page.evaluate(() => window.__sim.input.activePresetName)).toBe('gamepadRC');
+  await expect(page.locator('#btn-resume')).toBeInViewport({ ratio: 1 });
+  await page.locator('#inv-roll').check();
+  await expect.poll(roll).toBeLessThan(-0.7);
+  await snapshot(page, info, '04-rc-menu');
+  await page.locator('#btn-resume').click();
+  await page.evaluate(() => { window.testPad = null; });
+  await expect(page.locator('#input-device')).toContainText('Keyboard');
+  await expect.poll(roll).toBe(0);
+  await page.reload();
+  await start(page, true);
+  await expect.poll(() => page.evaluate(() => window.__sim?.config.input.gamepadRC.rollInvert),
+    { timeout: 60_000 }).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#inv-roll')).toBeChecked();
+});

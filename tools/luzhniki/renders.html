@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><title>Лужники · ракурсы</title>
+<style>body{margin:0;background:#061329}</style>
+<canvas id="view"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { config } from '../../src/config.js';
+import { Rendering } from '../../src/render/Renderer.js';
+import { makeStadium } from '../../src/luzhniki/world.js';
+const canvas=document.querySelector('canvas'),scene=new THREE.Scene();
+config.graphics.quality=new URLSearchParams(location.search).get('preset')||'high';
+config.graphics.fpvPass.noise=0;
+const rendering=new Rendering(canvas,scene,config);
+const camera=new THREE.PerspectiveCamera(54,innerWidth/innerHeight,.05,6000);
+const arena=makeStadium('field',config);
+arena.attach(scene,rendering.renderer);
+rendering.setCamera(camera);
+window.arena=arena;
+window.shot=(pos,aim,fov,sec=12)=>{
+  camera.position.set(...pos);
+  camera.lookAt(...aim);
+  camera.fov=fov;
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  arena.update(sec,camera.position);
+  rendering.update(sec,0,false);
+  rendering.render();
+  return canvas.toDataURL('image/jpeg',Number(new URLSearchParams(location.search).get('jpeg'))||.95);
+};
+window.shot([0,114,357],[0,57,0],36);
+</script>

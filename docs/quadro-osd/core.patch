@@ -1,0 +1,415 @@
+diff --git a/src/start.js b/src/start.js
+index 352e953..464dc7e 100644
+--- a/src/start.js
++++ b/src/start.js
+@@ -1,3 +1,4 @@
++import { installOSD } from './osd/editor.js'; // QUADRO-OSD
+ import { config } from './config.js';
+ import { loadSettings } from './ui/Menu.js';
+ import { mountMainMenu } from './ui/MainMenu.js';
+@@ -17,3 +18,5 @@ mountMainMenu(config, async () => {
+     throw error;
+   }
+ });
++
++installOSD(); // QUADRO-OSD
+diff --git a/src/ui/HUD.js b/src/ui/HUD.js
+index 9c7a008..5ac9b67 100644
+--- a/src/ui/HUD.js
++++ b/src/ui/HUD.js
+@@ -1,3 +1,4 @@
++import { updateFlightOSD } from '../osd/flight.js'; // QUADRO-OSD
+ // Betaflight-OSD-style overlay. Text fields update at ~12 Hz to avoid layout
+ // thrash; the input bars update every frame (they're transform-only).
+ 
+@@ -24,6 +25,7 @@ export class HUD {
+   show() { this.el.hud.classList.remove('hidden'); }
+ 
+   update(dt, quad, input, camMode) {
++    updateFlightOSD(dt, quad, input, camMode); // QUADRO-OSD
+     // every-frame: stick bars
+     const s = input.sticks;
+     this.el.barRoll.style.transform = `scaleX(${s.roll.toFixed(3)})`;
+diff --git a/tests/browser/osd.spec.js b/tests/browser/osd.spec.js
+new file mode 100644
+index 0000000..bf7be17
+--- /dev/null
++++ b/tests/browser/osd.spec.js
+@@ -0,0 +1,165 @@
++import { test, expect } from '@playwright/test';
++
++const saved = page => page.evaluate(() => JSON.parse(localStorage.getItem('quadro.osd.v1')));
++const preview = (page, field) => page.locator('#qe-overlay [data-field="' + field + '"]');
++const live = (page, field) => page.locator('#qosd-flight [data-field="' + field + '"]');
++
++test.beforeEach(async ({ page }) => {
++  await page.addInitScript(() => {
++    if (!localStorage.getItem('fpvsim.settings.v1')) {
++      localStorage.setItem('fpvsim.settings.v1', JSON.stringify({
++        quality: 'low', audio: false, language: 'ru', gamepadRC: { pitchInvert: true },
++      }));
++    }
++    Object.defineProperty(navigator, 'getGamepads', { value: () => [] });
++  });
++  await page.goto('/');
++  await page.locator('#qm-options-btn').click();
++  await expect(page.locator('#qe-open')).toHaveAccessibleName('Настройка OSD');
++  await page.locator('#qe-open').click();
++  await expect(page.locator('#qe-dialog')).toBeVisible();
++  expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
++});
++
++test('OSD · три профиля, поиск, сетка, перемещение и отмена правок', async ({ page }) => {
++  const q = key => page.locator('#qe-' + key);
++  await expect(page.locator('#qe-list .qe-row')).toHaveCount(23);
++  await q('search').fill('таЙмер');
++  await expect(page.locator('#qe-list .qe-row:visible')).toHaveCount(2);
++  await q('check-2-timer2').check();
++  await expect(preview(page, 'timer2')).toBeHidden();
++  await q('col2').click();
++  await expect(preview(page, 'timer2')).toBeVisible();
++  await q('on').uncheck();
++  await expect(q('overlay')).toBeHidden();
++  await q('p1').click();
++  await expect(q('on')).toBeChecked();
++  await q('pilot').fill('TRAIN');
++  await q('p0').click();
++  await q('search').clear();
++  await q('grid').check();
++
++  const pilot = preview(page, 'pilot');
++  const box = await pilot.boundingBox(), frame = await q('overlay').boundingBox();
++  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
++  await page.mouse.down();
++  await page.mouse.move(frame.x + frame.width * .31, frame.y + frame.height * .39, { steps: 6 });
++  await page.mouse.up();
++  const pos = () => pilot.evaluate(el => ['--x', '--y'].map(k => parseFloat(el.style.getPropertyValue(k))));
++  expect(await pos()).toEqual([30, 40]);
++  await q('grid').uncheck();
++  await pilot.press('Shift+ArrowRight');
++  expect(await pos()).toEqual([32, 40]);
++  await q('reset').click();
++  expect(await pos()).toEqual([50, 8]);
++  await q('reset').click();
++  expect(await pos()).toEqual([32, 40]);
++
++  await q('save').click();
++  const state = await saved(page);
++  expect(state.profiles.map(p => p.visible.timer2)).toEqual([false, true, true]);
++  expect(state.profiles.map(p => p.enabled)).toEqual([true, true, false]);
++  expect(state.profiles[1].pilot).toBe('TRAIN');
++  expect(state.profiles[0].pos.pilot).toEqual([32, 40]);
++  await q('open').click();
++  await q('pilot').fill('DISCARD');
++  await q('full').click();
++  await page.keyboard.press('Escape');
++  await expect(q('dialog')).toBeVisible();
++  await page.keyboard.press('Escape');
++  await expect(q('dialog')).toBeHidden();
++  await expect(q('open')).toBeFocused();
++  expect(await saved(page)).toEqual(state);
++  await q('open').click();
++  await expect(q('pilot')).toHaveValue(state.profiles[0].pilot);
++});
++
++test('OSD · языки, вертикальный экран, пропорции, предупреждения и таймеры', async ({ page }) => {
++  const q = key => page.locator('#qe-' + key);
++  await q('back').click();
++  expect(await saved(page)).toBeNull();
++  await page.locator('#qm-language-be').check();
++  await expect(q('open')).toHaveAccessibleName('Налады OSD');
++  await page.setViewportSize({ width: 390, height: 844 });
++  await q('open').click();
++  await expect(q('title')).toHaveText('Налады OSD');
++  expect(await q('dialog').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
++  await expect(q('save')).toBeInViewport();
++  await q('back').click();
++  await page.setViewportSize({ width: 1280, height: 720 });
++  await page.locator('#qm-language-en').check();
++  await q('open').click();
++  await expect(q('title')).toHaveText('OSD settings');
++  await q('aspect').selectOption('classic');
++  const frame = await q('overlay').boundingBox();
++  expect(frame.width / frame.height).toBeCloseTo(4 / 3, 2);
++  await q('units').selectOption('imperial');
++  await expect(preview(page, 'speed')).toContainText('53 mph');
++  await q('tab-alarms').click();
++  await q('test').check();
++  await expect(preview(page, 'warning')).toHaveText('LOW VOLTAGE');
++  await q('test').uncheck();
++  await q('tab-timers').click();
++  await q('source1').selectOption('session');
++  await q('prec1').selectOption('2');
++  await q('sec1').fill('120');
++  await expect(preview(page, 'timer1')).toHaveText('02:42.80');
++  await expect(preview(page, 'warning')).toHaveText('TIMER 1');
++  await q('sec1').press('Enter');
++  await expect(q('dialog')).toBeHidden();
++  const { profiles } = await saved(page);
++  expect(profiles[0].timers[0]).toEqual({ source: 'session', prec: 2, alarm: 120 });
++  expect(profiles[0].units).toBe('imperial');
++});
++
++test('OSD · сохранённый профиль в полёте, живая скорость и сброс', async ({ page }) => {
++  test.setTimeout(180_000);
++  const errors = [];
++  page.on('pageerror', e => errors.push(e.message));
++  await page.locator('#qe-p1').click();
++  await page.locator('#qe-pilot').fill('PILOT-42');
++  await page.locator('#qe-check-1-alt').uncheck();
++  await page.locator('#qe-save').click();
++  await page.reload();
++  await page.locator('#qm-options-btn').click();
++  await page.locator('#qe-open').click();
++  await expect(page.locator('#qe-p1')).toHaveAttribute('aria-pressed', 'true');
++  await expect(preview(page, 'pilot')).toHaveText('PILOT-42');
++  await page.locator('#qe-back').click();
++  await page.locator('#qm-done').click();
++  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('fpvsim.settings.v1')).gamepadRC.pitchInvert)).toBe(true);
++  await page.locator('#btn-start').click();
++  await expect(live(page, 'pilot')).toBeVisible({ timeout: 60_000 });
++  await expect(live(page, 'pilot')).toHaveText('PILOT-42');
++  await expect(page.locator('#hud')).toBeHidden();
++  await expect(live(page, 'alt')).toBeHidden();
++  await expect(live(page, 'speed')).toHaveText('0 км/ч');
++  await page.keyboard.press('KeyF');
++  await expect.poll(() => page.evaluate(() => window.__sim.quad.armed)).toBe(true);
++  await page.keyboard.down('KeyW');
++  try {
++    await expect(live(page, 'speed')).toHaveText(/^[1-9]\d* км\/ч$/, { timeout: 60_000 });
++    expect(await page.evaluate(() => window.__sim.quad.speed)).toBeGreaterThan(0);
++  } finally { await page.keyboard.up('KeyW'); }
++  await page.keyboard.press('KeyR');
++  await expect.poll(() => page.evaluate(() => window.__sim.quad.flightTime)).toBe(0);
++  await expect(live(page, 'timer1')).toHaveText('00:00');
++  await expect(live(page, 'speed')).toHaveText('0 км/ч');
++  expect(errors).toEqual([]);
++});
++
++test('OSD · при запрете записи профиль доступен до перезагрузки', async ({ page }) => {
++  await page.evaluate(() => {
++    Storage.prototype.setItem = () => { throw new DOMException('Denied', 'SecurityError'); };
++  });
++  await page.locator('#qe-pilot').fill('SESSION');
++  await page.locator('#qe-save').click();
++  await expect(page.locator('#qm-save')).toContainText('до перезагрузки');
++  expect(await saved(page)).toBeNull();
++  await page.locator('#qe-open').click();
++  await expect(preview(page, 'pilot')).toHaveText('SESSION');
++  await page.reload();
++  await page.locator('#qm-options-btn').click();
++  await page.locator('#qe-open').click();
++  await expect(preview(page, 'pilot')).toHaveText('QUADRO.TEAM');
++});
+diff --git a/tests/unit/osd-settings.test.js b/tests/unit/osd-settings.test.js
+new file mode 100644
+index 0000000..c1e5d52
+--- /dev/null
++++ b/tests/unit/osd-settings.test.js
+@@ -0,0 +1,62 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { KEY, ids, normalize, load, save } from '../../src/osd/settings.js';
++
++test('Три независимых профиля OSD содержат все 23 элемента', () => {
++  const d = normalize();
++  assert.equal(ids.length, 23);
++  assert.equal(new Set(ids).size, ids.length);
++  assert.deepEqual(d.profiles.map(p => p.visible.timer2), [false,true,false]);
++  assert.deepEqual(d.profiles.map(p => p.visible.speed), [true,true,false]);
++  d.profiles[0].pos.speed[0] = 81;
++  d.profiles[0].timers[0].alarm = 50;
++  assert.equal(d.profiles[2].pos.speed[0],12);
++  assert.equal(d.profiles[1].timers[0].alarm,0);
++  assert.deepEqual(normalize(JSON.parse(JSON.stringify(d))),d);
++});
++
++test('Некорректные данные OSD нормализуются без выхода за границы кадра', () => {
++  const d = normalize({active:-1,profiles:[{
++    pilot:'ABCDEFGHIJKLMNOPQRST',scale:900,font:'no',units:'xyz',enabled:'false',
++    visible:{speed:0,alt:false},pos:{speed:[-8,120],alt:[null,Infinity]},
++    timers:[{alarm:-100,prec:3,source:'fake'}],limits:{voltage:80,speed:-50,alt:NaN}
++  }]});
++  const p = d.profiles[0];
++  assert.equal(d.active,0);
++  assert.equal(p.pilot,'ABCDEFGHIJKLMNOP');
++  assert.equal(p.scale,145);
++  assert.equal(p.font,'fpv');
++  assert.equal(p.units,'metric');
++  assert.equal(p.enabled,true);
++  assert.equal(p.visible.alt,false);
++  assert.equal(p.visible.speed,true);
++  assert.deepEqual(p.pos.speed,[0,100]);
++  assert.deepEqual(p.pos.alt,[89,50]);
++  assert.deepEqual(p.timers[0],{source:'flight',alarm:0,prec:0});
++  assert.deepEqual(p.limits,{voltage:16.8,alt:120,speed:0});
++});
++
++test('Первый запуск и битый JSON оставляют HUD игры. Изменения в другом окне подхватываются при следующем запуске', () => {
++  const descriptor = Object.getOwnPropertyDescriptor(globalThis,'localStorage');
++  const db = new Map([['fpvsim.settings.v1','radio']]);
++  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
++    getItem:key=>db.get(key)??null,setItem:(key,value)=>db.set(key,value),
++  }});
++  try {
++    assert.equal(load(),null);
++    db.set(KEY,'{');
++    assert.equal(load(),null);
++    db.set(KEY,'{"version":8,"profiles":[{},{},{}]}');
++    assert.equal(load(),null);
++    const next=normalize({active:2});
++    assert.ok(save(next));
++    next.profiles[2].pilot='CHANGED';
++    assert.notEqual(load().profiles[2].pilot,'CHANGED');
++    db.set(KEY,JSON.stringify(next));
++    assert.equal(load().profiles[2].pilot,'CHANGED');
++    assert.equal(db.get('fpvsim.settings.v1'),'radio');
++  } finally {
++    if(descriptor)Object.defineProperty(globalThis,'localStorage',descriptor);
++    else delete globalThis.localStorage;
++  }
++});
+diff --git a/tests/unit/osd-telemetry.test.js b/tests/unit/osd-telemetry.test.js
+new file mode 100644
+index 0000000..d8636bc
+--- /dev/null
++++ b/tests/unit/osd-telemetry.test.js
+@@ -0,0 +1,138 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { example, sample, readings } from '../../src/osd/telemetry.js';
++
++const profile = {
++  pilot: 'QUADRO', units: 'metric', timers: [
++    {source: 'flight', prec: 0, alarm: 0},
++    {source: 'session', prec: 2, alarm: 0},
++  ], limits: {voltage: 14, alt: 120, speed: 150},
++};
++function state() {
++  const quad = {pos:{x:1,y:2,z:5},quat:{x:0,y:0,z:0,w:1},speed:0,vel:{y:0},
++    flightTime:0,time:0,armed:false,mode:'angle',altitude:.12,motor:0};
++  const input = {sticks:{throttle:0},gamepad:{connected:false}};
++  const track = {};
++  return {quad,input,update: () => sample(quad,input,'fpv',track)};
++}
++const near = (x,y) => assert.ok(Math.abs(x-y)<1e-8, x + ' != ' + y);
++
++test('OSD preview exposes the same twenty-one fields as the simulator', () => {
++  const {values:v, alarms, roll, pitch} = readings(example,profile,'ru');
++  assert.equal(alarms.size,0);
++  assert.equal(v.speed,'86 км/ч');
++  assert.equal(v.alt,'12,4 м');
++  assert.equal(v.mode,'ACRO');
++  assert.equal(v.voltage,'15,6 В');
++  assert.equal(v.cell,'3,90 В');
++  assert.equal(v.timer1,'01:24');
++  assert.equal(v.timer2,'02:42,80');
++  assert.equal(v.heading,'074°');
++  assert.equal(v.pilot,'QUADRO');
++  assert.equal(v.state,'ARMED');
++  assert.equal(v.warning,'');
++  assert.equal(roll,-10);
++  assert.equal(pitch,-18);
++  const live = readings(state().update(),profile,'ru');
++  assert.equal(Object.keys(v).length,21);
++  assert.deepEqual(Object.keys(live.values),Object.keys(v));
++  assert.equal(live.values.speed,'0 км/ч');
++  assert.equal(live.values.mode,'ANGLE');
++  assert.equal(live.values.device,'КЛАВИАТУРА');
++  assert.equal(live.values.battery,'100%');
++});
++
++test('Distances, peak speed and arming duration follow flight, pause, re-arm and reset', () => {
++  const {quad:q,update} = state();
++  update();
++  Object.assign(q,{armed:true, time:2, flightTime:.97, speed:7,pos:{x:4,y:14,z:9}});
++  const s=update();
++  near(s.home,5);
++  near(s.distance,13);
++  near(s.maxSpeed,7);
++  near(s.armed,.97);
++  assert.deepEqual(s,update());
++  q.armed=false;
++  q.time=9;
++  near(update().armed,.97);
++  Object.assign(q,{armed:true,speed:5,flightTime:1.55,time:10});
++  const t=update();
++  near(t.armed,.58);
++  near(t.flight,1.55);
++  near(t.maxSpeed,7);
++  near(t.session,10);
++  const timers=[{source:'armed',prec:1,alarm:0},{source:'flight',prec:2,alarm:1.55}];
++  const r=readings(t,{...profile,timers},'en');
++  assert.equal(r.values.timer1,'00:00.5');
++  assert.equal(r.values.timer2,'00:01.55');
++  assert.equal(r.values.warning,'TIMER 2');
++  Object.assign(q,{armed:false,time:12,flightTime:0,pos:{x:-35,y:1,z:30},speed:0});
++  const reset=update();
++  for (const k of ['maxSpeed','distance','home','flight','armed']) near(reset[k],0);
++  near(reset.session,12);
++  Object.assign(q,{armed:true,time:13,flightTime:1,speed:6,pos:{x:-35,y:1,z:36}});
++  near(update().home,6);
++  q.osdReset=1;
++  q.pos.x=-150;
++  near(update().distance,0);
++});
++
++test('Clock truncation, units, charge and alarms are independent', () => {
++  const p={...profile,units:'imperial',limits:{alt:12,speed:85,voltage:15.7},
++    timers:[{source:'flight',prec:2,alarm:59.9},{source:'session',prec:0,alarm:600}]};
++  const r=readings({...example,flight:59.999},p,'en');
++  assert.equal(r.values.timer1,'00:59.99');
++  assert.equal(r.values.alt,'40.7 ft');
++  assert.equal(r.values.speed,'53 mph');
++  assert.equal(r.values.vario,'7.5 ft/s');
++  assert.equal(r.values.warning,'LOW VOLTAGE');
++  assert.deepEqual(r.alarms,new Set(['alt','speed','voltage','cell','battery','timer1','warning']));
++  assert.equal(readings({...example,flight:59.99999999999},p,'en').values.timer1,'01:00.00');
++  const muted = readings({...example,speed:500,alt:5000,voltage:13.6},{...profile,limits:{alt:0,speed:0,voltage:0}},'be');
++  assert.equal(muted.alarms.size,0);
++  assert.equal(muted.values.voltage,'13,6 В');
++  assert.equal(muted.values.speed,'1800 км/г');
++  const {quad:q,update}=state();
++  q.flightTime=120;
++  const resting=update();
++  q.motor=1;
++  near(update().voltage,resting.voltage-.9);
++  near(update().battery,resting.battery);
++  q.flightTime=2000;
++  near(update().battery,0);
++  near(update().voltage,13.6);
++});
++
++test('Angles match simulation frame and headings wrap', () => {
++  const {quad:q,update} = state();
++  const c=Math.SQRT1_2;
++  for (const [x,y,z,w,heading,pitch,roll] of [
++    [0,0,0,1,0,0,0],[0,-c,0,c,90,0,0],[0,c,0,c,270,0,0],
++    [0,0,-.5,Math.sqrt(.75),0,0,60],[.5,0,0,Math.sqrt(.75),0,60,0],
++    [-c,0,0,c,0,-90,0],
++  ]) {
++    q.quat={x,y,z,w};
++    const s=update();
++    near(s.heading,heading);
++    near(s.roll,roll);
++    near(s.pitch,pitch);
++  }
++  assert.equal(readings({...example,heading:359.95},profile,'ru').values.heading,'000°');
++});
++
++test('Active input, low throttle and crash warnings override lower-priority limits', () => {
++  const {quad:q,input,update}=state();
++  input.warn='THROTTLE HIGH';
++  input.gamepad={connected:true,name:'TX16S (Vendor: xxx)'};
++  input.sticks.throttle=.375;
++  q.flightTime=400;
++  const live=readings(update(),profile,'ru');
++  assert.equal(live.values.device,'TX16S');
++  assert.equal(live.values.throttle,'38%');
++  assert.equal(live.values.warning,'СБРОСЬ ГАЗ');
++  assert.ok(live.alarms.has('voltage'));
++  q.crashed=true;
++  const crashed=readings(update(),profile,'en');
++  assert.equal(crashed.values.warning,'CRASH (R)');
++  assert.ok(crashed.alarms.has('state'));
++});

@@ -1,0 +1,2662 @@
+diff --git a/docs/cycles/007-sitl-only.md b/docs/cycles/007-sitl-only.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..8ff1830c4388f8de3f9b0188e77466f485cd2de9
+--- /dev/null
++++ b/docs/cycles/007-sitl-only.md
+@@ -0,0 +1,32 @@
++# 007 · Все полёты проходят через Betaflight SITL
++
++## Plan
++
++В предыдущей сборке существовал выбор между QUADRO Classic и SITL. Для всех карт, тренировок и гонок требуется единый полётный контроллер. Сохраняются Three.js, меню, модели, выбранные настройки пульта, клиент macOS и прогресс игрока. Риск — ошибочный старт при занятой прошивке, потере связи или после сброса.
++
++## Build
++
++- src/flight/picker.js, src/betaflight/choice.js и vite.config.js проверяют доступность перед стартом. Предусмотрены явная причина блокировки и повторная проверка.
++- В src/main.js полёт использует FlightLink и FlightState. Координаты, моторы, время и показания для батареи приходят из симулятора с SITL. Клиент отображает данные, обрабатывает ввод, коллизии на границах и тайминг гонки. Клиентский интегратор не вызывается.
++- В src/betaflight/flight.js закрытие сокета, ошибка загрузки и отсутствие продвижения часов в активном полёте останавливают управление. Пауза и сеанс настройки исключены из проверки часов. В tools/betaflight/bridge.mjs после конфигуратора часы ожидают новый ввод с опущенным ARM.
++- Режимы Angle и Acro сохранены. Настройка PID, Rates и OSD доступна в Betaflight Configurator. Прежние профили Classic остаются в хранилище. Старые автономные модули сохранены для тестов и отката.
++- Отдельное окружение tools/betaflight/qa-host.mjs изолирует EEPROM и журналы в тестах.
++
++## Test
++
++| Сценарий | Критерий | Проверка |
++|---|---|---|
++| Обычный полёт | Реальный ARM, тяга, движение, пауза, R, DISARM и MSP BTFL | npm run bf:window |
++| Все профили | Взлёт, телеметрия и настройки FC после нового сеанса | npm run bf:doctor |
++| Ошибка готовности или занятой сеанс | Старт заблокирован, есть повтор | tests/browser/tuning.spec.js |
++| Обрыв связи или остановка часов | Тяга обнулена, перехода на Classic нет | tests/browser/sitl-only.spec.js |
++| Карты и гонки | Приглашение, отсчёт и таймер по часам симуляции | npm run qa |
++| Физическая аппаратура | TX16S по USB, калибровка и CH5/CH6 на Mac | PENDING на целевом компьютере |
++
++## Review
++
++Проверены пути запуска, повторный вход, защита от устаревших кадров и сохранение EEPROM. В ревью выявлен риск зависания с открытым сокетом. Добавлен таймаут продвижения часов и тест остановки потока. Подробности и ограничения собранного выпуска приведены в docs/quadro-sitl-only/README.md.
++
++## Report
++
++Контрольная среда — Linux, Chromium с программным WebGL и локальной сборкой Betaflight SITL. Показания Gamepad API синтетические. Для клиента на Apple Silicon остаётся PENDING. На Mac проверить ARM при опущенном газе, паузу, R, доступ к Configurator по B, потерю и возврат пульта. Результаты конкретной установки записать отдельно от файлов с контрольными суммами.
+diff --git a/playwright.config.js b/playwright.config.js
+index 601bef7380b1a6d33bf59ee22d6b3f2940ef3e0d..5bdc3136cb4fc28e6048f356d2715120f0a91113 100644
+--- a/playwright.config.js
++++ b/playwright.config.js
+@@ -32,7 +32,8 @@ export default defineConfig({
+     navigationTimeout: 60_000,
+   },
+   webServer: {
+-    command: 'npm run preview -- --host 127.0.0.1 --port 4173 --strictPort',
++    command: 'node tools/betaflight/qa-host.mjs',
++    gracefulShutdown: { signal:'SIGTERM', timeout:18000 },
+     url: origin,
+     timeout: 30_000,
+     reuseExistingServer: false,
+diff --git a/src/betaflight/choice.js b/src/betaflight/choice.js
+index 560a563da4d95fd1a1c6cdfdcbd1d59b33ee163b..078c8e97b41966738c753c84da132668afbe7981 100644
+--- a/src/betaflight/choice.js
++++ b/src/betaflight/choice.js
+@@ -1,52 +1,77 @@
++import './only.css';
++
+ const words = {
+   title:['Полётный контроллер','Палётны кантролер','Flight controller'],
+   wait:['Проверка локального сервера…','Праверка лакальнага сервера…','Checking the local server…'],
+-  unavailable:['Нужен локальный сервер с SITL. В корне игры выполните npm run bf:setup и перезапустите сервер.',
+-    'Патрэбны лакальны сервер з SITL. Выканайце npm run bf:setup і перазапусціце сервер.',
+-    'Local SITL server required. Run npm run bf:setup in the project and restart the server.'],
+-  busy:['Сеанс уже открыт. Закройте его и повторите выбор.','Сеанс ужо адкрыты. Закрыйце яго і паўтарыце выбар.',
+-    'A session is open. Close it and reselect SITL.'],
+-  ready:['P или CH5 — ARM · M или CH6 — Acro / Angle · B — Configurator. Отдельные PID и OSD.',
+-    'P ці CH5 — ARM · M ці CH6 — Acro / Angle · B — Configurator. Асобныя PID і OSD.',
+-    'P or CH5 to arm · M or CH6 for Acro / Angle · B for Configurator. Separate PID and OSD.'],
++  unavailable:['SITL недоступен. В корне игры выполните npm run bf:setup, перезапустите локальный сервер и повторите проверку.',
++    'SITL недаступны. У корані гульні выканайце npm run bf:setup, перазапусціце лакальны сервер і паўтарыце праверку.',
++    'SITL is unavailable. Run npm run bf:setup in the project root, restart the local server and try again.'],
++  busy:['SITL занят. Закройте другой сеанс полёта и повторите проверку.',
++    'SITL заняты. Закрыйце іншы сеанс палёту і паўтарыце праверку.',
++    'SITL is busy. Close the other flight session and try again.'],
++  retry:['Повторить проверку','Паўтарыць праверку','Check again'],
++  ready:['Готов к полёту. P или CH5 — ARM · M или CH6 — Acro / Angle · B — настройка PID в Betaflight Configurator.',
++    'Гатовы да палёту. P ці CH5 — ARM · M ці CH6 — Acro / Angle · B — налады PID у Betaflight Configurator.',
++    'Ready. P or CH5 to arm · M or CH6 for Acro / Angle · B for PID tuning in Betaflight Configurator.'],
+ };
++
+ export function addControllerPicker(root, repaint) {
+-  const box = document.createElement('label');
++  const box = document.createElement('div');
+   box.id = 'qf-controller';
+-  box.innerHTML = '<strong></strong><select id="qf-fc"><option value="classic">QUADRO Classic</option>' +
+-    '<option value="sitl">Betaflight SITL</option></select><small role="status"></small>';
++  box.innerHTML = '<strong></strong><span id="qf-fc">Betaflight SITL</span>' +
++    '<small role="status" id="qf-status"></small>' +
++    '<button type="button" id="qf-retry" aria-describedby="qf-status" hidden></button>';
+   root.querySelector('#qf-msg').before(box);
+-  const select = box.querySelector('select');
++  const retry = box.querySelector('button');
+   const message = box.querySelector('small');
+-  const enabled = () => select.value === 'sitl';
+-  let ticket = 0, info = '';
++  let active = null, info = 'wait';
++
+   function paint() {
+     const lang = {ru:0,be:1,en:2}[document.documentElement.lang] ?? 0;
++    const failed = info === 'unavailable' || info === 'busy';
++    box.dataset.state = info;
+     box.firstChild.textContent = words.title[lang];
+-    message.textContent = words[info]?.[lang] || '';
+-    message.classList.toggle('qf-error', ['unavailable','busy'].includes(info));
+-    root.querySelector('#qt-open').disabled = enabled();
++    message.textContent = words[info][lang];
++    message.classList.toggle('qf-error', failed);
++    retry.textContent = words.retry[lang];
++    retry.disabled = retry.hidden = !failed;
+   }
++
++  function cancel() {
++    active?.abort();
++    active = null;
++    info = 'wait';
++  }
++
+   async function check() {
+-    const request = ++ticket;
+-    info = enabled() ? 'wait' : '';
++    if (!root.open) return false;
++    cancel();
++    const request = new AbortController();
++    active = request;
+     paint();
+     repaint();
+-    if (!enabled()) return;
++    const timer = setTimeout(() => request.abort(), 4000);
+     let status;
+     try {
+       if (['localhost','127.0.0.1','[::1]'].includes(location.hostname)) {
+-        const response = await fetch('/__quadro_bf/status', {cache:'no-store',signal:AbortSignal.timeout(4000)});
++        const response = await fetch('/__quadro_bf/status', {
++          cache:'no-store', signal:request.signal, redirect:'error',
++        });
+         if (response.ok) status = await response.json();
+       }
+-    } catch { /* The same bundle can also be hosted statically. */ }
+-    if (request !== ticket) return;
+-    info = status?.ready !== true ? 'unavailable' : status.busy ? 'busy' : 'ready';
++    } catch { /* Missing bridge, invalid JSON or timeout all block launch. */ }
++    finally { clearTimeout(timer); }
++    if (!root.open || active !== request) return false;
++    active = null;
++    info = request.signal.aborted || status?.ready !== true || typeof status.busy !== 'boolean'
++      ? 'unavailable' : status.busy ? 'busy' : 'ready';
+     paint();
+     repaint();
++    return info === 'ready';
+   }
+-  select.onchange = check;
++
++  retry.onclick = check;
+   document.addEventListener('quadro:language',paint);
+   paint();
+-  return {enabled,check,blocked:() => enabled() && info !== 'ready'};
++  return { check, cancel, blocked:() => info !== 'ready' };
+ }
+diff --git a/src/betaflight/flight.js b/src/betaflight/flight.js
+index 1025e76fe5a84ada1a0d4598f913a48797cbb3a7..7d54c4e6b829670078dfab78b581e860cc4a459d 100644
+--- a/src/betaflight/flight.js
++++ b/src/betaflight/flight.js
+@@ -4,6 +4,7 @@ import { FirmwareOsd } from './osd.js';
+ 
+ const strings = {
+   wait:['Подготовка карты и калибровка…','Падрыхтоўка карты і каліброўка…','Preparing world and calibrating…'],
++  stalled:['Нет новых данных от SITL','Няма новых даных ад SITL','SITL stopped sending flight data'],
+   down:['Сеанс прерван · Esc → Главное меню','Сеанс перарваны · Esc → Галоўнае меню','Disconnected · Esc → Main menu'],
+   unplug:['Пульт отключён · подключите его или R для клавиатуры','Пульт адлучаны · падключыце яго або R для клавіятуры','Controller unplugged · reconnect or R for keyboard'],
+   conf:['B — вернуться к полёту','B — вярнуцца да палёту','B to resume flight'],
+@@ -53,13 +54,20 @@ export class FlightLink {
+   }
+ 
+   fail(detail) {
+-    this.error = String(detail);
++    if (this.error) return;
++    clearTimeout(this.bootTimer);
++    this.error = String(detail || 'SITL offline');
+     this.ready = false;
+     this.radio.reset();
+     this.socket.close();
+     this.quad.armed = false;
+     this.quad.motor = 0;
++    this.quad.fc = this.state = null;
++    this.quad.vel.set(0,0,0);
++    this.quad.omega.set(0,0,0);
+     this.osd.reset();
++    this.banner.style.background = '#ab0017';
++    this.banner.setAttribute('role','alert');
+     this.banner.textContent = 'SITL · '+label('down')+'\n'+this.error;
+   }
+ 
+@@ -69,6 +77,7 @@ export class FlightLink {
+ 
+   reset(spawn,input) {
+     this.radio.reset();
++    this.advancedAt = null;
+     this.config = this.state = null;
+     this.ready = false;
+     this.paused = true;
+@@ -85,6 +94,8 @@ export class FlightLink {
+     const data = encodeWorld(this.world,spawn,this.gen > 0);
+     this.basis = makeFrame(spawn,data.groundOffset);
+     this.gen++;
++    clearTimeout(this.bootTimer);
++    this.bootTimer = setTimeout(() => this.fail('SITL timeout'), 150000);
+     this.payload = {type:'load',drone:this.drone,world:data};
+     this.send(this.payload);
+   }
+@@ -93,9 +104,11 @@ export class FlightLink {
+     const {quad,radio} = this;
+     if (type === 'failure') return this.fail(value);
+     if (type === 'config') {
++      this.advancedAt = null;
+       this.config = value;
+       radio.disarm();
+     } else if (type === 'ready') {
++      clearTimeout(this.bootTimer);
+       this.payload = null;
+       quad.restHeight = value.profile.height;
+       quad.battery = {
+@@ -115,8 +128,12 @@ export class FlightLink {
+         this.restarting = value.timeS + 4.5;
+         radio.disarm();
+       }
++    } else if (type === 'state' && this.ready && value.timeS === this.state.timeS && !value.running && !quad.crashed) {
++      // A pause exactly on the previous sample updates the flag without adding a tick.
++      quad.fc = this.state = value;
+     } else if (type === 'state' && this.ready && value.timeS > this.state.timeS && !quad.crashed) {
+       const dt = value.timeS - this.state.timeS;
++      this.advancedAt = performance.now();
+       this.state = value;
+       applySample(quad,value,this.basis,dt);
+       if (this.world.outside?.(quad.pos)) {
+@@ -135,6 +152,7 @@ export class FlightLink {
+   pauseNow() {
+     if (!this.ready || this.config) return;
+     this.paused = true;
++    this.advancedAt = null;
+     this.send({type:'control',paused:true,loss:this.radio.lost,arm:this.radio.armed,
+       angle:this.quad.mode === 'angle',roll:0,pitch:0,yaw:0,throttle:0});
+   }
+@@ -142,7 +160,12 @@ export class FlightLink {
+   update(input,paused) {
+     if (!this.ready) return;
+     const {quad,radio,state} = this;
++    // Socket activity (OSD, repeated states) alone does not prove that the FC clock moves.
++    const wasPaused = this.paused;
+     this.paused = paused || quad.crashed;
++    const now = performance.now();
++    if (this.paused || this.config || wasPaused || this.advancedAt == null) this.advancedAt = now;
++    if (now - this.advancedAt > 5000) return this.fail(label('stalled'));
+     const packet = radio.sample(input,this.paused);
+     if (!this.config && this.socket.bufferedAmount < 16384) this.send(packet);
+     const down = state.radio?.linkUp !== true;
+diff --git a/src/betaflight/help.css b/src/betaflight/help.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..97b771af5be8dcfdc212ed58e45d54bdc1589708
+--- /dev/null
++++ b/src/betaflight/help.css
+@@ -0,0 +1,25 @@
++#qm-dialog .qe-shortcuts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
++#qm-dialog .qe-shortcuts [data-controller],#qm-dialog #qe-open{
++ background:#df0019;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;
++ border:0;border-radius:7px;letter-spacing:-.03em;padding:13px 8px;min-height:44px;
++ font:750 15px/1.2 system-ui,sans-serif;margin:0
++}
++#qm-dialog #qe-open{margin-top:14px;width:100%}
++#qm-dialog .qe-shortcuts #qe-open{margin:0}
++#qm-dialog #qe-open svg{width:1.28em;height:1.28em;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
++#qm-dialog #qe-open svg:last-child{width:1em}
++#qm-dialog #qe-open:hover,#qm-dialog .qe-shortcuts [data-controller]:hover{background:#bc0617}
++@media(max-width:500px){#qm-dialog .qe-shortcuts{grid-template-columns:1fr}}
++#bf-osd-help {
++  width:min(92vw,480px); max-height:88dvh; margin:auto; padding:24px;
++  background:#fff; color:#18191c; border:0; border-radius:16px;
++  font:500 16px/1.45 system-ui,sans-serif;
++}
++#bf-osd-help::backdrop {background:#0b0c1a99}
++#bf-osd-help h2 {margin:0; font-size:24px}
++#bf-osd-help ol {padding-left:1.55em}
++#bf-osd-help li {margin:12px 0}
++#bf-osd-help button {
++  width:100%; min-height:44px; cursor:pointer; padding:9px 16px;
++  background:#d5061a; color:white; border:0; border-radius:8px; font:750 16px system-ui
++}
+diff --git a/src/betaflight/help.js b/src/betaflight/help.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..455bcf887cf7b097fab52fc8ec1a99187e1bb1b3
+--- /dev/null
++++ b/src/betaflight/help.js
+@@ -0,0 +1,40 @@
++import './help.css';
++
++const copy = {
++  ru: ['Выберите дрон, начните свободный полёт и дождитесь готовности Betaflight. Оставьте моторы выключенными и нажмите B.',
++    'В Betaflight Configurator подключитесь по локальному адресу, который показан в игре. Выберите OSD, PID или Rates и сохраните настройки.',
++    'Отключите Configurator и снова нажмите B для возврата к полёту.', 'Закрыть'],
++  be: ['Выберыце дрон, пачніце свабодны палёт і дачакайцеся гатоўнасці Betaflight. Пакіньце маторы выключанымі і націсніце B.',
++    'У Betaflight Configurator падключыцеся па лакальным адрасе, які паказаны ў гульні. Выберыце OSD, PID або Rates і захавайце налады.',
++    'Адключыце Configurator і зноў націсніце B, каб вярнуцца да палёту.', 'Закрыць'],
++  en: ['Select your drone, start free flight and wait for Betaflight to be ready. Keep the motors disarmed and press B.',
++    'Connect Betaflight Configurator to the local address displayed in the game. Choose OSD, PID or Rates and save the settings.',
++    'Disconnect Configurator and press B again to return to flight.', 'Close'],
++};
++
++export function installHelp() {
++  const section = document.getElementById('qm-options');
++  const launch = document.createElement('button');
++  launch.type = 'button';
++  launch.id = 'qe-open';
++  launch.setAttribute('aria-controls', 'bf-osd-help');
++  launch.setAttribute('aria-haspopup', 'dialog');
++  launch.textContent = 'OSD · PID · Rates';
++  const link = section.querySelector('[data-controller]');
++  const group = document.createElement('div');
++  group.className = 'qe-shortcuts';
++  link.before(group);
++  group.append(link, launch);
++  const help = document.createElement('dialog');
++  help.id = 'bf-osd-help';
++  help.setAttribute('aria-labelledby', 'bf-osd-title');
++  help.innerHTML = '<h2 id="bf-osd-title">Betaflight SITL</h2><ol><li></li><li></li><li></li></ol>' +
++    '<form method="dialog"><button autofocus></button></form>';
++  document.body.append(help);
++  function paint() {
++    const words = copy[document.documentElement.lang] || copy.en;
++    help.querySelectorAll('li,button').forEach((el, i) => { el.textContent = words[i]; });
++  }
++  launch.onclick = () => { paint(); help.showModal(); };
++  document.addEventListener('quadro:language', paint);
++}
+diff --git a/src/betaflight/only.css b/src/betaflight/only.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..8fe8a7e054ca026b1f92fad2c0cddfb56486a183
+--- /dev/null
++++ b/src/betaflight/only.css
+@@ -0,0 +1,11 @@
++#qf-dialog #qf-fc {
++  display:flex; align-items:center; gap:8px; border:0; padding:0;
++  background:none; font-weight:800;
++}
++#qf-fc::before {
++  content:""; width:9px; height:9px; border-radius:50%; background:#808891;
++}
++#qf-controller[data-state=ready] #qf-fc::before { background:#00835a; }
++#qf-controller:is([data-state=busy],[data-state=unavailable]) #qf-fc::before { background:#c90015; }
++#qf-dialog #qf-retry[hidden] { display:none; }
++#qf-dialog #qf-retry { font-size:14px; padding:8px 10px; min-height:38px; }
+diff --git a/src/betaflight/state.js b/src/betaflight/state.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..bd1400706111ae2254ccb2f35869fc796fc31a62
+--- /dev/null
++++ b/src/betaflight/state.js
+@@ -0,0 +1,36 @@
++import { Euler, Quaternion, Vector3 } from 'three';
++
++// Presentation state only. Positions and motors are sampled from SITL in pilot.js.
++// This object has no arm, PID, battery simulation or integration method.
++export class FlightState {
++  constructor(cfg, terrain) {
++    this.cfg = cfg;
++    this.spec = cfg.physics.spec;
++    this.terrain = terrain;
++    this.sitl = true;
++    this.mode = cfg.defaultMode === 'acro' ? 'acro' : 'angle';
++    this.pos = new Vector3();
++    this.vel = new Vector3();
++    this.omega = new Vector3();
++    this.quat = new Quaternion();
++    this.osdReset = 0;
++    this.reset(0, 0, 0, 0);
++  }
++
++  get altitude() { return this.pos.y - this.terrain.getHeight(this.pos.x, this.pos.z); }
++  get speed() { return this.vel.length(); }
++  setRace(active) { this.battery.racing = !!active; }
++
++  reset(x, z, ground, yaw = 0) {
++    this.pos.set(x, ground + (this.restHeight ?? this.cfg.physics.colliderRadius), z);
++    this.quat.setFromEuler(new Euler(0, yaw * Math.PI / 180, 0));
++    this.vel.set(0, 0, 0);
++    this.omega.set(0, 0, 0);
++    this.armed = this.crashed = this.justCrashed = false;
++    this.time = this.flightTime = this.motor = 0;
++    this.fc = null;
++    this.onGround = true;
++    // Block controls until 'ready' supplies this aircraft's actual battery.
++    this.battery = { empty:true, fraction:0, usedMah:0, racing:false };
++  }
++}
+diff --git a/src/flight/picker.js b/src/flight/picker.js
+index b9340b108f16b3d3be390d2b300a9c0603a0cab7..757b11aa4fb7e1a52ae82e14a16b46572af3e2d4 100644
+--- a/src/flight/picker.js
++++ b/src/flight/picker.js
+@@ -1,6 +1,5 @@
+ import './picker.css';
+ import { addControllerPicker } from '../betaflight/choice.js';
+-import { linkGarage } from '../tune/bind.js';
+ import { droneSpec } from '../fleet/specs.js';
+ import { installGarage } from '../fleet/garage.js';
+ import { t } from '../i18n/index.js';
+@@ -131,7 +130,6 @@ export function installPicker(cfg, launch) {
+     </div>`;
+   document.getElementById('start-overlay').append(root);
+   const garage = installGarage(root);
+-  const refreshTune = linkGarage(garage, cfg);
+   const opener = document.getElementById('btn-start');
+   opener.setAttribute('aria-controls', root.id);
+   opener.setAttribute('aria-haspopup','dialog');
+@@ -235,13 +233,22 @@ export function installPicker(cfg, launch) {
+   for (const id of ['free','race']) $(id).onclick = () => { race=id==='race'; paint(); };
+   $('back').onclick = () => { if (!garage.collapseViewer()) root.close(); };
+   root.onclose = () => {
++    if (root.open) return;
++    fc.cancel();
+     root.classList.remove('qf-over');
+     if (pending) select('stock');
+   };
+-  $('start').onclick = () => {
++  $('start').onclick = async () => {
+     if (!root.open || pending || fault || fc.blocked()) return;
++    // A previous status is not a reservation. Recheck and never launch a
++    // different course, pad, or drone if the pilot edits setup while waiting.
++    const request = {doc:choice.doc, race, drone:garage.selected()};
++    const selection = ticket;
++    if (!await fc.check() || !root.open || fc.blocked() || pending || fault) return;
++    if (selection !== ticket || request.doc !== choice.doc ||
++      race !== request.race || request.drone !== garage.selected()) return;
+     root.close();
+-    launch({doc:choice.doc,race,drone:garage.selected(),sitl:fc.enabled()});
++    launch(request);
+   };
+   function localize() {
+     root.querySelectorAll('[data-qf]').forEach(n => n.textContent = text(n.dataset.qf));
+@@ -255,10 +262,8 @@ export function installPicker(cfg, launch) {
+   function open(issue='') {
+     fault = issue || fault;
+     garage.open(!!issue);
+-    if (fc.enabled()) fc.check();
+-    paint();
+-    refreshTune();
+     root.showModal();
++    fc.check();
+     root.scrollTop=0;
+   }
+   opener.addEventListener('click',() => { if (!opener.closest('[inert]') && !root.open) open(); });
+diff --git a/src/flight/session.js b/src/flight/session.js
+index 23017c04610dc577fcdb393b6eef803e98172066..0d9870aa4a7ca556c6957591d242de3645aa5a2c 100644
+--- a/src/flight/session.js
++++ b/src/flight/session.js
+@@ -22,7 +22,7 @@ export async function prepareSession({doc, race, drone, sitl}, cfg) {
+     const { Trials } = await import('../savok/trials.js');
+     const { cityView } = await import('../savok/trialHud.js');
+     const tracks = await addRaceGates(session.world, spec.mm, spec.radius);
+-    if (sitl) for (const track of tracks) track.sitl = true;
++    for (const track of tracks) track.sitl = true;
+     session.trials = new Trials(tracks, spec);
+     session.draw = cityView(session.trials);
+     return session;
+diff --git a/src/main.js b/src/main.js
+index d557206ed2ceae2f1ce966c915d86db794ac6c33..c09e065680e0c3583255fb91249ae772435af859 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -2,21 +2,19 @@ import { controllerText } from './ui/Controller.js';
+ import * as THREE from 'three';
+ import { config } from './config.js';
+ import { World } from './world/World.js';
+-import { Quad } from './physics/Quad.js';
++import { FlightState } from './betaflight/state.js';
+ import { InputManager } from './input/InputManager.js';
+-import { tuneForFlight } from './tune/bind.js';
+ import { configureDrone } from './fleet/specs.js';
+ import { keepDrone } from './fleet/catalog.js';
+ import { DroneModel } from './drone/DroneModel.js';
+ import { CameraRig } from './cameras/CameraRig.js';
+ import { Rendering } from './render/Renderer.js';
+-import { HUD } from './ui/HUD.js';
+ import { FlightLink } from './betaflight/flight.js';
+ import { Menu } from './ui/Menu.js';
+ 
+ // Imported only by the explicit flight action. No game objects exist on the title screen.
+ 
+-export function startFlight(audio, session = null, droneId, sitl = false) {
++export function startFlight(audio, session = null, droneId) {
+   if (!session) configureDrone(config, droneId);
+   const canvas = document.getElementById('view');
+   const scene = new THREE.Scene();
+@@ -25,21 +23,17 @@ export function startFlight(audio, session = null, droneId, sitl = false) {
+   const trials = session?.trials;
+   let timer = session?.timer ?? null;
+   session?.world.attach(scene, rendering.renderer);
+-  const quad = new Quad(config, world.terrain, world.colliders);
+-  quad.mode = config.defaultMode || 'angle';
+-  const link = sitl ? new FlightLink(quad, world, droneId, () => timer) : null;
+-  const input = new InputManager(config, link?.radio ?? quad);
++  const quad = new FlightState(config, world.terrain);
++  const link = new FlightLink(quad, world, droneId, () => timer);
++  const input = new InputManager(config, link.radio);
+   const pad = session?.world?.doc?.list?.find(obj => obj.type === 'pad' && !obj.hidden);
+   const model = new DroneModel(world.textures, droneId, pad);
+-  if (!link) tuneForFlight(quad, model.id);
+   scene.add(model.group);
+   const rig = new CameraRig(config, model.group, world.terrain, model.chaseScale);
+   rendering.setCamera(rig.active);
+-  const hud = link ? null : new HUD();
+-  const PDT = config.physics.dt;
+   let prevArmed = false;
+-  let acc = 0, last = null, boundary = false;
+-  let warmup = !!timer, loadingFrame = 0;
++  let last = null;
++  let loadingFrame = 0;
+ 
+   const spawnGroundY = config.world.plateauHeight + 0.12; // launch pad top
+   let checkpoint = null;
+@@ -52,7 +46,7 @@ export function startFlight(audio, session = null, droneId, sitl = false) {
+     feedbackTimer = setTimeout(() => { box.hidden = true; }, 2200);
+   }
+   function trainingAction(action) {
+-    if (link && (!link.ready || link.config)) return;
++    if (!link.ready || link.config) return;
+     if (action === 'restart') {
+       checkpoint = null;
+       resetDrone();
+@@ -66,17 +60,15 @@ export function startFlight(audio, session = null, droneId, sitl = false) {
+     }
+   }
+   function resetDrone() {
+-    if (link && link.gen && (!link.ready || link.config)) return;
++    if (link.gen && (!link.ready || link.config)) return;
+     const { x, z, ground = spawnGroundY, yaw } = trials?.active?.spawn || checkpoint || session?.world.spawn || config.spawn;
+     quad.reset(x, z, ground, yaw);
+     quad.setRace(!!timer);
+     if (trials) trials.result = null;
+     quad.osdReset = (quad.osdReset ?? 0) + 1;
+-    boundary = false;
+-    acc = 0;
+     last = null;
+     timer?.reset(quad.pos);
+-    link?.reset({x,z,ground,yaw}, input);
++    link.reset({x,z,ground,yaw}, input);
+     rig.setLosPosition(x + 5, ground + 1.75, z + 6);
+   }
+   resetDrone();
+@@ -91,7 +83,6 @@ export function startFlight(audio, session = null, droneId, sitl = false) {
+     onReset: resetDrone,
+   });
+   canvas.classList.remove('hidden');
+-  hud?.show();
+   onResize();
+   requestAnimationFrame(frame);
+ 
+@@ -102,7 +93,7 @@ export function startFlight(audio, session = null, droneId, sitl = false) {
+     // Listen before the keyboard stick handler on window. Never steal the
+     // space bar from a menu, form control, intro, or a suspended tab.
+     document.addEventListener('keydown', event => {
+-      if (link && (!link.ready || link.config)) return;
++      if (!link.ready || link.config) return;
+       if (event.repeat || event.defaultPrevented || event.isComposing ||
+           event.metaKey || event.ctrlKey || event.altKey || event.shiftKey ||
+           menu.open || document.hidden || document.querySelector('dialog[open], #start-overlay:not(.hidden)') ||
+@@ -125,10 +116,10 @@ export function startFlight(audio, session = null, droneId, sitl = false) {
+   // Do not charge a background tab or a paused race.
+   document.addEventListener('visibilitychange', () => {
+     last = null;
+-    if (document.hidden && !link?.config && (link || timer) && !menu.open) menu.show();
+-    if (document.hidden) link?.pauseNow();
++    if (document.hidden && !link.config && !menu.open) menu.show();
++    if (document.hidden) link.pauseNow();
+   });
+-  new MutationObserver(() => { last = null; if (menu.open) link?.pauseNow(); }).observe(menu.root, {
++  new MutationObserver(() => { last = null; if (menu.open) link.pauseNow(); }).observe(menu.root, {
+     attributes: true, attributeFilter: ['open'],
+   });
+ 
+@@ -137,11 +128,14 @@ export function startFlight(audio, session = null, droneId, sitl = false) {
+     if (document.hidden) { last = null; return; }
+     const seconds = last === null ? 0 : Math.max(0, (now - last) / 1000);
+     const dt = Math.min(seconds, 0.1);
+-    last = menu.open || warmup ? null : now;
+-    warmup = false;
++    last = menu.open ? null : now;
+ 
+-    input.update(dt, menu.open || (link && (!link.ready || !!link.config || link.restarting > quad.time)), timer?.counting);
+-    link?.update(input, menu.open || document.hidden);
++    input.update(dt, menu.open || !link.ready || !!link.config || link.restarting > quad.time, timer?.counting);
++    link.update(input, menu.open || document.hidden);
++    if (link.error) {
++      audio.update(dt, quad, true);
++      return;
++    }
+     if (menu.open) {
+       menu.sync();
+       if (menu.controller.open) {
+@@ -151,7 +145,7 @@ export function startFlight(audio, session = null, droneId, sitl = false) {
+     }
+     // Warm up WebGL once per load. Avoid rendering the same city repeatedly
+     // while the local FC is starting, especially during a race restart.
+-    if (link && !link.ready && !menu.open) {
++    if (!link.ready && !menu.open) {
+       if (loadingFrame === link.gen) return;
+       loadingFrame = link.gen;
+     }
+@@ -162,31 +156,6 @@ export function startFlight(audio, session = null, droneId, sitl = false) {
+       rendering.setCamera(rig.active);
+     }
+ 
+-    if (!link && !menu.open && timer?.counting) {
+-      timer.sample(quad.pos, last === null ? 0 : seconds);
+-    } else if (!link && !menu.open && !boundary && last !== null) {
+-      acc += dt;
+-      const steps = Math.min(config.physics.maxSubsteps, Math.floor(acc / PDT));
+-      // Keep physics bounded while measuring all active race time. Sample each
+-      // substep so a fast crossing is credited at the intersection of the plane.
+-      if (!steps) {
+-        quad.advanceBattery(seconds, input.sticks);
+-        if (!quad.crashed && !quad.battery.empty) timer?.sample(quad.pos, seconds);
+-      }
+-      for (let i = 0; i < steps; i++) {
+-        quad.step(PDT, input.sticks, seconds / steps);
+-        acc -= PDT;
+-        if (session && world.outside(quad.pos)) {
+-          boundary = quad.crashed = quad.justCrashed = true;
+-          quad.disarm();
+-          quad.vel.set(0, 0, 0);
+-          break;
+-        }
+-        if (!quad.crashed && !quad.battery.empty) timer?.sample(quad.pos, seconds / steps);
+-      }
+-      if (steps === config.physics.maxSubsteps) acc = 0;
+-    }
+-
+     if (quad.armed !== prevArmed) {
+       audio.armBeep(quad.armed);
+       prevArmed = quad.armed;
+@@ -202,12 +171,11 @@ export function startFlight(audio, session = null, droneId, sitl = false) {
+     world.update(now / 1000, quad.pos);
+     rig.update(dt, quad);
+     rendering.update(now / 1000, quad.speed, rig.mode === 'fpv');
+-    hud?.update(dt, quad, input, rig.mode);
+     audio.update(dt, quad, menu.open);
+ 
+     rendering.render();
+-    link?.osd.update({state:link.state, fpv:rig.mode === 'fpv', paused:menu.open, canvas});
+-    session?.draw?.(canvas, rig.active, quad.pos, quad, menu.open || !!link && (!link.ready || !!link.config));
++    link.osd.update({state:link.state, fpv:rig.mode === 'fpv', paused:menu.open, canvas});
++    session?.draw?.(canvas, rig.active, quad.pos, quad, menu.open || !link.ready || !!link.config);
+   }
+ 
+   // dev/debug hook (used by automated tests too)
+diff --git a/src/start.js b/src/start.js
+index 3a61d70dc806702867571adcd7214d4593fd2a39..ff373a9edfbec5aabac8c62ff53569dfc339c946 100644
+--- a/src/start.js
++++ b/src/start.js
+@@ -1,4 +1,4 @@
+-import { installOSD } from './osd/editor.js'; // QUADRO-OSD
++import { installHelp } from './betaflight/help.js';
+ import { installMusic } from './quadroAudio/index.js';
+ import { config } from './config.js';
+ import { loadSettings } from './ui/Menu.js';
+@@ -23,12 +23,12 @@ mountMainMenu(config, async choice => {
+       }
+     }
+     const { startFlight } = await import('./main.js');
+-    startFlight(audio, session, choice.drone, choice.sitl);
++    startFlight(audio, session, choice.drone);
+   } catch (error) {
+     await audio.ctx?.close().catch(() => {});
+     throw error;
+   }
+ });
+ 
+-installOSD(); // QUADRO-OSD
++installHelp();
+ installMusic();
+diff --git a/src/ui/Menu.js b/src/ui/Menu.js
+index 88be9799f162c0a21c768914a6a37b41d1665654..5d99654df357e8e5181d947c1d2ec00ae666b43f 100644
+--- a/src/ui/Menu.js
++++ b/src/ui/Menu.js
+@@ -4,7 +4,6 @@
+ 
+ import { decimal, normalizeLanguage, t } from '../i18n/index.js';
+ import { installController, controllerText } from './Controller.js';
+-import { linkPause } from '../tune/bind.js';
+ import { bindPauseKeys, paintRange } from './Pause.js';
+ 
+ const STORE_KEY = 'fpvsim.settings.v1';
+@@ -27,7 +26,7 @@ export function loadSettings(cfg) {
+     if (s.camera) Object.assign(cfg.camera, s.camera);
+     if (s.quality) cfg.graphics.quality = s.quality;
+     if (s.audio !== undefined) cfg.audio.enabled = s.audio;
+-    if (s.mode) cfg.defaultMode = s.mode;
++    if (s.mode) cfg.defaultMode = s.mode === 'acro' ? 'acro' : 'angle';
+     if (s.gamepadRC) Object.assign(cfg.input.gamepadRC, s.gamepadRC);
+     if (s.gamepadStandard) Object.assign(cfg.input.gamepadStandard, s.gamepadStandard);
+   } catch (e) {
+@@ -85,7 +84,7 @@ export class Menu {
+ 
+     const save = () => {
+       const note = $('pause-save');
+-      note.dataset.i18n = saveSettings(cfg, quad.sitl ? cfg.defaultMode : quad.mode) ? 'saved' : 'temporary';
++      note.dataset.i18n = saveSettings(cfg, cfg.defaultMode || quad.mode) ? 'saved' : 'temporary';
+       note.textContent = t(note.dataset.i18n);
+       note.hidden = false;
+     };
+@@ -107,19 +106,17 @@ export class Menu {
+ 
+     this.modeSel = $('set-mode');
+     this.modeSel.value = quad.mode;
+-    this.modeSel.addEventListener('change', () => { quad.mode = this.modeSel.value; save(); });
+-
+-    if (quad.sitl) {
+-      for (const option of [...this.modeSel.options]) {
+-        if (!['angle','acro'].includes(option.value)) option.remove();
+-      }
+-      for (const id of ['set-rcrate','set-super','set-expo']) $(id).closest('label').style.display = 'none';
+-      const text = document.createElement('p');
+-      text.style.cssText = 'font:650 14px/1.35 system-ui;margin:12px 0';
+-      text.append('Betaflight SITL · PID / Rates / OSD', document.createElement('br'),
+-        'DISARM → B · Configurator');
+-      this.root.querySelector('.pause-flight h4').after(text);
+-    } else linkPause(cfg, quad, droneId);
++    this.modeSel.addEventListener('change', () => { cfg.defaultMode = quad.mode = this.modeSel.value === 'acro' ? 'acro' : 'angle'; save(); });
++
++    for (const option of [...this.modeSel.options]) {
++      if (!['angle','acro'].includes(option.value)) option.remove();
++    }
++    for (const id of ['set-rcrate','set-super','set-expo']) $(id).closest('label').style.display = 'none';
++    const text = document.createElement('p');
++    text.style.cssText = 'font:650 14px/1.35 system-ui;margin:12px 0';
++    text.append('Betaflight SITL · PID / Rates / OSD', document.createElement('br'),
++      'DISARM → B · Configurator');
++    this.root.querySelector('.pause-flight h4').after(text);
+     bindRange('set-tilt', () => cfg.camera.fpvTilt, (v) => { cfg.camera.fpvTilt = v; rig.applySettings(); });
+     bindRange('set-fov', () => cfg.camera.fpvFov, (v) => { cfg.camera.fpvFov = v; });
+ 
+diff --git a/src/ui/preflight.html b/src/ui/preflight.html
+index 8b421edd3df01fd7048e764f681b863411fc431c..ae2d8339b355085edd708d179a75bcb6a210380d 100644
+--- a/src/ui/preflight.html
++++ b/src/ui/preflight.html
+@@ -30,8 +30,6 @@
+       <select id="qm-mode">
+         <option value="angle" data-i18n="angle"></option>
+         <option value="acro" data-i18n="acro"></option>
+-        <option value="horizon" data-i18n="horizon"></option>
+-        <option value="hover" data-i18n="hover"></option>
+       </select>
+     </label>
+     <label><span data-i18n="quality"></span>
+diff --git a/tests/browser/arm-keys.spec.js b/tests/browser/arm-keys.spec.js
+index f57b96959011e17061b71ba7847eab79c05c7c8d..772a6107354e097d27bb90136a28453c4cf05641 100644
+--- a/tests/browser/arm-keys.spec.js
++++ b/tests/browser/arm-keys.spec.js
+@@ -1,6 +1,8 @@
+ import { test, expect } from '@playwright/test';
++import { waitForFc } from './waitForFc.js';
+ 
+ test('Свободный полёт · клавиша P при выключенном CH5, взлёт и возврат управления тумблеру', async ({ page }) => {
++  test.setTimeout(240_000);
+   const errors = [];
+   page.on('pageerror', err => errors.push(err.message));
+   await page.addInitScript(() => {
+@@ -14,44 +16,57 @@ test('Свободный полёт · клавиша P при выключен
+   });
+   const axis = (i, v) => page.evaluate(([i, v]) => { window.testPad.axes[i] = v; }, [i, v]);
+   const clock = () => page.evaluate(() => window.__sim?.quad.time ?? 0);
+-  const status = page.locator('#osd-arm');
++  const expectArmed = on => expect.poll(() => page.evaluate(value => {
++    const q = window.__sim.quad;
++    return q.armed === value && q.fc?.motorCmd.length === 4 &&
++      q.fc.motorCmd.every(m => value ? m > 0 : m === 0);
++  }, on)).toBe(true);
+   await page.goto('/');
+   await page.locator('#btn-start').click();
++  await page.locator('[data-drone="void"]').click();
+   await page.locator('#qf-sprint').click();
+   await page.locator('#qf-free').click();
++  await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
++  await expect(page.locator('#qf-start')).toBeEnabled();
+   await page.locator('#qf-start').click();
+-  await expect.poll(clock, { timeout: 60_000 }).toBeGreaterThan(0);
+-  await expect(page.locator('#input-device')).toContainText('TX16S');
+-  await expect(status).toHaveCSS('font-family', /QUADRO OSD/);
++  await waitForFc(page);
++  await expect(page.locator('#bf-osd')).toBeVisible();
++  await expect(page.locator('#bf-status')).toContainText('SITL');
++  await expect.poll(() => page.evaluate(() => window.__sim.input.activeDevice)).toContain('TX16S');
++  await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').some(
++    e => e.name.endsWith('/__quadro_bf/font.png')))).toBe(true);
+   expect(await page.evaluate(() => window.__sim.timer)).toBeNull();
+   expect(await page.evaluate(() => window.__sim.input.gamepad.armLevel)).toBe(false);
+-  await expect(status).toHaveText('DISARMED');
++  await expectArmed(false);
+ 
+   await page.keyboard.press('Escape');
+   await expect(page.locator('#menu')).toBeVisible();
++  await page.waitForTimeout(600); // In-flight FC samples.
+   const frozen = await clock();
+   await page.keyboard.press('KeyP');
+   await page.keyboard.press('Escape');
+   await expect.poll(clock).toBeGreaterThan(frozen + 0.1);
+-  await expect(status).toHaveText('DISARMED');
++  await expectArmed(false);
+ 
+   // The keyboard must remain in control for more than one poll of a low CH5.
+   await page.keyboard.press('KeyP');
+-  await expect(status).toHaveText('ARMED');
++  await expectArmed(true);
+   await expect.poll(() => page.evaluate(() => window.__sim.quad.flightTime)).toBeGreaterThan(0.1);
+   const ground = await page.evaluate(() => window.__sim.quad.pos.y);
+-  await axis(2, 0);
++  await axis(2, -0.18);
+   await expect.poll(() => page.evaluate(() => window.__sim.quad.pos.y)).toBeGreaterThan(ground + 0.2);
+   expect(await page.evaluate(() => window.__sim.quad.motor)).toBeGreaterThan(0.1);
+   await page.keyboard.press('KeyP');
+-  await expect(status).toHaveText('DISARMED');
++  await expectArmed(false);
+ 
+   await axis(2, -1);
++  const previous = await page.evaluate(() => window.__sim.quad.osdReset);
+   await page.keyboard.press('KeyR');
++  await waitForFc(page, previous);
+   await expect.poll(() => page.evaluate(() => window.__sim.quad.flightTime)).toBe(0);
+   await axis(4, 1);
+-  await expect(status).toHaveText('ARMED');
++  await expectArmed(true);
+   await axis(4, -1);
+-  await expect(status).toHaveText('DISARMED');
++  await expectArmed(false);
+   expect(errors).toEqual([]);
+ });
+diff --git a/tests/browser/controller.spec.js b/tests/browser/controller.spec.js
+index 8d121dd442073fd6d9bf8c99d62c9a636f891352..f8a9778ca180fb18e76ce2b7b25467658ee7288f 100644
+--- a/tests/browser/controller.spec.js
++++ b/tests/browser/controller.spec.js
+@@ -1,7 +1,8 @@
+ import { test, expect } from '@playwright/test';
++import { waitForFc } from './waitForFc.js';
+ 
+ test('TX16S · отмена, назначение оси, инверсия и сохранение управления в полёте', async ({ page }, info) => {
+-  test.setTimeout(200_000);
++  test.setTimeout(240_000);
+   const errors = [];
+   page.on('pageerror', err => errors.push(err.message));
+   page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); });
+@@ -30,9 +31,13 @@ test('TX16S · отмена, назначение оси, инверсия и с
+ 
+   async function fly() {
+     await page.locator('#btn-start').click();
++    await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
++    await expect(page.locator('#qf-start')).toBeEnabled();
+     await page.locator('#qf-start').click();
+-    await expect.poll(time, { timeout: 60_000 }).toBeGreaterThan(0);
+-    await expect(page.locator('#input-device')).toContainText('TX16S');
++    await waitForFc(page);
++    await expect(page.locator('#bf-osd')).toBeVisible();
++    await expect(page.locator('#bf-status')).toContainText('SITL');
++    await expect.poll(() => page.evaluate(() => window.__sim.input.activeDevice)).toContain('TX16S');
+   }
+   async function configure() {
+     await page.locator('#open-controller').click();
+@@ -46,6 +51,7 @@ test('TX16S · отмена, назначение оси, инверсия и с
+   await expect.poll(roll).toBe(0);
+   await page.keyboard.press('Escape');
+   await expect(pause).toBeVisible();
++  await page.waitForTimeout(600); // Drain samples already sent by the controller.
+   const frozen = await time();
+   await configure();
+   await expect(axis).toHaveValue('a0');
+@@ -78,6 +84,9 @@ test('TX16S · отмена, назначение оси, инверсия и с
+   await expect.poll(roll).toBeGreaterThan(0.7);
+ 
+   await page.reload();
++  // Wait for the previous page's socket to release the only SITL session.
++  await expect.poll(() => page.evaluate(async () =>
++    (await (await fetch('/__quadro_bf/status', { cache:'no-store' })).json()).busy)).toBe(false);
+   await fly();
+   await expect.poll(roll).toBeLessThan(-0.7);
+   await page.keyboard.press('Escape');
+diff --git a/tests/browser/fleet.spec.js b/tests/browser/fleet.spec.js
+index f810e362485c694ee3b3555a3724c4beaad3636e..331fade738f2f0bc43af60c5330823c589e867c3 100644
+--- a/tests/browser/fleet.spec.js
++++ b/tests/browser/fleet.spec.js
+@@ -1,4 +1,5 @@
+ import { test, expect } from '@playwright/test';
++import { waitForFc } from './waitForFc.js';
+ 
+ const key = 'quadro.fleet.v1';
+ const drone = (page, id) => page.locator('#fleet [data-drone="' + id + '"]');
+@@ -8,6 +9,8 @@ test('Ангар · шесть фотографий, 3D и выход без з
+   page.on('pageerror', e => errors.push(e.message));
+   await page.goto('/');
+   await page.locator('#btn-start').click();
++  await expect(page.locator('span#qf-fc')).toHaveText('Betaflight SITL');
++  await expect(page.locator('#qf-controller select, #qt-open')).toHaveCount(0);
+   await expect(drone(page, 'type-r')).toHaveAttribute('aria-pressed', 'true');
+   await expect(page.locator('#fleet [data-drone]')).toHaveCount(6);
+   const images = new Set(), names = new Set();
+@@ -68,6 +71,7 @@ test('Узкий экран · неизвестная модель и перек
+     await expect(drone(page, 'type-r')).toHaveAttribute('aria-pressed', 'true');
+     labels.push(await page.locator('#fleet').innerText());
+     expect(await page.locator('#qf-dialog').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
++    await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
+     await page.locator('#qf-start').click({ trial: true });
+     await page.locator('#qf-back').click();
+   }
+@@ -87,13 +91,20 @@ for (const [id, race] of [['moth26', false], ['pyro', true]]) {
+     await drone(page, id).click();
+     await expect(page.locator(race ? '#qf-sprint' : '#qf-stock')).toHaveAttribute('aria-pressed', 'true');
+     await expect(page.locator(race ? '#qf-race' : '#qf-free')).toHaveAttribute('aria-pressed', 'true');
++    await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
+     await page.locator('#qf-start').click();
+-    await page.waitForFunction(() => window.__sim?.quad.time > 0, undefined, { timeout: 60_000 });
++    await waitForFc(page);
++    expect(await page.evaluate(() => {
++      const { spec, battery, fc } = window.__sim.quad;
++      return [spec.id, battery.capacityMah, fc.batteryCellVoltages.length, fc.motorCmd.length];
++    })).toEqual(id === 'moth26' ? [id, 500, 1, 4] : [id, 550, 3, 4]);
+     expect(await page.evaluate(k => {
+       const { model, rendering, timer } = window.__sim;
+       return [model.id, model.group.parent === rendering.scene, model.blades.length, model.props.length,
+         Boolean(timer), localStorage.getItem(k)];
+     }, key)).toEqual([id, true, 4, 4, race, id]);
++    // The control layer discards camera edges while the start countdown is active.
++    if (race) await page.waitForFunction(() => !window.__sim.timer.counting);
+     for (const mode of ['fpv', 'chase', 'los']) {
+       if (mode !== 'fpv') await page.keyboard.press('c');
+       await expect.poll(() => page.evaluate(() => {
+diff --git a/tests/browser/flight-choice.spec.js b/tests/browser/flight-choice.spec.js
+index 141b1efdf132d3693c98700bdc98f0f29075d7c1..84d2ffde05e8dc0e3d84a221438644b14c63444a 100644
+--- a/tests/browser/flight-choice.spec.js
++++ b/tests/browser/flight-choice.spec.js
+@@ -1,4 +1,5 @@
+ import { test, expect } from '@playwright/test';
++import { waitForFc } from './waitForFc.js';
+ import { generate, sprint } from '../../map-editor/src/model.js';
+ 
+ const load = (page, map) => page.locator('#qf-file').setInputFiles({
+@@ -8,6 +9,8 @@ const load = (page, map) => page.locator('#qf-file').setInputFiles({
+ test('Карта с компьютера · смена трассы, повреждённый файл и выход по Esc', async ({ page }) => {
+   await page.goto('/');
+   await page.locator('#btn-start').click();
++  await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
++  await expect(page.locator('span#qf-fc')).toHaveText('Betaflight SITL');
+   await page.locator('#qf-sprint').click();
+   await expect(page.locator('#qf-msg')).toHaveText('Чекпоинтов на трассе · 2');
+   await expect(page.locator('#qf-preview')).toBeVisible();
+@@ -45,6 +48,7 @@ test('Неполная трасса на узком экране · смена 
+     await expect(page.locator('#qf-msg')).toHaveText(text);
+     await expect(page.locator('#qf-race')).toBeDisabled();
+     expect(await page.locator('#qf-dialog').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
++    await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
+     await page.locator('#qf-start').click({ trial: true });
+     await page.locator('#qf-back').click();
+   }
+@@ -73,9 +77,11 @@ test('Свободный полёт на своей трассе · музыка
+   await page.locator('#qf-race').click();
+   await page.locator('#qf-free').click();
+   await expect.poll(playing).toBe(true);
++  await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
+   await page.locator('#qf-start').click();
+-  await expect.poll(() => page.evaluate(() => window.__sim?.quad.time ?? 0), { timeout: 60_000 }).toBeGreaterThan(0);
+-  expect(await page.evaluate(() => [window.__sim.world.doc.name, window.__sim.quad.pos.z])).toEqual([map.name, map.list[0].z]);
++  await waitForFc(page);
++  expect(await page.evaluate(() => window.__sim.world.doc.name)).toBe(map.name);
++  expect(await page.evaluate(() => window.__sim.quad.pos.z)).toBeCloseTo(map.list[0].z, 2);
+   expect(await page.evaluate(() => window.__sim.timer)).toBeNull();
+   await expect(page.locator('#raceHud')).toBeHidden();
+   await expect.poll(quiet).toBe(true);
+diff --git a/tests/browser/flight-race.spec.js b/tests/browser/flight-race.spec.js
+index ac10fe25a656c21f54535e900daed025340f630c..bacb7818ff541c13e9bc9bf2db725166fbcd794f 100644
+--- a/tests/browser/flight-race.spec.js
++++ b/tests/browser/flight-race.spec.js
+@@ -1,7 +1,30 @@
+ import { test, expect } from '@playwright/test';
++import { waitForFc } from './waitForFc.js';
+ import { generate, obj } from '../../map-editor/src/model.js';
+ import { assign } from '../../map-editor/src/race/course.js';
+ 
++// Capture the restart presentation independently of Playwright round trips.
++// By the time the new controller is running, the next digit may be visible.
++async function restartRace(page) {
++  const previous = await page.evaluate(() => {
++    const n = window.__sim.quad.osdReset;
++    const counter = document.getElementById('raceCountdown');
++    window.restartHud = null;
++    const observer = new MutationObserver(() => {
++      if (window.__sim.quad.osdReset <= n || counter.hidden || !counter.getClientRects().length) return;
++      window.restartHud = [counter.textContent, document.getElementById('raceTime').textContent,
++        document.getElementById('raceHud').dataset.next];
++      observer.disconnect();
++    });
++    observer.observe(counter, {childList:true, attributes:true});
++    return n;
++  });
++  await page.keyboard.press('r');
++  await waitForFc(page,previous);
++  await expect.poll(()=>page.evaluate(()=>window.restartHud)).toEqual(['3','00:00.000','start']);
++  expect(await page.evaluate(()=>window.__sim.quad.armed)).toBe(false);
++}
++
+ test('Гонка на карте из файла · отсчёт, пауза, старт, КП, финиш и перезапуск', async ({page}) => {
+   const errors = [];
+   page.on('pageerror', e => errors.push(e.message));
+@@ -22,6 +45,7 @@ test('Гонка на карте из файла · отсчёт, пауза, с
+   });
+   await page.goto('/');
+   await q('#btn-start').click();
++  await expect(q('#qf-controller')).toHaveAttribute('data-state','ready');
+   await upload({...doc,water:1});
+   await expect(q('#qf-race')).toBeEnabled();
+   await q('#qf-start').click();
+@@ -32,29 +56,33 @@ test('Гонка на карте из файла · отсчёт, пауза, с
+   await page.evaluate(() => {
+     const counter = document.getElementById('raceCountdown');
+     window.digits = [];
+-    new MutationObserver(() => window.digits.push(counter.textContent))
+-      .observe(counter, {childList:true});
++    new MutationObserver(() => {
++      if (!counter.hidden) window.digits.push([counter.textContent,document.getElementById('raceTime').textContent]);
++    }).observe(counter, {childList:true});
+   });
+   await q('#qf-start').click();
+-  await expect(q('#raceCountdown')).toHaveText('3',{timeout:60000});
++  await waitForFc(page);
++  await expect(q('#raceCountdown')).toBeVisible();
++  expect(await page.evaluate(()=>window.__sim.timer.counting)).toBe(true);
+   await page.keyboard.press('f');
+-  await expect(q('#raceCountdown')).toHaveText('2');
+-  await expect(q('#raceTime')).toHaveText('00:00.000');
+-  expect(await page.evaluate(()=>window.__sim.quad.armed)).toBe(false);
+   await expect(q('#raceCountdown')).toBeHidden();
+-  expect(await page.evaluate(()=>window.digits)).toEqual(['3','2','1','0']);
++  expect(await page.evaluate(()=>window.__sim.quad.armed)).toBe(false);
++  const digits=await page.evaluate(()=>window.digits);
++  expect(digits.map(([digit])=>digit)).toEqual(['3','2','1','0']);
++  expect(digits[1][1]).toBe('00:00.000');
+   await expect(q('#raceHud')).toHaveAttribute('data-next','start');
+   await expect(q('#raceTime')).not.toHaveText('00:00.000');
+   await page.keyboard.press('Escape');
+   await expect(q('#menu')).toBeVisible();
+   const elapsed = () => page.evaluate(()=>window.__sim.timer.elapsed);
++  await page.waitForTimeout(600); // drain packets sent before the pause request
+   const paused = await elapsed();
+   await page.waitForTimeout(500);
+   expect(await elapsed()).toBe(paused);
+   await page.keyboard.press('Escape');
+   await expect.poll(elapsed).toBeGreaterThan(paused);
+   await page.keyboard.press('f');
+-  await page.waitForFunction(()=>window.__sim.quad.armed);
++  await page.waitForFunction(()=>window.__sim.quad.armed && window.__sim.quad.fc.motorCmd.every(m=>m>0));
+   await page.keyboard.down('w');
+   await expect(q('#raceHud')).toHaveAttribute('data-next','done',{timeout:45000});
+   await page.keyboard.up('w');
+@@ -67,10 +95,7 @@ test('Гонка на карте из файла · отсчёт, пауза, с
+   expect(splits[2]).toBe(end);
+   await page.waitForTimeout(400);
+   expect(await elapsed()).toBe(end);
+-  await page.keyboard.press('r');
+-  await expect(q('#raceCountdown')).toHaveText('3');
+-  await expect(q('#raceTime')).toHaveText('00:00.000');
+-  await expect(q('#raceHud')).toHaveAttribute('data-next','start');
++  await restartRace(page);
+   expect(await page.evaluate(()=>localStorage.getItem('quadro.editor.v1.draft'))).toBe('unchanged');
+   await page.keyboard.press('Escape');
+   await q('#qf-home').click();
+@@ -92,16 +117,21 @@ test('Спринт · расстояние и сторона входа счит
+     };
+   });
+   await page.goto('/');
+-  for (const id of ['btn-start','qf-sprint','qf-race','qf-start']) {
++  for (const id of ['btn-start','qf-sprint','qf-race']) {
+     await page.locator('#'+id).click();
+   }
+-  await expect(page.locator('#raceCountdown')).toBeVisible({timeout:60000});
++  await expect(page.locator('#qf-controller')).toHaveAttribute('data-state','ready');
++  await page.locator('#qf-start').click();
++  await waitForFc(page);
++  await expect(page.locator('#raceCountdown')).toBeVisible();
+   await page.keyboard.press('Escape');
+   await expect(page.locator('#menu')).toBeVisible();
+-  const remaining = () => page.evaluate(()=>window.__sim.timer.countdown);
++  const remaining = () => page.evaluate(()=>[window.__sim.timer.countdown,window.__sim.quad.time]);
++  await page.waitForTimeout(600);
+   const frozen = await remaining();
++  expect(frozen[0]).toBeGreaterThan(0);
+   await page.waitForTimeout(1150);
+-  expect(await remaining()).toBe(frozen);
++  expect(await remaining()).toEqual(frozen);
+   await page.keyboard.press('Escape');
+   for (const mode of ['fpv','chase','los']) {
+     if (mode!=='fpv') await page.keyboard.press('c');
+@@ -109,7 +139,6 @@ test('Спринт · расстояние и сторона входа счит
+   }
+   await page.keyboard.press('Escape');
+   await page.locator('#set-language-en').check();
+-  await page.keyboard.press('r');
++  await restartRace(page);
+   await expect(page.locator('#raceTarget')).toHaveText('Start');
+-  await expect(page.locator('#raceCountdown')).toHaveText('3');
+ });
+diff --git a/tests/browser/languages.spec.js b/tests/browser/languages.spec.js
+index 66d7ad391494009ec217712fa7775f09a7ac1af6..7ecbb280d7d305c9d696aaafe355ef9b8e0ff34d 100644
+--- a/tests/browser/languages.spec.js
++++ b/tests/browser/languages.spec.js
+@@ -90,6 +90,7 @@ test('Текстовые кнопки и обработка ошибки заг
+   await page.goto('/');
+   await expect(page.locator('#qm-board')).toHaveClass(/qm-no-art/);
+   await page.getByRole('button', { name: 'Палёт', exact: true }).click();
++  await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
+   await expect(page.locator('#qf-start')).toBeEnabled();
+   let stop;
+   const waiting = new Promise(resolve => { stop = resolve; });
+diff --git a/tests/browser/main-menu.spec.js b/tests/browser/main-menu.spec.js
+index 9eea8a05433dcd0bbdf98bd1dcaf39251595f7c0..042ac2074eae22e6595b9549b0a01caf2c20284f 100644
+--- a/tests/browser/main-menu.spec.js
++++ b/tests/browser/main-menu.spec.js
+@@ -143,7 +143,7 @@ test('Настройки игры сохраняются вместе со ст
+   })), key);
+   await page.reload();
+   await page.getByRole('button', { name: 'Настройки игры' }).click();
+-  await page.locator('#qm-mode').selectOption('hover');
++  await page.locator('#qm-mode').selectOption('acro');
+   await page.locator('#qm-quality').selectOption('low');
+   await page.locator('#qm-audio').uncheck();
+   await page.locator('#qm-tilt').focus();
+@@ -153,7 +153,7 @@ test('Настройки игры сохраняются вместе со ст
+   await expect(page.locator('#qm-options-btn')).toBeFocused();
+   await page.reload();
+   await page.locator('#qm-options-btn').click();
+-  await expect(page.locator('#qm-mode')).toHaveValue('hover');
++  await expect(page.locator('#qm-mode')).toHaveValue('acro');
+   await expect(page.locator('#qm-quality')).toHaveValue('low');
+   await expect(page.locator('#qm-tilt')).toHaveValue('26');
+   await expect(page.locator('#qm-audio')).not.toBeChecked();
+diff --git a/tests/browser/osd-pixel.spec.js b/tests/browser/osd-pixel.spec.js
+index 06e4399771a00506c884166856a37c574b59f181..9af06c5aa6dd10c9ca9f5cd2f477765e3b98ea2d 100644
+--- a/tests/browser/osd-pixel.spec.js
++++ b/tests/browser/osd-pixel.spec.js
+@@ -1,42 +1,54 @@
+ import { test, expect } from '@playwright/test';
++import { waitForFc } from './waitForFc.js';
+ 
+-test('OSD · пиксельные цифры, кириллица, заряд и сохранение выбранного шрифта', async ({ page }) => {
++test('OSD · реальный DisplayPort рисует ячейки атласа 12×18 без сглаживания, только в FPV', async ({ page }) => {
++  test.setTimeout(180_000);
++  await page.setViewportSize({ width:760, height:480 });
+   await page.addInitScript(() => {
+-    localStorage.setItem('quadro.intro.enabled.v1', '0');
+     localStorage.setItem('fpvsim.settings.v1', JSON.stringify({ language:'ru', quality:'low', audio:false }));
++    // Observe the actual glyph draws on the PAL field buffers. No recorded
++    // telemetry, synthetic frame, substitute font or simulator mutation.
++    const draw = CanvasRenderingContext2D.prototype.drawImage;
++    const probe = window.glyphProbe = { count:0, invalid:0, codes:[] };
++    CanvasRenderingContext2D.prototype.drawImage = function(image, ...args) {
++      if (image instanceof HTMLImageElement && image.src.endsWith('/__quadro_bf/font.png') && args.length === 8) {
++        const [u,v,w,h] = args;
++        probe.count++;
++        if (this.imageSmoothingEnabled || image.naturalWidth !== 192 || image.naturalHeight !== 576 ||
++            w !== 12 || h !== 18 || u % 12 || v % 18 || u < 0 || v < 0 || u + w > 192 || v + h > 576) {
++          probe.invalid++;
++        }
++        const code = ((v / 18) % 16) * 16 + u / 12;
++        if (!probe.codes.includes(code)) probe.codes.push(code);
++      }
++      return draw.call(this, image, ...args);
++    };
+   });
+   await page.goto('/');
+-  const open = async () => {
+-    await page.locator('#qm-options-btn').click();
+-    await page.locator('#qe-open').click();
+-  };
+-  await open();
+-  const field = id => page.locator('#qe-overlay [data-field="' + id + '"]');
+-  const fpv = /QUADRO OSD/;
+-  await expect(page.locator('#qe-font')).toHaveValue('fpv');
+-  await expect(field('timer1')).toHaveCSS('font-family', fpv);
+-  await expect(field('timer1')).toHaveText('01:24');
+-  expect(await page.evaluate(async () => {
+-    const faces = await document.fonts.load('24px "QUADRO OSD"', 'АГЁЙІЎ0123456789');
+-    return faces.some(face => face.status === 'loaded');
+-  })).toBe(true);
+-  await expect(field('battery')).toHaveAttribute('data-level', '5');
+-  const mark = await field('battery').evaluate(n => getComputedStyle(n, '::before').content);
+-  expect(mark).toContain(String.fromCodePoint(0xe015));
+-  await page.locator('#qe-pilot').fill('ПІЛОТ-ЁЖ');
+-  await expect(field('pilot')).toHaveText('ПІЛОТ-ЁЖ');
+-  await expect(field('pilot')).toHaveCSS('font-family',fpv);
+-  await expect(page.locator('#qe-title')).not.toHaveCSS('font-family',fpv);
+-  await page.locator('#qe-font').selectOption('sport');
+-  await expect(field('speed')).not.toHaveCSS('font-family',fpv);
+-  await expect(field('speed').locator('svg')).toBeVisible();
+-  await page.locator('#qe-font').selectOption('digital');
+-  await expect(field('speed')).not.toHaveCSS('font-family',fpv);
+-  await page.locator('#qe-font').selectOption('fpv');
+-  await expect(field('speed').locator('svg')).toBeHidden();
+-  await page.locator('#qe-save').click();
+-  await page.reload();
+-  await open();
+-  await expect(field('pilot')).toHaveText('ПІЛОТ-ЁЖ');
+-  await expect(field('speed')).toHaveCSS('font-family',fpv);
++  await page.locator('#btn-start').click();
++  await page.locator('[data-drone="void"]').click();
++  await page.locator('#qf-sprint').click();
++  await expect(page.locator('#qf-sprint')).toHaveAttribute('aria-pressed', 'true');
++  await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
++  await expect(page.locator('#qf-start')).toBeEnabled();
++  await page.locator('#qf-start').click();
++  await waitForFc(page);
++  const screen = page.locator('#bf-osd');
++  await expect(screen).toBeVisible();
++  await page.waitForFunction(() => window.glyphProbe.codes.length > 1);
++  const probe = await page.evaluate(() => window.glyphProbe);
++  expect(probe.invalid).toBe(0);
++  expect(probe.count).toBeGreaterThan(1);
++  for (const mode of ['chase', 'los']) {
++    await page.keyboard.press('KeyC');
++    await page.waitForFunction(expected => window.__sim.rig.mode === expected, mode);
++    await expect(screen).toBeHidden();
++  }
++  const before = await page.evaluate(() => window.glyphProbe.count);
++  await page.keyboard.press('KeyC');
++  await page.waitForFunction(() => window.__sim.rig.mode === 'fpv');
++  await expect(screen).toBeVisible();
++  await expect.poll(() => page.evaluate(() => window.glyphProbe.count)).toBeGreaterThan(before);
++  expect(await page.evaluate(() => window.glyphProbe.invalid)).toBe(0);
++  await expect(page.locator('#qe-font, #qosd-flight')).toHaveCount(0);
+ });
+diff --git a/tests/browser/osd.spec.js b/tests/browser/osd.spec.js
+index 9f30852bd03f5c3cd19cbf567ec74cfe1edd1a3a..532c5485fd9388741f0c838b98609e19e1dd0d97 100644
+--- a/tests/browser/osd.spec.js
++++ b/tests/browser/osd.spec.js
+@@ -1,166 +1,120 @@
+ import { test, expect } from '@playwright/test';
++import { waitForFc } from './waitForFc.js';
+ 
+-const saved = page => page.evaluate(() => JSON.parse(localStorage.getItem('quadro.osd.v1')));
+-const preview = (page, field) => page.locator('#qe-overlay [data-field="' + field + '"]');
+-const live = (page, field) => page.locator('#qosd-flight [data-field="' + field + '"]');
++const saved = page => page.evaluate(() => localStorage.getItem('quadro.osd.v1'));
+ 
+ test.beforeEach(async ({ page }) => {
+   await page.addInitScript(() => {
+     if (!localStorage.getItem('fpvsim.settings.v1')) {
+       localStorage.setItem('fpvsim.settings.v1', JSON.stringify({
+-        quality: 'low', audio: false, language: 'ru', gamepadRC: { pitchInvert: true },
++        quality:'low', audio:false, language:'ru', gamepadRC:{pitchInvert:true},
+       }));
+     }
+-    Object.defineProperty(navigator, 'getGamepads', { value: () => [] });
++    Object.defineProperty(navigator, 'getGamepads', { value:() => [] });
+   });
+   await page.goto('/');
+-  await page.locator('#qm-options-btn').click();
+-  await expect(page.locator('#qe-open')).toHaveAccessibleName('Настройка OSD');
+-  await page.locator('#qe-open').click();
+-  await expect(page.locator('#qe-dialog')).toBeVisible();
+-  expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
+ });
+ 
+-test('OSD · три профиля, поиск, сетка, перемещение и отмена правок', async ({ page }) => {
+-  const q = key => page.locator('#qe-' + key);
+-  await expect(page.locator('#qe-list .qe-row')).toHaveCount(23);
+-  await q('search').fill('таЙмер');
+-  await expect(page.locator('#qe-list .qe-row:visible')).toHaveCount(2);
+-  await q('check-2-timer2').check();
+-  await expect(preview(page, 'timer2')).toBeHidden();
+-  await q('col2').click();
+-  await expect(preview(page, 'timer2')).toBeVisible();
+-  await q('on').uncheck();
+-  await expect(q('overlay')).toBeHidden();
+-  await q('p1').click();
+-  await expect(q('on')).toBeChecked();
+-  await q('pilot').fill('TRAIN');
+-  await q('p0').click();
+-  await q('search').clear();
+-  await q('grid').check();
+-
+-  const pilot = preview(page, 'pilot');
+-  const box = await pilot.boundingBox(), frame = await q('overlay').boundingBox();
+-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+-  await page.mouse.down();
+-  await page.mouse.move(frame.x + frame.width * .31, frame.y + frame.height * .39, { steps: 6 });
+-  await page.mouse.up();
+-  const pos = () => pilot.evaluate(el => ['--x', '--y'].map(k => parseFloat(el.style.getPropertyValue(k))));
+-  expect(await pos()).toEqual([30, 40]);
+-  await q('grid').uncheck();
+-  await pilot.press('Shift+ArrowRight');
+-  expect(await pos()).toEqual([32, 40]);
+-  await q('reset').click();
+-  expect(await pos()).toEqual([50, 8]);
+-  await q('reset').click();
+-  expect(await pos()).toEqual([32, 40]);
++async function help(page) {
++  await page.locator('#qe-open').click();
++  const dialog = page.locator('#bf-osd-help');
++  await expect(dialog).toBeVisible();
++  await expect(dialog).toContainText('Betaflight SITL');
++  await expect(dialog).toContainText(/\bB\b/);
++  await expect(page.locator('#qe-dialog, #qe-overlay, #qosd-flight')).toHaveCount(0);
++  expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
++  return dialog;
++}
+ 
+-  await q('save').click();
+-  const state = await saved(page);
+-  expect(state.profiles.map(p => p.visible.timer2)).toEqual([false, true, true]);
+-  expect(state.profiles.map(p => p.enabled)).toEqual([true, true, false]);
+-  expect(state.profiles[1].pilot).toBe('TRAIN');
+-  expect(state.profiles[0].pos.pilot).toEqual([32, 40]);
+-  await q('open').click();
+-  await q('pilot').fill('DISCARD');
+-  await q('full').click();
+-  await page.keyboard.press('Escape');
+-  await expect(q('dialog')).toBeVisible();
++test('OSD · подсказка о настройке в прошивке не перезаписывает старые профили', async ({ page }) => {
++  const prior = JSON.stringify({ active:1, profiles:[{}, {pilot:'PILOT-42', enabled:false}, {}] });
++  await page.evaluate(value => localStorage.setItem('quadro.osd.v1', value), prior);
++  await page.reload();
++  await page.locator('#qm-options-btn').click();
++  const dialog = await help(page);
+   await page.keyboard.press('Escape');
+-  await expect(q('dialog')).toBeHidden();
+-  await expect(q('open')).toBeFocused();
+-  expect(await saved(page)).toEqual(state);
+-  await q('open').click();
+-  await expect(q('pilot')).toHaveValue(state.profiles[0].pilot);
++  await expect(dialog).toBeHidden();
++  await expect(page.locator('#qm-dialog')).toBeVisible();
++  await expect(page.locator('#qe-open')).toBeFocused();
++  await help(page);
++  await dialog.getByRole('button').first().click();
++  await expect(dialog).toBeHidden();
++  await page.locator('#qm-done').click();
++  expect(await saved(page)).toBe(prior);
+ });
+ 
+-test('OSD · языки, вертикальный экран, пропорции, предупреждения и таймеры', async ({ page }) => {
+-  const q = key => page.locator('#qe-' + key);
+-  await q('back').click();
++test('OSD · языки и вертикальный экран, подсказку можно закрыть без старта', async ({ page }) => {
++  await page.setViewportSize({ width:390, height:844 });
++  await page.locator('#qm-options-btn').click();
++  const texts = new Set();
++  for (const lang of ['ru','be','en']) {
++    await page.locator('#qm-language-' + lang).check();
++    const dialog = await help(page);
++    texts.add(await dialog.innerText());
++    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
++    await dialog.getByRole('button').first().click();
++    await expect(dialog).toBeHidden();
++  }
++  expect(texts.size).toBe(3);
+   expect(await saved(page)).toBeNull();
+-  await page.locator('#qm-language-be').check();
+-  await expect(q('open')).toHaveAccessibleName('Налады OSD');
+-  await page.setViewportSize({ width: 390, height: 844 });
+-  await q('open').click();
+-  await expect(q('title')).toHaveText('Налады OSD');
+-  expect(await q('dialog').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+-  await expect(q('save')).toBeInViewport();
+-  await q('back').click();
+-  await page.setViewportSize({ width: 1280, height: 720 });
+-  await page.locator('#qm-language-en').check();
+-  await q('open').click();
+-  await expect(q('title')).toHaveText('OSD settings');
+-  await q('aspect').selectOption('classic');
+-  const frame = await q('overlay').boundingBox();
+-  expect(frame.width / frame.height).toBeCloseTo(4 / 3, 2);
+-  await q('units').selectOption('imperial');
+-  await expect(preview(page, 'speed')).toContainText('53 mph');
+-  await q('tab-alarms').click();
+-  await q('test').check();
+-  await expect(preview(page, 'warning')).toHaveText('LOW VOLTAGE');
+-  await q('test').uncheck();
+-  await q('tab-timers').click();
+-  await q('source1').selectOption('session');
+-  await q('prec1').selectOption('2');
+-  await q('sec1').fill('120');
+-  await expect(preview(page, 'timer1')).toHaveText('02:42.80');
+-  await expect(preview(page, 'warning')).toHaveText('TIMER 1');
+-  await q('sec1').press('Enter');
+-  await expect(q('dialog')).toBeHidden();
+-  const { profiles } = await saved(page);
+-  expect(profiles[0].timers[0]).toEqual({ source: 'session', prec: 2, alarm: 120 });
+-  expect(profiles[0].units).toBe('imperial');
+ });
+ 
+-test('OSD · сохранённый профиль в полёте, живая скорость и сброс', async ({ page }) => {
+-  test.setTimeout(180_000);
++test('OSD · доступ к инструкции не зависит от разрешения на запись в хранилище', async ({ page }) => {
++  await page.evaluate(() => {
++    Storage.prototype.setItem = () => { throw new DOMException('Denied', 'SecurityError'); };
++  });
++  await page.locator('#qm-options-btn').click();
++  const dialog = await help(page);
++  await page.keyboard.press('Escape');
++  await expect(dialog).toBeHidden();
++  expect(await saved(page)).toBeNull();
++});
++
++test('OSD · живой экран прошивки, телеметрия, взлёт и новый FC после R', async ({ page }) => {
++  test.setTimeout(270_000);
+   const errors = [];
+   page.on('pageerror', e => errors.push(e.message));
+-  await page.locator('#qe-p1').click();
+-  await page.locator('#qe-pilot').fill('PILOT-42');
+-  await page.locator('#qe-check-1-alt').uncheck();
+-  await page.locator('#qe-save').click();
++  await page.setViewportSize({ width:760, height:480 });
++  await page.evaluate(() => localStorage.setItem('quadro.osd.v1',
++    JSON.stringify({ active:0, profiles:[{ enabled:false, pilot:'OLD' }] })));
+   await page.reload();
+-  await page.locator('#qm-options-btn').click();
+-  await page.locator('#qe-open').click();
+-  await expect(page.locator('#qe-p1')).toHaveAttribute('aria-pressed', 'true');
+-  await expect(preview(page, 'pilot')).toHaveText('PILOT-42');
+-  await page.locator('#qe-back').click();
+-  await page.locator('#qm-done').click();
+-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('fpvsim.settings.v1')).gamepadRC.pitchInvert)).toBe(true);
+   await page.locator('#btn-start').click();
++  await page.locator('[data-drone="void"]').click();
++  await page.locator('#qf-sprint').click();
++  await expect(page.locator('#qf-sprint')).toHaveAttribute('aria-pressed', 'true');
++  await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
++  await expect(page.locator('#qf-start')).toBeEnabled();
+   await page.locator('#qf-start').click();
+-  await expect(live(page, 'pilot')).toBeVisible({ timeout: 60_000 });
+-  await expect(live(page, 'pilot')).toHaveText('PILOT-42');
++  await waitForFc(page);
++  const screen = page.locator('#bf-osd'), status = page.locator('#bf-status');
++  await expect(screen).toBeVisible();
++  await expect(status).toContainText('SITL');
+   await expect(page.locator('#hud')).toBeHidden();
+-  await expect(live(page, 'alt')).toBeHidden();
+-  await expect(live(page, 'speed')).toHaveText('0 км/ч');
+-  await page.keyboard.press('KeyF');
+-  await expect.poll(() => page.evaluate(() => window.__sim.quad.armed)).toBe(true);
++  await expect(page.locator('#qosd-flight')).toHaveCount(0);
++  await expect.poll(() => page.evaluate(() => window.__sim.quad.fc.fcTelemetry?.batteryV ?? 0)).toBeGreaterThan(20);
++  const start = await page.evaluate(() => {
++    const { quad:q } = window.__sim;
++    return { y:q.pos.y, reset:q.osdReset, motors:q.fc.motorCmd.length };
++  });
++  expect(start.motors).toBe(4);
++  await page.keyboard.press('KeyP');
++  await page.waitForFunction(() => window.__sim.quad.armed && window.__sim.quad.fc.motorCmd.every(m => m > 0));
++  await expect(status).toContainText(/LQ \d+%/);
+   await page.keyboard.down('KeyW');
+   try {
+-    await expect(live(page, 'speed')).toHaveText(/^[1-9]\d* км\/ч$/, { timeout: 60_000 });
+-    expect(await page.evaluate(() => window.__sim.quad.speed)).toBeGreaterThan(0);
++    await page.waitForFunction(y => {
++      const q = window.__sim.quad;
++      return q.pos.y > y + .25 && q.speed > 0 && q.flightTime > 0;
++    }, start.y, { timeout:60_000 });
+   } finally { await page.keyboard.up('KeyW'); }
+   await page.keyboard.press('KeyR');
+-  await expect.poll(() => page.evaluate(() => window.__sim.quad.flightTime)).toBe(0);
+-  await expect(live(page, 'timer1')).toHaveText('00:00');
+-  await expect(live(page, 'speed')).toHaveText('0 км/ч');
++  await waitForFc(page, start.reset);
++  await expect(screen).toBeVisible();
++  await expect(status).toContainText('Configurator');
++  expect(await page.evaluate(() => {
++    const q = window.__sim.quad;
++    return [q.armed, q.flightTime, q.fc.motorCmd.every(m => m === 0)];
++  })).toEqual([false, 0, true]);
++  expect(Math.abs(await page.evaluate(() => window.__sim.quad.pos.y) - start.y)).toBeLessThan(.02);
+   expect(errors).toEqual([]);
+ });
+-
+-test('OSD · при запрете записи профиль доступен до перезагрузки', async ({ page }) => {
+-  await page.evaluate(() => {
+-    Storage.prototype.setItem = () => { throw new DOMException('Denied', 'SecurityError'); };
+-  });
+-  await page.locator('#qe-pilot').fill('SESSION');
+-  await page.locator('#qe-save').click();
+-  await expect(page.locator('#qm-save')).toContainText('до перезагрузки');
+-  expect(await saved(page)).toBeNull();
+-  await page.locator('#qe-open').click();
+-  await expect(preview(page, 'pilot')).toHaveText('SESSION');
+-  await page.reload();
+-  await page.locator('#qm-options-btn').click();
+-  await page.locator('#qe-open').click();
+-  await expect(preview(page, 'pilot')).toHaveText('QUADRO.TEAM');
+-});
+diff --git a/tests/browser/pause.spec.js b/tests/browser/pause.spec.js
+index 48f171018b6ef14b0fac35cd6600e6b0ef717e36..6b1ae947b0416b27681850e21333881f3f29bce1 100644
+--- a/tests/browser/pause.spec.js
++++ b/tests/browser/pause.spec.js
+@@ -1,7 +1,8 @@
+ import { test, expect } from '@playwright/test';
++import { waitForFc } from './waitForFc.js';
+ 
+ test('Пауза QUADRO.TEAM SIM, настройки, подключение RC и возврат в полёт', async ({ page }, info) => {
+-  test.setTimeout(170_000);
++  test.setTimeout(440_000);
+   const errors = [];
+   page.on('pageerror', error => errors.push(error.message));
+   page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); });
+@@ -30,14 +31,18 @@ test('Пауза QUADRO.TEAM SIM, настройки, подключение RC
+   async function pause() {
+     await page.keyboard.press('Escape');
+     await expect(menu).toBeVisible();
++    await page.waitForTimeout(600); // Allow in-flight FC samples to settle.
+   }
+ 
+   await page.setViewportSize({ width: 1440, height: 720 });
+   await page.goto('/');
+   await page.locator('#btn-start').click();
++  await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
++  await expect(page.locator('#qf-start')).toBeEnabled();
+   await page.locator('#qf-start').click();
+-  await expect(page.locator('#hud')).toBeVisible({ timeout: 60_000 });
+-  await expect.poll(simTime, { timeout: 60_000 }).toBeGreaterThan(0);
++  await waitForFc(page);
++  await expect(page.locator('#bf-osd')).toBeVisible();
++  await expect(page.locator('#bf-status')).toContainText('SITL');
+   await pause();
+   const frozen = await simTime();
+   await expect(menu.locator('.pause-board')).toBeVisible();
+@@ -49,8 +54,10 @@ test('Пауза QUADRO.TEAM SIM, настройки, подключение RC
+   await expect(page.locator('#set-mode')).toHaveValue('acro');
+   await expect(page.locator('#set-quality')).toHaveValue('low');
+   await expect(page.locator('#set-audio')).not.toBeChecked();
+-  await expect(page.locator('#set-super')).toHaveAttribute('step', '0.01');
+-  await expect(page.locator('#set-super')).toHaveValue('0.72');
++  expect(await page.locator('#set-mode option').evaluateAll(options => options.map(o => o.value).sort()))
++    .toEqual(['acro','angle']);
++  for (const id of ['set-super', 'set-rcrate', 'set-expo']) await expect(page.locator('#' + id)).toBeHidden();
++  await expect(menu).toContainText('Configurator');
+   await expect(tilt).toHaveValue('31');
+   await shot('pause-desktop');
+ 
+@@ -81,6 +88,12 @@ test('Пауза QUADRO.TEAM SIM, настройки, подключение RC
+   await tilt.press('Escape');
+   await expect(menu).toBeHidden();
+   await expect.poll(simTime).toBeGreaterThan(frozen);
++  // Disconnection latches an RX loss. Returning to keyboard input
++  // requires a deliberate reset even when the radio disappeared on pause.
++  await expect(page.locator('#bf-status')).toContainText('Пульт отключён');
++  const beforeKeyboard = await page.evaluate(() => window.__sim.quad.osdReset);
++  await page.keyboard.press('KeyR');
++  await waitForFc(page, beforeKeyboard);
+   await pause();
+   await resume.click();
+   await expect(menu).toBeHidden();
+@@ -88,9 +101,11 @@ test('Пауза QUADRO.TEAM SIM, настройки, подключение RC
+     await page.keyboard.press('KeyF');
+     await expect.poll(flightTime).toBeGreaterThan(0);
+     await pause();
++    const previous = await page.evaluate(() => window.__sim.quad.osdReset);
+     if (action === 'key') await tilt.press('KeyR');
+     else await reset.click();
+     await expect(menu).toBeHidden();
++    await waitForFc(page, previous);
+     await expect.poll(flightTime).toBe(0);
+     expect(await page.evaluate(() => window.__sim.quad.armed)).toBe(false);
+   }
+diff --git a/tests/browser/quadro-audio-ui.spec.js b/tests/browser/quadro-audio-ui.spec.js
+index eae871b8ca73ddc462e47eca8cf8c2bf278c9122..6c46757951ce6e19164b261154e75b82d1acab2e 100644
+--- a/tests/browser/quadro-audio-ui.spec.js
++++ b/tests/browser/quadro-audio-ui.spec.js
+@@ -1,4 +1,5 @@
+ import { test, expect } from '@playwright/test';
++import { waitForFc } from './waitForFc.js';
+ 
+ // Observe actual browser playback, including detached Audio elements.
+ // The original play method and its result stay unchanged.
+@@ -74,8 +75,12 @@ test('Звуки · взлёт, пауза, продолжение и возвр
+   await page.locator('#qa-intro-enable').check();
+   await page.locator('#qm-done').click();
+   await page.locator('#btn-start').click();
++  await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
++  await expect(page.locator('#qf-start')).toBeEnabled();
+   await page.locator('#qf-start').click();
+-  await expect(page.locator('#hud')).toBeVisible({timeout:60000});
++  await waitForFc(page);
++  await expect(page.locator('#bf-osd')).toBeVisible();
++  await expect(page.locator('#bf-status')).toContainText('SITL');
+   await played(page, 'launch');
+   await expect(page.locator('#qm-music-track')).toHaveJSProperty('paused', true);
+   await page.keyboard.press('Escape');
+diff --git a/tests/browser/savok-trials.spec.js b/tests/browser/savok-trials.spec.js
+index c97736afb215b655d2c08259b3d8c1923bfe3cb9..47570852e0bf701f89aad753d51f7b02152109cf 100644
+--- a/tests/browser/savok-trials.spec.js
++++ b/tests/browser/savok-trials.spec.js
+@@ -1,4 +1,5 @@
+ import { test, expect } from '@playwright/test';
++import { waitForFc } from './waitForFc.js';
+ 
+ test('Савок · приглашение, привязка класса, отсчёт, пауза, ARM и возврат в полёт', async ({page},info) => {
+   test.setTimeout(240000);
+@@ -16,7 +17,9 @@ test('Савок · приглашение, привязка класса, от
+   await expect(q('qf-msg')).toContainText('без гоночного класса');
+   await page.locator('#fleet [data-drone=void]').click();
+   await expect(q('qf-msg')).toContainText('пробел');
++  await expect(q('qf-controller')).toHaveAttribute('data-state','ready');
+   await q('qf-start').click();
++  await waitForFc(page);
+   const badge = q('savok-trial');
+   await expect(badge).toHaveAttribute('data-mode','join',{timeout:85000});
+   await expect(badge).toContainText('Тройная лестница');
+@@ -45,6 +48,7 @@ test('Савок · приглашение, привязка класса, от
+     watch.observe(node, {attributes:true, childList:true});
+   });
+   const sawCounter = () => page.waitForFunction(()=>window.visibleCountdown);
++  const initialReset = await page.evaluate(()=>window.__sim.quad.osdReset);
+   await watchCounter();
+   // Send an early P on the same event turn as the accepted Space. On slow
+   // software renderers even one Playwright round trip can outlast 3 seconds.
+@@ -59,32 +63,44 @@ test('Савок · приглашение, привязка класса, от
+   });
+   await page.keyboard.press('Space');
+   expect(await page.evaluate(()=>window.earlyArmSent)).toBe(true);
++  await waitForFc(page,initialReset);
+   await sawCounter();
+   await expect(q('raceCountdown')).toBeHidden();
+   expect(await page.evaluate(()=>{
+     const {quad,timer,trials}=window.__sim;
+-    return [trials.active.mm,timer.index,quad.battery.racing,quad.armed,quad.battery.fraction];
+-  })).toEqual([200,0,true,false,1]);
++    return [trials.active.mm,timer.index,quad.battery.racing,quad.armed,quad.fc.motorCmd];
++  })).toEqual([200,0,true,false,[0,0,0,0]]);
+   await page.screenshot({path:info.outputPath('savok-first-gate.png')});
+   await page.keyboard.press('p');
+-  await page.waitForFunction(()=>window.__sim.quad.armed);
+-  const [elapsed, drawn] = await page.evaluate(async () => {
+-    const {quad, timer} = window.__sim;
+-    const start = timer.elapsed, charge = quad.battery.fraction;
+-    await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+-    return [timer.elapsed - start, (charge - quad.battery.fraction) * 300];
++  await page.waitForFunction(()=>window.__sim.quad.armed && window.__sim.quad.fc.motorCmd.every(m=>m>0));
++  // Race time follows the FC clock. Consumption is based on the simulated
++  // current and telemetry, including any disarmed draw during the countdown.
++  const sample = () => page.evaluate(()=>{
++    const {quad,timer}=window.__sim;
++    const {fraction,usedMah,capacityMah}=quad.battery;
++    return {seconds:quad.fc.timeS,elapsed:timer.elapsed,fraction,usedMah,capacityMah};
+   });
+-  expect(elapsed).toBeGreaterThan(0);
+-  expect(drawn).toBeCloseTo(elapsed, 6);
++  const a = await sample();
++  await page.waitForFunction(t=>window.__sim.quad.fc.timeS>t+.25,a.seconds);
++  const b = await sample();
++  expect(a.capacityMah).toBe(1400);
++  expect(a.fraction).toBeGreaterThan(.95);
++  expect(b.elapsed-a.elapsed).toBeCloseTo(b.seconds-a.seconds,6);
++  expect(b.usedMah).toBeGreaterThan(a.usedMah);
++  expect(b.fraction).toBeLessThan(a.fraction);
++  expect(b.fraction).toBeCloseTo(1-b.usedMah/b.capacityMah,8);
+   await page.keyboard.press('Escape');
+   await expect(q('menu')).toBeVisible();
+   const reading = () => page.evaluate(()=>[window.__sim.timer.elapsed,window.__sim.quad.battery.fraction]);
++  await page.waitForTimeout(600); // states sent before pause can still be in flight
+   const freeze = await reading();
+   await page.waitForTimeout(300);
+   expect(await reading()).toEqual(freeze);
+   await page.keyboard.press('Escape');
+   await watchCounter();
++  const reset = await page.evaluate(()=>window.__sim.quad.osdReset);
+   await page.keyboard.press('r');
++  await waitForFc(page,reset);
+   await sawCounter();
+   await page.keyboard.press('x');
+   await expect(q('raceHud')).toBeHidden();
+diff --git a/tests/browser/savok.spec.js b/tests/browser/savok.spec.js
+index e72bb8acb47abd91d20be94654813e6ca203590a..85cd2d891a9dbcac736d01f96ba8643a0afe264e 100644
+--- a/tests/browser/savok.spec.js
++++ b/tests/browser/savok.spec.js
+@@ -1,4 +1,5 @@
+ import { test, expect } from '@playwright/test';
++import { waitForFc } from './waitForFc.js';
+ import { generate } from '../../map-editor/src/model.js';
+ import { collideSphere } from '../../src/physics/collision.js';
+ import { pads } from '../../src/savok/plan.js';
+@@ -20,6 +21,7 @@ test('Савок · смена трассы, локальная карта с т
+     await expect(field('name')).toHaveText(name);
+     await expect(field('race')).toBeDisabled();
+     await expect(field('free')).toHaveAttribute('aria-pressed','true');
++    await expect(field('controller')).toHaveAttribute('data-state','ready');
+     await expect(field('start')).toBeEnabled();
+     if (locale==='ru') await expect(field('msg')).toContainText('только для свободного полёта');
+     const posters = new Set();
+@@ -61,17 +63,11 @@ for(const pad of pads) test('Савок · свободный полёт со с
+   await page.locator('#btn-start').click();
+   await page.locator('#qf-savok').click();
+   await page.locator('#qf-point').selectOption(pad.id);
+-  const py=page.locator('#fleet [data-drone="pyro"]');
+-  const fleet=await py.count();
+-  if (fleet) await py.click();
+-  const tune=await page.locator('#qt-open').count();
+-  if(tune) {
+-    await page.locator('#qt-open').click();
+-    await page.locator('#qt-slot').selectOption('1');
+-    await page.locator('#qt-save').click();
+-  }
++  await page.locator('#fleet [data-drone="pyro"]').click();
++  await expect(page.locator('#qf-controller')).toHaveAttribute('data-state','ready');
++  await expect(page.locator('#qf-fc')).toHaveText('Betaflight SITL');
+   await page.locator('#qf-start').click();
+-  await page.waitForFunction(()=>window.__sim?.quad.time>0,undefined,{timeout:85000});
++  await waitForFc(page);
+   const data = await page.evaluate(()=>{
+     const {world,quad,timer,model}=window.__sim;
+     const {trees,buildings,cars}=world.scenery;
+@@ -81,13 +77,15 @@ for(const pad of pads) test('Савок · свободный полёт со с
+         && b.y+b.hy>world.spawn.ground+.001 && b.y-b.hy<30;
+     });
+     return {hits:hits.length,name:world.doc.name,x:quad.pos.x,z:quad.pos.z,crash:quad.crashed,
+-      timed:!!timer,id:model?.id,profile:quad.tune?.name,
++      timed:!!timer,id:model.id,profile:quad.spec.id,
++      cells:quad.fc.batteryCellVoltages.length,capacity:quad.battery.capacityMah,
+       tall:trees.filter(t=>t.h>18).length,blocks:buildings.length,cars:cars.length,
+       valid:world.colliders.every(b=>Object.values(b).every(Number.isFinite)&&b.hx>0&&b.hy>0&&b.hz>0)};
+   });
+-  expect(data).toMatchObject({hits:0,name:'Савок',x:pad.x,z:pad.z,crash:false,timed:false,valid:true});
+-  if (fleet) expect(data.id).toBe('pyro');
+-  if (tune) expect(data.profile).toBe('Smooth');
++  expect(data).toMatchObject({hits:0,name:'Савок',crash:false,timed:false,valid:true,
++    id:'pyro',profile:'pyro',cells:3,capacity:550});
++  expect(data.x).toBeCloseTo(pad.x,2);
++  expect(data.z).toBeCloseTo(pad.z,2);
+   expect(data.tall).toBeGreaterThan(20);
+   expect(data.blocks).toBeGreaterThan(100);
+   expect(data.cars).toBeGreaterThan(60);
+@@ -129,8 +127,11 @@ for(const pad of pads) test('Савок · свободный полёт со с
+     expect(hit(-68,2,-1071)).toBeGreaterThan(0);
+   }
+   if (pad.id==='bash') {
+-    await page.keyboard.press('KeyF');
+-    await expect.poll(()=>page.evaluate(()=>window.__sim.quad.armed)).toBe(true);
++    await page.keyboard.press('KeyP');
++    await page.waitForFunction(()=>{
++      const {quad}=window.__sim;
++      return quad.armed && quad.fc.motorCmd.every(m=>m>0);
++    });
+     await page.keyboard.down('KeyW');
+     await page.waitForFunction(()=>window.__sim.quad.pos.y>1.3,undefined,{timeout:60000});
+     await page.keyboard.up('KeyW');
+@@ -138,6 +139,7 @@ for(const pad of pads) test('Савок · свободный полёт со с
+     await expect.poll(()=>page.evaluate(()=>window.__sim.rig.mode)).toBe('chase');
+     await page.keyboard.press('Escape');
+     await expect(page.locator('#menu')).toBeVisible();
++    await page.waitForTimeout(600); // drain states queued before the pause request
+     const paused=await page.evaluate(()=>window.__sim.quad.time);
+     await page.locator('#set-quality').selectOption('medium');
+     expect(await page.evaluate(()=>window.__sim.quad.time)).toBe(paused);
+@@ -145,10 +147,13 @@ for(const pad of pads) test('Савок · свободный полёт со с
+   }
+   const reset=await page.evaluate(()=>window.__sim.quad.osdReset);
+   await page.keyboard.press('KeyR');
+-  await page.waitForFunction(n=>window.__sim.quad.osdReset>n,reset,{timeout:30000});
+-  expect(await page.evaluate(()=>{
++  await waitForFc(page,reset);
++  const after=await page.evaluate(()=>{
+     const {quad}=window.__sim;
+-    return [quad.pos.x,quad.pos.z,quad.crashed,quad.armed];
+-  })).toEqual([pad.x,pad.z,false,false]);
++    return {x:quad.pos.x,z:quad.pos.z,crashed:quad.crashed,armed:quad.armed,motors:quad.fc.motorCmd};
++  });
++  expect(after.x).toBeCloseTo(pad.x,2);
++  expect(after.z).toBeCloseTo(pad.z,2);
++  expect(after).toMatchObject({crashed:false,armed:false,motors:[0,0,0,0]});
+   expect(errors).toEqual([]);
+ });
+diff --git a/tests/browser/simulator.spec.js b/tests/browser/simulator.spec.js
+index 2b74e1687b31de8d913e8d9008669c6f988f7d5f..491efc51421503e3ddb8f6e70f41a7b4e20923ab 100644
+--- a/tests/browser/simulator.spec.js
++++ b/tests/browser/simulator.spec.js
+@@ -1,4 +1,5 @@
+ import { test, expect } from '@playwright/test';
++import { waitForFc } from './waitForFc.js';
+ 
+ const errors = new WeakMap();
+ 
+@@ -48,6 +49,8 @@ async function snapshot(page, info, name) {
+ async function start(page, repeat = false) {
+   await page.locator('#btn-start').click();
+   await expect(page.locator('#qf-dialog')).toBeVisible();
++  await expect(page.locator('#qf-fc')).toContainText('Betaflight SITL');
++  await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
+   await expect(page.locator('#qf-start')).toBeEnabled();
+   expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
+   if (repeat) {
+@@ -55,8 +58,7 @@ async function start(page, repeat = false) {
+   } else {
+     await page.locator('#qf-start').click();
+   }
+-  await expect.poll(() => page.evaluate(() => (window.__sim?.quad.time ?? 0) > 0),
+-    { timeout: 60_000, message: 'Симулятор должен загрузиться и сделать шаг физики' }).toBe(true);
++  await waitForFc(page);
+   await expect(page.locator('#view')).toBeVisible();
+   expect(await page.evaluate(() => window.audioStarts)).toBe(1);
+   expect(await page.evaluate(() => {
+@@ -64,34 +66,43 @@ async function start(page, repeat = false) {
+     return renderer.info.render.frame > 0 && !renderer.getContext().isContextLost();
+   })).toBe(true);
+   await expect(page.locator('#start-overlay')).toBeHidden();
+-  await expect(page.locator('#hud')).toBeVisible();
+-  await expect(page.locator('#osd-arm')).toHaveText('DISARMED');
++  await expect(page.locator('#bf-status')).toContainText('SITL');
++  await expect(page.locator('#bf-osd')).toBeVisible();
++  expect(await page.evaluate(() => !window.__sim.quad.armed &&
++    window.__sim.quad.fc.motorCmd.every(m => m === 0))).toBe(true);
+ }
+ 
+ test('Старт, HUD, режимы, камеры, пауза и сброс с клавиатуры', async ({ page }, info) => {
++  test.setTimeout(240_000);
+   await snapshot(page, info, '01-start');
+   await start(page);
+-  await expect(page.locator('#osd-mode')).toHaveText('ANGLE');
+-  await expect(page.locator('#osd-cam')).toHaveText('FPV');
+-  await expect(page.locator('#osd-bottom')).toBeInViewport({ ratio: 1 });
+-  const aim = await page.locator('#crosshair').boundingBox();
++  const osd = page.locator('#bf-osd');
++  const mode = () => page.evaluate(() => window.__sim.quad.mode);
++  const camera = () => page.evaluate(() => window.__sim.rig.mode);
++  await expect.poll(mode).toBe('angle');
++  await expect.poll(camera).toBe('fpv');
++  await expect(osd).toBeInViewport({ ratio: 1 });
+   const screen = page.viewportSize();
+-  expect(Math.abs(aim.x + aim.width / 2 - screen.width / 2)).toBeLessThan(2);
+-  expect(Math.abs(aim.y + aim.height / 2 - screen.height / 2)).toBeLessThan(2);
++  expect(await osd.boundingBox()).toEqual({ x:0, y:0, ...screen });
++  await expect.poll(() => osd.evaluate(c => c.width > 1 && c.height > 1)).toBe(true);
++  await expect.poll(() => page.evaluate(() => window.__sim.quad.fc.fcTelemetry?.batteryV)).toBeGreaterThan(0);
+   await snapshot(page, info, '02-fpv');
+-  for (const mode of ['HOVER', 'ACRO', 'ANGLE']) {
++  for (const next of ['acro', 'angle']) {
+     await page.keyboard.press('KeyM');
+-    await expect(page.locator('#osd-mode')).toHaveText(mode);
++    await expect.poll(mode).toBe(next);
+   }
+-  for (const cam of ['CHASE', 'LOS', 'FPV']) {
++  for (const cam of ['chase', 'los', 'fpv']) {
+     await page.keyboard.press('KeyC');
+-    await expect(page.locator('#osd-cam')).toHaveText(cam);
++    await expect.poll(camera).toBe(cam);
++    if (cam === 'fpv') await expect(osd).toBeVisible();
++    else await expect(osd).toBeHidden();
+     expect(await page.evaluate(() => window.__sim.rig.active === window.__sim.rendering.camera)).toBe(true);
+   }
+   await page.keyboard.press('Escape');
+   await expect(page.locator('#menu')).toBeVisible();
+   await expect(page.locator('#set-quality')).toHaveValue('low');
+   const simTime = () => page.evaluate(() => window.__sim.quad.time);
++  await page.waitForTimeout(600); // Drain samples already sent by the local controller.
+   const paused = await simTime();
+   await snapshot(page, info, '03-menu');
+   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+@@ -99,44 +110,48 @@ test('Старт, HUD, режимы, камеры, пауза и сброс с 
+   await expect(page.locator('#set-language-en')).toBeChecked();
+   await page.locator('#set-language-be').check();
+   await expect(page.locator('#pause-heading')).toHaveText('Паўза');
+-  await expect(page.locator('#osd-mode')).toHaveText('ВЫРАЎНОЎВАННЕ');
+-  await expect(page.locator('#osd-arm')).toHaveText('РУХАВІКІ ВЫКЛ.');
+-  await expect(page.locator('#osd-left small')).toHaveText('км/г');
+-  await expect(page.locator('#osd-batt')).toHaveText(/\d+,\d В/);
+-  await expect(page.locator('#input-device')).toContainText('Клавіятура');
++  await expect(page.locator('#set-device')).toContainText('Геймпад не знойдзены');
++  await expect(page.locator('#bf-status')).toContainText('Газ уніз');
++  await expect(osd).toBeVisible();
++  await expect(page.locator('#set-mode')).toHaveValue('angle');
+   await expect(page.locator('#pause-save')).toHaveText('Налады захаваны');
+   await expect(page.locator('#btn-resume')).toHaveText('Працягнуць Esc');
+   await snapshot(page, info, '03-pause-be');
+   await page.locator('#set-language-be').press('ArrowLeft');
+   await expect(page.locator('#set-language-ru')).toBeChecked();
+-  await expect(page.locator('#osd-mode')).toHaveText('СТАБИЛИЗАЦИЯ');
++  await expect(page.locator('#bf-status')).toContainText('Газ вниз');
+   await expect(page.locator('#set-device')).toContainText('Геймпад не обнаружен');
+   await expect(page.locator('#set-mode')).toHaveValue('angle');
+   expect(await page.evaluate(() => JSON.parse(localStorage['fpvsim.settings.v1']).language)).toBe('ru');
+   await page.locator('#set-language-en').check();
+-  await expect(page.locator('#osd-arm')).toHaveText('DISARMED');
+-  await expect(page.locator('#osd-mode')).toHaveText('ANGLE');
+-  await expect(page.locator('#osd-batt')).toHaveText(/\d+\.\d V/);
++  await expect(page.locator('#bf-status')).toContainText('Throttle down');
++  await expect(page.locator('#set-device')).toContainText('No controller detected');
++  await expect(page.locator('#set-mode')).toHaveValue('angle');
+   expect(await simTime()).toBe(paused);
+   await page.locator('#btn-resume').click();
+   await expect(page.locator('#menu')).toBeHidden();
+   await expect.poll(simTime).toBeGreaterThan(paused);
+   await page.keyboard.press('KeyF');
+-  await expect(page.locator('#osd-arm')).toHaveText('ARMED');
++  await expect.poll(() => page.evaluate(() => window.__sim.quad.armed &&
++    window.__sim.quad.fc.motorCmd.every(m => m > 0))).toBe(true);
++  await expect(page.locator('#bf-status')).toContainText('LQ');
++  const previous = await page.evaluate(() => window.__sim.quad.osdReset);
+   await page.keyboard.press('KeyR');
+-  await expect(page.locator('#osd-arm')).toHaveText('DISARMED');
++  await waitForFc(page, previous);
++  expect(await page.evaluate(() => window.__sim.quad.armed)).toBe(false);
+   expect(await page.evaluate(() => window.__sim.quad.flightTime)).toBe(0);
+ });
+ 
+ test('Имитация RC, инверсия, сохранение и возвращение к клавиатуре', async ({ page }, info) => {
++  test.setTimeout(240_000);
+   await page.setViewportSize({ width: 1024, height: 640 });
+   await start(page);
+   await page.evaluate(() => {
+     window.testPad = { id: 'QA simulated RC', connected: true, mapping: '',
+       axes: [0.8, 0, -1, 0, -1, -1, 0, 0], buttons: [] };
+   });
+-  await expect(page.locator('#input-device')).toHaveText('QA simulated RC');
+-  await expect(page.locator('#osd-mode')).toHaveText('ACRO');
++  await expect.poll(() => page.evaluate(() => window.__sim.input.activeDevice)).toBe('QA simulated RC');
++  await expect.poll(() => page.evaluate(() => window.__sim.quad.mode)).toBe('acro');
+   const roll = () => page.evaluate(() => window.__sim.input.sticks.roll);
+   await expect.poll(roll).toBeGreaterThan(0.7);
+   await page.keyboard.press('Escape');
+@@ -148,9 +163,13 @@ test('Имитация RC, инверсия, сохранение и возвр
+   await snapshot(page, info, '04-rc-menu');
+   await page.locator('#btn-resume').click();
+   await page.evaluate(() => { window.testPad = null; });
+-  await expect(page.locator('#input-device')).toContainText('Keyboard');
++  await expect.poll(() => page.evaluate(() => window.__sim.input.activePresetName)).toBe('keyboard');
++  await expect(page.locator('#bf-status')).toContainText('Controller unplugged');
+   await expect.poll(roll).toBe(0);
+   await page.reload();
++  // Wait for the previous page's socket to release the only SITL session.
++  await expect.poll(() => page.evaluate(async () =>
++    (await (await fetch('/__quadro_bf/status', { cache:'no-store' })).json()).busy)).toBe(false);
+   await start(page, true);
+   await expect.poll(() => page.evaluate(() => window.__sim?.config.input.gamepadRC.rollInvert),
+     { timeout: 60_000 }).toBe(true);
+diff --git a/tests/browser/sitl-only.spec.js b/tests/browser/sitl-only.spec.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..a45cf1b63f2baa75d01ac3df1c4072d18e83d81d
+--- /dev/null
++++ b/tests/browser/sitl-only.spec.js
+@@ -0,0 +1,67 @@
++import { test, expect } from '@playwright/test';
++import { waitForFc } from './waitForFc.js';
++
++test('SITL · обрыв связи при ARM останавливает сеанс и оставляет доступ в главное меню', async ({page}) => {
++  let disconnect;
++  const errors = [];
++  page.on('pageerror', e => errors.push(e.message));
++  // Relay the actual FC data both ways until the pilot arms the selected model.
++  await page.routeWebSocket('**/__quadro_bf/flight', client => {
++    const server = client.connectToServer();
++    disconnect = () => Promise.all([client.close({code:4001}),server.close({code:4001})]);
++  });
++  await page.setViewportSize({width:720,height:420});
++  await page.goto('/');
++  await page.locator('#btn-start').click();
++  await page.locator('#qf-sprint').click();
++  await page.locator('[data-drone="void"]').click();
++  await expect(page.locator('#qf-controller')).toHaveAttribute('data-state','ready');
++  await page.locator('#qf-start').click();
++  await waitForFc(page);
++  await page.keyboard.press('KeyP');
++  await page.waitForFunction(() => window.__sim.quad.armed && window.__sim.quad.fc.motorCmd.every(m => m > 0));
++  await disconnect();
++  await expect(page.locator('#bf-status[role="alert"]')).toContainText('Сеанс прерван');
++  const frozen = await page.evaluate(() => window.__sim.quad.time);
++  for (const key of ['KeyP','KeyW','KeyR','KeyB']) await page.keyboard.press(key);
++  await page.waitForTimeout(500);
++  expect(await page.evaluate(() => {
++    const q = window.__sim.quad;
++    return [q.time,q.armed,q.motor,q.vel.length(),q.fc,q.sitl];
++  })).toEqual([frozen,false,0,0,null,true]);
++  await page.keyboard.press('Escape');
++  await expect(page.locator('#qf-home')).toBeVisible();
++  await page.locator('#qf-home').click();
++  await expect(page.locator('#btn-start')).toBeVisible();
++  expect(errors).toEqual([]);
++});
++
++test('SITL · пауза дольше пяти секунд допустима, зависание потока полёта останавливает сеанс', async ({page}) => {
++  let stall;
++  await page.routeWebSocket('**/__quadro_bf/flight', client => {
++    const server = client.connectToServer();
++    // Drop flight samples only. Keep the WebSocket and the OSD stream alive.
++    stall = () => server.onMessage(message => {
++      if (JSON.parse(message).type !== 'state') client.send(message);
++    });
++  });
++  await page.setViewportSize({width:720,height:420});
++  await page.goto('/');
++  await page.locator('#btn-start').click();
++  await page.locator('#qf-sprint').click();
++  await page.locator('[data-drone="void"]').click();
++  await expect(page.locator('#qf-controller')).toHaveAttribute('data-state','ready');
++  await page.locator('#qf-start').click();
++  await waitForFc(page);
++  await page.keyboard.press('Escape');
++  await expect(page.locator('#menu')).toBeVisible();
++  await page.waitForFunction(() => window.__sim.quad.fc?.running === false, null, {timeout:10000});
++  const pausedTime = await page.evaluate(() => window.__sim.quad.time);
++  await page.waitForTimeout(5500);
++  expect(await page.evaluate(() => window.__sim.quad.time)).toBe(pausedTime);
++  await page.keyboard.press('Escape');
++  await page.waitForFunction(t => window.__sim.quad.time > t+.25,pausedTime);
++  stall();
++  await expect(page.locator('#bf-status[role="alert"]')).toContainText('Нет новых данных от SITL');
++  expect(await page.evaluate(() => window.__sim.quad.fc)).toBeNull();
++});
+diff --git a/tests/browser/tuning.spec.js b/tests/browser/tuning.spec.js
+index 2fbc6b92e8f3e1180267006c4b3bdad812a56753..1879f631b9065a5dad0b5c229e8859c5c5e6c0c4 100644
+--- a/tests/browser/tuning.spec.js
++++ b/tests/browser/tuning.spec.js
+@@ -1,203 +1,153 @@
+ import { test, expect } from '@playwright/test';
++import { waitForFc } from './waitForFc.js';
+ 
+-const bank = (page, id) => page.evaluate(drone =>
+-  JSON.parse(localStorage.getItem('quadro.tune.v1.' + drone)), id);
++const endpoint = '**/__quadro_bf/status';
++const bank = drone => 'quadro.tune.v1.' + drone;
+ 
+-async function openTune(page, drone) {
+-  await page.locator('#fleet [data-drone="' + drone + '"]').click();
+-  await page.locator('#qt-open').click();
+-  await expect(page.locator('#qt-dialog')).toBeVisible();
++async function ready(page) {
++  await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
++  await expect(page.locator('#qf-start')).toBeEnabled();
+ }
+ 
+-test('PID · отдельные профили для каждого дрона, отмена и повторная загрузка', async ({ page }) => {
++test('PID · старые локальные банки не подменяют настройки FC и остаются нетронутыми', async ({ page }) => {
++  const keys = [bank('pyro'), bank('void')];
++  const profiles = [83, 39].map(p => JSON.stringify({ active:0, profiles:[{ pid:{roll:{p}} }] }));
+   await page.goto('/');
++  await page.evaluate(({ keys, profiles }) => {
++    keys.forEach((key, index) => localStorage.setItem(key, profiles[index]));
++  }, { keys, profiles });
++  await page.reload();
+   await page.locator('#btn-start').click();
+   await page.locator('#qf-sprint').click();
+   await page.locator('#qf-race').click();
+-  await openTune(page, 'pyro');
+-  const slot = page.locator('#qt-slot');
+-  const p = page.locator('#qt-pid-roll-p');
+-  await slot.selectOption('1');
+-  await page.locator('#qt-name').fill('Спринт');
+-  await p.fill('83');
+-  await page.locator('#qt-save').click();
+-  await expect(page.locator('#qt-dialog')).toBeHidden();
+-  await expect(page.locator('#qf-race')).toHaveAttribute('aria-pressed', 'true');
+-  const saved = await bank(page, 'pyro');
+-  expect(saved.active).toBe(1);
+-  expect(saved.profiles[1]).toMatchObject({ name: 'Спринт', pid: { roll: { p: 83 } } });
+-  expect(saved.profiles[0].pid.roll.p).toBe(60);
+-
+-  await openTune(page, 'void');
+-  await expect(slot).toHaveValue('0');
+-  await slot.selectOption('1');
+-  await expect(p).toHaveValue('60');
+-  await p.fill('39');
+-  await page.locator('#qt-save').click();
+-  expect((await bank(page, 'void')).profiles[1].pid.roll.p).toBe(39);
+-  await openTune(page, 'pyro');
+-  await expect(p).toHaveValue('83');
+-  await p.fill('127');
+-  await slot.selectOption('2');
+-  await page.keyboard.press('Escape');
+-  await expect(page.locator('#qt-dialog')).toBeHidden();
+-  await expect(page.locator('#qf-dialog')).toBeVisible();
+-  expect(await bank(page, 'pyro')).toEqual(saved);
++  for (const id of ['pyro','void','type-r','solovey','vader','moth26']) {
++    await page.locator('#fleet [data-drone="' + id + '"]').click();
++    await ready(page);
++    await expect(page.locator('#qf-fc')).toHaveText('Betaflight SITL');
++    await expect(page.locator('#qf-status')).toContainText('Betaflight Configurator');
++    await expect(page.locator('select#qf-fc, #qt-open, #qt-dialog')).toHaveCount(0);
++    await expect(page.locator('#qf-race')).toHaveAttribute('aria-pressed', 'true');
++  }
++  await page.locator('#qf-back').click();
+   await page.reload();
++  expect(await page.evaluate(ids => ids.map(id => localStorage.getItem(id)), keys)).toEqual(profiles);
++  expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
++});
++
++test('SITL · ошибка сервера, некорректный ответ и занятость блокируют запуск до успешного повтора', async ({ page }) => {
++  await page.goto('/');
++  const results = [
++    { status:503, json:{ready:false} },
++    { json:{ready:true} },
++    { json:{ready:true, busy:true} },
++  ];
++  await page.route(endpoint, route => results.length ? route.fulfill(results.shift()) : route.continue());
+   await page.locator('#btn-start').click();
+-  await openTune(page, 'pyro');
+-  await expect(slot).toHaveValue('1');
+-  await expect(p).toHaveValue('83');
+-  await expect(page.locator('#qt-name')).toHaveValue('Спринт');
++  for (const state of ['unavailable','unavailable','busy']) {
++    await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', state);
++    await expect(page.locator('#qf-start')).toBeDisabled();
++    await expect(page.locator('#qf-status')).toContainText(state === 'busy' ? 'занят' : 'bf:setup');
++    await page.locator('#qf-retry').click();
++  }
++  await ready(page);
++  await expect(page.locator('#qf-retry')).toBeHidden();
+   expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
+ });
+ 
+-test('Рейты · расчёт скорости для Betaflight и Actual, сохранение без перезаписи других осей', async ({ page }) => {
++test('SITL · проверка сервера при запуске ловит занятую сессию и сохраняет карту и дрон', async ({ page }) => {
+   await page.goto('/');
+   await page.locator('#btn-start').click();
+-  await openTune(page, 'type-r');
+-  await page.locator('#qt-rates').click();
+-  const type = page.locator('#qt-type');
+-  const limit = page.locator('#qt-max-roll');
+-  await type.selectOption('betaflight');
+-  await page.locator('#qt-rates-roll-rcRate').fill('0.70');
+-  await page.locator('#qt-rates-roll-superRate').fill('0.74');
+-  await page.locator('#qt-rates-roll-expo').fill('0.10');
+-  await expect(limit).toContainText('538');
+-  await type.selectOption('actual');
+-  await page.locator('#qt-rates-roll-max').fill('612');
+-  await expect(limit).toContainText('612');
+-  await page.locator('#qt-save').click();
+-  const saved = await bank(page, 'type-r');
+-  const profile = saved.profiles[saved.active];
+-  expect(profile.type).toBe('actual');
+-  expect(profile.rates.roll).toMatchObject({ rcRate: .7, superRate: .74, expo: .1, max: 612 });
+-  expect(profile.rates.pitch.max).not.toBe(612);
+-  expect(profile.rates.yaw.max).not.toBe(612);
+-  await openTune(page, 'type-r');
+-  await page.locator('#qt-rates').click();
+-  await expect(type).toHaveValue('actual');
+-  await type.selectOption('betaflight');
+-  await expect(limit).toContainText('538');
+-  await page.locator('#qt-cancel').click();
+-  expect(await bank(page, 'type-r')).toEqual(saved);
++  await page.locator('[data-drone="void"]').click();
++  await page.locator('#qf-sprint').click();
++  await expect(page.locator('#qf-sprint')).toHaveAttribute('aria-pressed','true');
++  await ready(page);
++  await page.route(endpoint, route => route.fulfill({ json:{ready:true, busy:true} }), { times:1 });
++  await page.locator('#qf-start').click();
++  await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'busy');
++  await expect(page.locator('#qf-start')).toBeDisabled();
++  await expect(page.locator('#qf-dialog')).toBeVisible();
++  expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
++  await page.locator('#qf-retry').click();
++  await ready(page);
++  await expect(page.locator('#qf-sprint')).toHaveAttribute('aria-pressed','true');
++  await expect(page.locator('[data-drone="void"]')).toHaveAttribute('aria-pressed','true');
+ });
+ 
+-test('Настройка · три языка и обе вкладки на экране шириной 370 пикселей', async ({ page }) => {
+-  await page.setViewportSize({ width: 370, height: 720 });
++test('SITL · готовность и PID доступны на трёх языках при ширине 370 пикселей', async ({ page }) => {
++  await page.setViewportSize({ width:370, height:720 });
+   await page.goto('/');
+-  const dialog = page.locator('#qt-dialog');
+-  for (const [lang, label] of [['ru', /сохран/i], ['be', /захав/i], ['en', /save/i]]) {
++  for (const [lang, word] of [['ru','Готов к полёту'], ['be','Гатовы да палёту'], ['en','Ready']]) {
+     await page.locator('#qm-options-btn').click();
+     await page.locator('#qm-language-' + lang).check();
+     await page.locator('#qm-done').click();
+     await page.locator('#btn-start').click();
+-    await openTune(page, 'solovey');
+-    await expect(page.locator('#qt-save')).toContainText(label);
+-    for (const tab of ['#qt-pid', '#qt-rates']) {
+-      await page.locator(tab).click();
+-      await expect(page.locator(tab === '#qt-pid' ? '#qt-pid-roll-p' : '#qt-type')).toBeVisible();
+-      expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+-      await page.locator('#qt-save').click({ trial: true });
+-    }
+-    await page.locator('#qt-cancel').click();
++    await ready(page);
++    await expect(page.locator('#qf-status')).toContainText(word);
++    await expect(page.locator('#qf-status')).toContainText(/B .*PID .*Betaflight Configurator/);
++    expect(await page.locator('#qf-dialog').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
++    await page.locator('#qf-start').click({ trial:true });
+     await page.locator('#qf-back').click();
+   }
+ });
+ 
+-test('Полёт · профиль ангара, смена PID на паузе и изоляция клавиш R, F, M, C', async ({ page }) => {
+-  await page.setViewportSize({ width: 840, height: 540 });
++test('SITL · B открывает Configurator, пауза блокирует клавиши и сохраняет состояние FC', async ({ page }) => {
++  test.setTimeout(190_000);
++  await page.setViewportSize({ width:760, height:480 });
+   await page.addInitScript(() => localStorage.setItem('fpvsim.settings.v1',
+-    JSON.stringify({ quality: 'low', mode: 'acro', audio: false })));
++    JSON.stringify({ quality:'low', mode:'acro', audio:false })));
+   await page.goto('/');
+   await page.locator('#btn-start').click();
+-  await openTune(page, 'pyro');
+-  await page.locator('#qt-slot').selectOption('2');
+-  await page.locator('#qt-pid-roll-p').fill('74');
+-  await page.locator('#qt-save').click();
++  await page.locator('[data-drone="void"]').click();
++  await page.locator('#qf-sprint').click();
++  await expect(page.locator('#qf-sprint')).toHaveAttribute('aria-pressed', 'true');
++  await ready(page);
+   await page.locator('#qf-start').click();
+-  await page.waitForFunction(() => window.__sim?.quad.time > 0, undefined, { timeout: 60_000 });
+-  const quad = await page.evaluateHandle(() => window.__sim.quad);
+-  expect(await quad.evaluate(q => [q.tune.pid.roll.p, q.tune.type])).toEqual([74, 'actual']);
++  await waitForFc(page);
++  const banner = page.locator('#bf-status');
++  const read = () => page.evaluate(() => {
++    const { quad:q, rig } = window.__sim;
++    return { time:q.time, reset:q.osdReset, mode:q.mode, armed:q.armed, camera:rig.mode };
++  });
++  const initial = await read();
++  expect(initial).toMatchObject({ mode:'acro', armed:false, camera:'fpv' });
++  await page.keyboard.press('KeyB');
++  await expect(banner).toContainText(/ws:\/\/127\.0\.0\.1:\d+/);
++  await page.keyboard.press('KeyB');
++  await expect(banner).not.toContainText('ws://');
++  await waitForFc(page);
++  await expect.poll(async () => (await read()).time).toBeGreaterThan(initial.time);
+   await page.keyboard.press('Escape');
+   await expect(page.locator('#menu')).toBeVisible();
+-  const frozen = await quad.evaluate(q => [q.time, q.osdReset]);
+-  await page.locator('#qt-pause').click();
+-  await expect(page.locator('#qt-slot')).toHaveValue('2');
+-  await page.locator('#qt-slot').selectOption('0');
+-  await page.locator('#qt-name').fill('');
+-  await page.locator('#qt-name').pressSequentially('rfmc');
+-  await expect(page.locator('#qt-name')).toHaveValue('rfmc');
+-  await page.locator('#qt-pid-roll-p').fill('41');
+-  expect(await quad.evaluate(q => q.tune.pid.roll.p)).toBe(74);
+-  await page.locator('#qt-save').click();
+-  await expect(page.locator('#qt-dialog')).toBeHidden();
+-  await expect(page.locator('#menu')).toBeVisible();
+-  expect(await quad.evaluate(q => [q.time, q.osdReset])).toEqual(frozen);
++  await expect(page.locator('#qt-pause, #qt-dialog')).toHaveCount(0);
++  await expect(page.locator('#menu')).toContainText('Betaflight SITL');
++  for (const id of ['set-rcrate','set-super','set-expo']) {
++    await expect(page.locator('#' + id)).toBeHidden();
++  }
++  expect(await page.locator('#set-mode option').evaluateAll(nodes => nodes.map(n => n.value).sort()))
++    .toEqual(['acro','angle']);
++  await page.waitForTimeout(600); // Let the last in-flight OFS states arrive.
++  const frozen = await read();
++  for (const key of ['KeyB','KeyP','KeyM','KeyC']) await page.keyboard.press(key);
++  await page.waitForTimeout(500);
++  expect(await read()).toEqual(frozen);
++  await expect(banner).not.toContainText('ws://');
+   await page.locator('#btn-resume').click();
+-  await expect.poll(() => quad.evaluate(q => q.time)).toBeGreaterThan(frozen[0]);
+-  expect(await quad.evaluate(q => [
+-    window.__sim.quad === q, q.tune.pid.roll.p, q.tune.name, q.mode, q.armed, window.__sim.rig.mode,
+-  ])).toEqual([true, 41, 'rfmc', 'acro', false, 'fpv']);
+-  expect((await bank(page, 'pyro')).active).toBe(0);
+-  await quad.dispose();
++  await expect.poll(async () => (await read()).time).toBeGreaterThan(frozen.time);
++  expect(await read()).toMatchObject({ reset:initial.reset, mode:'acro', armed:false, camera:'fpv' });
+ });
+ 
+-test('Копирование в другой слот, проверка границ, восстановление и сохранение клавишей Enter', async ({page}) => {
++test('Режимы SITL · старые Hover и Horizon не попадают в управляющие каналы', async ({ page }) => {
+   await page.goto('/');
+-  await page.locator('#btn-start').click();
+-  await openTune(page,'vader');
+-  const q = key => page.locator('#qt-' + key);
+-  await q('pid-roll-p').fill('87');
+-  await q('pid-pitch-dMin').fill('55');
+-  await q('save').click();
+-  await expect(q('dialog')).toBeVisible();
+-  expect(await bank(page,'vader')).toBeNull();
+-  await q('pid-pitch-dMax').fill('60');
+-  await q('rates').click();
+-  await q('rates-roll-rcRate').fill('1.10');
+-  await q('copy').click();
+-  await q('dest').selectOption('1');
+-  await q('rate-copy').click();
+-  await q('copy').click();
+-  await q('dest').selectOption('2');
+-  await q('full-copy').click();
+-  await q('slot').selectOption('1');
+-  await expect(q('rates-roll-rcRate')).toHaveValue(/^1\.10?$/);
+-  await q('pid').click();
+-  await expect(q('pid-roll-p')).toHaveValue('60');
+-  await q('slot').selectOption('2');
+-  await expect(q('pid-roll-p')).toHaveValue('87');
+-  await q('reset').click();
+-  await q('doReset').click();
+-  await expect(q('pid-roll-p')).toHaveValue('60');
+-  await q('name').press('Enter');
+-  await expect(q('dialog')).toBeHidden();
+-  const data = await bank(page,'vader');
+-  expect(data.profiles.map(p => p.type)).toEqual(['betaflight','betaflight','actual']);
+-  expect(data.profiles[0].pid.pitch.dMax).toBe(60);
+-  expect(data.profiles[1].rates.roll.rcRate).toBe(1.1);
+-});
+-
+-test('Horizon выбирается в меню, отказ записи не теряет настройки текущей сессии', async ({page}) => {
+-  await page.addInitScript(() => {
+-    const set = Storage.prototype.setItem;
+-    Storage.prototype.setItem = function (key,value) {
+-      if (key.startsWith('quadro.tune.v1.')) throw new Error('test: no writes');
+-      return set.call(this, key, value);
+-    };
+-  });
+-  await page.goto('/');
+-  await page.locator('#qm-options-btn').click();
+-  await page.locator('#qm-mode').selectOption('horizon');
+-  await page.locator('#qm-done').click();
+-  await page.locator('#btn-start').click();
+-  await openTune(page,'moth26');
+-  await page.locator('#qt-horizonTransition').fill('70');
+-  await page.locator('#qt-save').click();
+-  expect(await bank(page,'moth26')).toBeNull();
+-  await expect(page.locator('#qt-open')).toContainText('До перезагрузки');
+-  await openTune(page,'moth26');
+-  await expect(page.locator('#qt-horizonTransition')).toHaveValue('70');
+-  expect(await page.evaluate(()=>JSON.parse(localStorage['fpvsim.settings.v1']).mode)).toBe('horizon');
++  for (const mode of ['hover', 'horizon']) {
++    await page.evaluate(mode => localStorage.setItem('fpvsim.settings.v1', JSON.stringify({mode})), mode);
++    await page.reload();
++    await page.locator('#qm-options-btn').click();
++    const field = page.locator('#qm-mode');
++    expect(await field.locator('option').evaluateAll(nodes => nodes.map(n => n.value).sort()))
++      .toEqual(['acro','angle']);
++    await expect(field).toHaveValue('angle');
++    await field.selectOption('acro');
++    await page.locator('#qm-done').click();
++    expect(await page.evaluate(() => JSON.parse(localStorage['fpvsim.settings.v1']).mode)).toBe('acro');
++  }
+ });
+diff --git a/tests/browser/waitForFc.js b/tests/browser/waitForFc.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..9baff3afe2e0e9fa7d387c75943ac16e66e70681
+--- /dev/null
++++ b/tests/browser/waitForFc.js
+@@ -0,0 +1,10 @@
++// Wait on the native firmware, not the creation of the JS scene or a previous session.
++export async function waitForFc(page, previousOsdReset = -1) {
++  await page.waitForFunction(last => {
++    const q = window.__sim?.quad;
++    const message = document.getElementById('bf-status')?.textContent || '';
++    if (message.includes('SITL offline') || /прерван|перарваны|Disconnected/.test(message)) throw new Error(message);
++    return q?.sitl && q.osdReset > last && q.time > 5 && q.fc?.running &&
++      q.fc.radio?.linkUp && q.fc.motorCmd?.length === 4;
++  }, previousOsdReset, {timeout:95000});
++}
+diff --git a/tests/unit/sitl-only.test.js b/tests/unit/sitl-only.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..7a479c43bd4078748fbce115d4b052245010cfc9
+--- /dev/null
++++ b/tests/unit/sitl-only.test.js
+@@ -0,0 +1,43 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { FlightState } from '../../src/betaflight/state.js';
++import { FlightLink } from '../../src/betaflight/flight.js';
++import { Radio } from '../../src/betaflight/pilot.js';
++
++test('SITL · no integrator or local arming path on the game vehicle', () => {
++  const script = readFileSync(new URL('../../src/main.js',import.meta.url), 'utf8');
++  assert.doesNotMatch(script, /physics\/Quad|\.step\(|tuneForFlight|new HUD|advanceBattery/);
++  assert.match(script,/const link = new FlightLink\(/);
++  const state = new FlightState({physics:{colliderRadius:.1},defaultMode:'hover'}, {getHeight:()=>0});
++  assert.equal(state.mode,'angle');
++  for (const name of ['step','advanceBattery','arm','setTune']) assert.equal(name in state,false);
++  state.reset(1,2,3,90);
++  assert.equal(state.altitude,3.1);
++  assert.equal(state.battery.empty,true);
++  assert.equal(new Radio(state).arm(),false);
++  state.armed = true;
++  state.motor = .8;
++  state.vel.y = 5;
++  state.fc = {};
++  const link = Object.assign(Object.create(FlightLink.prototype), {
++    ready:true,quad:state,radio:new Radio(state),state:state.fc,
++    socket:{close(){}},osd:{reset(){}},banner:{style:{},setAttribute(){}},
++  });
++  const previous = globalThis.document;
++  try {
++    globalThis.document = {documentElement:{lang:'ru'}};
++    link.fail('offline');
++    link.fail('late');
++  } finally {
++    if (previous === undefined) delete globalThis.document;
++    else globalThis.document = previous;
++  }
++  assert.equal(link.error,'offline');
++  assert.equal(link.ready,false);
++  assert.equal(state.armed,false);
++  assert.equal(state.motor,0);
++  assert.equal(state.speed,0);
++  assert.equal(state.fc,null);
++  assert.equal(link.radio.arm(),false);
++});
+diff --git a/tools/betaflight/bridge.mjs b/tools/betaflight/bridge.mjs
+index 151b3f368f854a41d94fd8e2a9486e0a7e451b28..a8d5f82c91611265c47b52c8c9a3285cc71bf73e 100644
+--- a/tools/betaflight/bridge.mjs
++++ b/tools/betaflight/bridge.mjs
+@@ -162,7 +162,15 @@ async function serve(ws,paths) {
+         if (paused !== !!p.paused) {
+           paused = !!p.paused;
+           const op = paused ? 'pause' : 'start';
+-          enqueue(() => engine.call(op));
++          const sequence = gen;
++          enqueue(async () => {
++            await engine.call(op);
++            if (op !== 'pause' || !paused || !ready || sequence !== gen || closed) return;
++            // Pilot frames can be queued when Escape arrives. End the stream at the
++            // actual stopped clock, even when the last 120 Hz sample preceded it.
++            const final = await engine.call('getState');
++            if (paused && ready && sequence === gen && !final.running) send('state', final);
++          });
+         }
+       } else if (p.type === 'config' && !idle) {
+         idle = 1;
+@@ -171,8 +179,12 @@ async function serve(ws,paths) {
+             engine.sticks(neutral());
+             requireLow = true;
+             msp = await openConfigurator(port);
+-          } else if (!p.open) {
+-            msp?.close();
++          } else if (!p.open && msp) {
++            // Configuration is disarmed. Hand the clock back to the next
++            // real stick sample, even if the compositor is late after MSP.
++            await engine.call('pause');
++            paused = requireLow = true;
++            msp.close();
+             msp = null;
+             lastInput = Date.now();
+           }
+diff --git a/tools/betaflight/qa-host.mjs b/tools/betaflight/qa-host.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..fd0a90ef66027c932d251ba49acdc0f73527c2b9
+--- /dev/null
++++ b/tools/betaflight/qa-host.mjs
+@@ -0,0 +1,39 @@
++// The browser suite must not use a pilot's EEPROM, MSP state or Blackbox logs.
++import { mkdtemp, rm, symlink } from 'node:fs/promises';
++import { join } from 'node:path';
++import { setTimeout as sleep } from 'node:timers/promises';
++import { preview } from 'vite';
++import { assertInstalled, nativePaths } from './paths.mjs';
++
++const source = assertInstalled();
++const temp = await mkdtemp(join(source.root, '.qa-'));
++process.env.QUADRO_BF_HOME = temp;
++let vite, stopping = false;
++async function close() {
++  if (stopping) return;
++  stopping = true;
++  let free = true;
++  if (vite) {
++    for (let i=0; i<120; i++) {
++      const response = await fetch('http://127.0.0.1:4173/__quadro_bf/status',
++        { signal: AbortSignal.timeout(2000) }).catch(() => null);
++      free = !response?.ok || !(await response.json()).busy;
++      if (free) break;
++      await sleep(100);
++    }
++    await vite.close();
++  }
++  if (free) await rm(temp, {recursive:true,force:true});
++  else console.warn('SITL is still using the test profile at', temp);
++}
++try {
++  await symlink(source.runtime, nativePaths().runtime, 'dir');
++  assertInstalled();
++  vite = await preview({ preview:{host:'127.0.0.1',port:4173,strictPort:true,open:false} });
++  const result = await fetch('http://127.0.0.1:4173/__quadro_bf/status');
++  if (!result.ok || !(await result.json()).ready) throw new Error('Run npm run bf:setup to prepare the local bridge');
++  for (const signal of ['SIGINT','SIGTERM']) process.once(signal, close);
++} catch (error) {
++  await close();
++  throw error;
++}
+diff --git a/tools/betaflight/window.mjs b/tools/betaflight/window.mjs
+index 179d937042fae06eb9b60decce0cf0e5b1027743..157df778b666fa9ca5fcb900d0e1ea55c158cec3 100644
+--- a/tools/betaflight/window.mjs
++++ b/tools/betaflight/window.mjs
+@@ -10,6 +10,10 @@ import { createServer } from 'vite';
+ import { WebSocket } from 'ws';
+ import { assertInstalled, nativePaths } from './paths.mjs';
+ 
++// npm run bf:window                  — Спринт
++// npm run bf:window -- --luzhniki    — Лужники, центр поля
++const stadium = process.argv.includes('--luzhniki');
++
+ // Send MSP_FC_VARIANT (2) to the same loopback bridge used by the app.
+ // This checks the WebSocket → TCP → firmware path, without opening a website.
+ async function checkMsp(url) {
+@@ -47,7 +51,25 @@ async function checkMsp(url) {
+ async function fly(page, url) {
+   const errors = [];
+   page.on('pageerror', e => errors.push(e.message));
+-  page.setDefaultTimeout(20000);
++  page.setDefaultTimeout(30000);
++  // Observe the real socket. A slow compositor can skip the short fc === null
++  // interval on reset, but it cannot skip the new load and ready generation.
++  let load = 0, boot = 0, losses = 0;
++  page.on('websocket', socket => {
++    if (!socket.url().endsWith('/__quadro_bf/flight')) return;
++    socket.on('framesent', ({ payload }) => {
++      const packet = JSON.parse(payload);
++      if (packet.type === 'load') load = packet.gen;
++    });
++    socket.on('framereceived', ({ payload }) => {
++      const packet = JSON.parse(payload);
++      if (packet.type === 'ready') boot = packet.gen;
++      if (packet.type === 'lost') {
++        losses++;
++        console.warn('SITL · RX LOSS · watchdog, сеанс ' + packet.gen);
++      }
++    });
++  });
+   await page.addInitScript(() => {
+     localStorage.setItem('quadro.intro.enabled.v1', '0');
+     localStorage.setItem('fpvsim.settings.v1', JSON.stringify({ quality:'low', audio:false, language:'ru' }));
+@@ -55,7 +77,6 @@ async function fly(page, url) {
+     Object.defineProperty(navigator, 'getGamepads', { value:() => [pad] });
+   });
+   const key = code => page.keyboard.press(code);
+-  const throttle = value => page.evaluate(v => { navigator.getGamepads()[0].axes[2] = v; }, value);
+   const time = () => page.evaluate(() => window.__sim.quad.time);
+   const height = () => page.evaluate(() => window.__sim.quad.pos.y);
+   const ready = () => page.waitForFunction(() => {
+@@ -63,40 +84,69 @@ async function fly(page, url) {
+     if (document.querySelector('#bf-status')?.textContent.includes('прерван')) {
+       throw new Error(document.querySelector('#bf-status').textContent);
+     }
+-    return q?.sitl && q.time > 5 && q.fc?.running && q.fc.radio?.linkUp &&
++    return q?.sitl && q.time > 5 && q.fc?.running && q.fc.radio?.linkUp && !q.crashed &&
+       q.fc.fcTelemetry?.batteryV > 20 && q.fc.motorCmd?.length === 4 && !q.armed;
+-  }, null, { timeout: 95000 });
++  }, null, { timeout: 95000, polling:100 });
+   await page.goto(url);
+   await page.click('#btn-start');
+   await page.click('[data-drone="void"]');
+-  await page.click('#qf-sprint');
++  if (stadium && !(await page.locator('#qf-luzhniki').count())) {
++    throw new Error('В этой версии нет карты «Лужники». Для «Спринта» запустите npm run bf:window.');
++  }
++  const map = stadium ? '#qf-luzhniki' : '#qf-sprint';
++  await page.click(map);
+   await page.click('#qf-free');
+-  await page.selectOption('#qf-fc', 'sitl');
++  assert.equal(await page.getAttribute(map,'aria-pressed'), 'true');
++  const controller = page.locator('#qf-fc');
++  await controller.waitFor({state:'visible'});
++  assert.match(await controller.innerText(), /Betaflight\s+SITL/i);
++  assert.equal(await page.locator('select#qf-fc, #qf-controller select').count(), 0,
++    'В этом режиме полётный контроллер должен быть фиксированным');
+   await page.click('#qf-start');
+   await ready();
+   await page.locator('#bf-osd').waitFor();
+-  console.log('✓ VOID · Спринт · активны SITL, телеметрия и экран OSD');
++  if (stadium) assert.equal(await page.evaluate(() => window.__sim.world.doc.name), 'Лужники');
++  assert.ok(load > 0 && boot === load, 'Нет подтверждения старта SITL');
++  console.log('✓ VOID · ' + (stadium ? 'Лужники' : 'Спринт') + ' · активны SITL, телеметрия и экран OSD');
+   const start = await height();
++  const beforeArm = losses;
+   await key('KeyP');
+-  await page.waitForFunction(() => window.__sim.quad.armed && window.__sim.quad.fc.motorCmd.every(m => m > 0));
+-  await throttle(-.18);
+-  await page.waitForFunction(y => window.__sim.quad.pos.y > y + .25, start);
+-  const up = await height();
+-  await throttle(-1);
++  // Set the synthetic stick at the instant we observe the firmware confirm ARM.
++  // An extra CDP round trip on a software renderer can outlast the FC idle timeout.
++  await page.waitForFunction(() => {
++    const {quad} = window.__sim;
++    if (!quad.armed || !quad.fc.motorCmd.every(m => m > 0)) return false;
++    navigator.getGamepads()[0].axes[2] = -.18;
++    return true;
++  }, null, { polling:50 });
++  const lift = await page.waitForFunction(y => {
++    const {quad,input} = window.__sim;
++    if (!input.gamepad.connected || !(input.sticks.throttle > .3 && quad.armed && quad.pos.y > y + .25)) return false;
++    navigator.getGamepads()[0].axes[2] = -1;
++    return { height:quad.pos.y };
++  }, start, { polling:50 });
++  const up = (await lift.jsonValue()).height;
+   console.log('✓ ARM по P · синтетический TX16S · подъём ' + (up - start).toFixed(2) + ' м');
+   await key('Escape');
+   await page.locator('#menu[open]').waitFor();
+-  await sleep(600); // drain in-flight frames before checking that the clock is frozen
++  // A slow renderer may still be consuming data sent before the pause request.
++  await page.waitForFunction(() => window.__sim.quad.fc?.running === false, null, {polling:50,timeout:10000});
+   const pause = await time();
+   await sleep(500);
+   assert.equal(await time(), pause, 'На паузе идут часы SITL');
+   await key('Escape');
+-  await page.waitForFunction(t => window.__sim.quad.time > t + .1, pause);
++  await page.waitForFunction(t => window.__sim.quad.time > t + .1 && window.__sim.quad.armed,
++    pause, { polling:50 });
+   await key('KeyP');
+-  await page.waitForFunction(() => window.__sim.quad.fc?.motorCmd.every(m => m === 0));
++  await page.waitForFunction(() => !window.__sim.quad.armed &&
++    window.__sim.quad.fc?.motorCmd.every(m => m === 0), null, { polling:50 });
++  assert.equal(losses,beforeArm,'Потеря RX во время полёта. DISARM по P не подтверждён');
+   console.log('✓ Esc · пауза и продолжение · DISARM');
++  const previous = boot;
+   await key('KeyR');
+-  await page.waitForFunction(() => window.__sim.quad.fc === null);
++  const deadline = Date.now()+95000;
++  while (boot === previous && Date.now()<deadline) await sleep(100);
++  assert.ok(load === previous+1 && boot === load, 'R не запустил новый сеанс SITL');
+   await ready();
+   assert.ok(Math.abs(await height() - start) < .02, 'R не вернул дрон на старт');
+   console.log('✓ R · повторный запуск с площадки');
+@@ -107,6 +157,9 @@ async function fly(page, url) {
+   await key('KeyB');
+   await page.waitForFunction(() => !document.querySelector('#bf-status').textContent.includes('ws://'));
+   await ready();
++  const resumed = await time();
++  await page.waitForFunction(t => window.__sim.quad.time > t+.1 && window.__sim.quad.fc.radio.linkUp,
++    resumed, { polling:100 });
+   assert.deepEqual(errors, [], 'Ошибки страницы: ' + errors.join(', '));
+   console.log('✓ B · MSP_FC_VARIANT = BTFL через WebSocket · возврат к полёту');
+ }
+@@ -131,7 +184,9 @@ async function main() {
+       executablePath: process.env.FPV_CHROMIUM_PATH || undefined,
+       args: ['--enable-unsafe-swiftshader'],
+     });
+-    page = await browser.newPage({ viewport:{ width:760, height:480 }, deviceScaleFactor:1 });
++    // Keep the normal CSS layout. Reduce only the drawing buffer on software
++    // WebGL so stick updates stay within the real bridge's watchdog budget.
++    page = await browser.newPage({ viewport:{ width:760, height:480 }, deviceScaleFactor:stadium ? .375 : .5 });
+     await fly(page, url);
+   } catch (e) {
+     if (page) {
+@@ -159,7 +214,7 @@ async function main() {
+ }
+ 
+ main().catch(e => {
+-  console.error('Проверка окна QUADRO не пройдена. ' + e.message);
++  console.error('Проверка окна QUADRO не пройдена. ' + (e.stack || e.message));
+   if (/executable|playwright install/i.test(e.message)) console.error('Установите Chromium командой npm run qa:install');
+   process.exitCode = 1;
+ });
+diff --git a/vite.config.js b/vite.config.js
+index fc39246e0806850995cef439e3bc32423c8df823..b395c13491009f147205e9b93e336cd56906e6b4 100644
+--- a/vite.config.js
++++ b/vite.config.js
+@@ -2,13 +2,17 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
+ import { join } from 'node:path';
+ import { defineConfig } from 'vite';
+ 
+-// A static build and the Classic flight path have no native dependencies.
++// The menu and editor remain usable while the local controller is offline.
+ async function enableLocalFlight(server) {
+   const bridge = pathToFileURL(join(server.config.root, 'tools/betaflight/bridge.mjs'));
+   try {
+     (await import(bridge.href)).attach(server);
+   } catch (e) {
+-    console.warn('[QUADRO] Classic · npm run bf:setup for SITL (' + e.message + ')');
++    console.warn('[QUADRO] SITL offline · npm run bf:setup (' + e.message + ')');
++    server.middlewares.use('/__quadro_bf/status', (_req, res) => {
++      res.writeHead(503, { 'Content-Type':'application/json', 'Cache-Control':'no-store' });
++      res.end('{"ready":false,"busy":false}');
++    });
+   }
+ }
+ 

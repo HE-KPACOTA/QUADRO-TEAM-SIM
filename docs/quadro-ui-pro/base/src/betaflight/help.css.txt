@@ -1,0 +1,25 @@
+#qm-dialog .qe-shortcuts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+#qm-dialog .qe-shortcuts [data-controller],#qm-dialog #qe-open{
+ background:#df0019;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;
+ border:0;border-radius:7px;letter-spacing:-.03em;padding:13px 8px;min-height:44px;
+ font:750 15px/1.2 system-ui,sans-serif;margin:0
+}
+#qm-dialog #qe-open{margin-top:14px;width:100%}
+#qm-dialog .qe-shortcuts #qe-open{margin:0}
+#qm-dialog #qe-open svg{width:1.28em;height:1.28em;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#qm-dialog #qe-open svg:last-child{width:1em}
+#qm-dialog #qe-open:hover,#qm-dialog .qe-shortcuts [data-controller]:hover{background:#bc0617}
+@media(max-width:500px){#qm-dialog .qe-shortcuts{grid-template-columns:1fr}}
+#bf-osd-help {
+  width:min(92vw,480px); max-height:88dvh; margin:auto; padding:24px;
+  background:#fff; color:#18191c; border:0; border-radius:16px;
+  font:500 16px/1.45 system-ui,sans-serif;
+}
+#bf-osd-help::backdrop {background:#0b0c1a99}
+#bf-osd-help h2 {margin:0; font-size:24px}
+#bf-osd-help ol {padding-left:1.55em}
+#bf-osd-help li {margin:12px 0}
+#bf-osd-help button {
+  width:100%; min-height:44px; cursor:pointer; padding:9px 16px;
+  background:#d5061a; color:white; border:0; border-radius:8px; font:750 16px system-ui
+}

@@ -1,0 +1,101 @@
+#tabs{padding:0 3px}
+#tabs button{font-size:clamp(10px,.87vw,12px);letter-spacing:-.15px}
+.page[data-page=race]{gap:10px;padding:12px}
+#raceTabs,#markers,#raceFoot{display:flex;align-items:center;gap:4px;flex-shrink:0}
+#raceTabs{background:var(--pale);padding:3px;border-radius:8px;gap:0}
+#raceTabs button,#raceFoot button,#markers button,#launchPad{font-size:12px;height:31px;flex:1;padding:0 4px;gap:4px}
+#raceTabs button.active{background:white;color:var(--ink);box-shadow:0 1px 5px #1f253321}
+#routeCount{font-size:11px;color:var(--red)}
+#markers button{border:1px solid #e8bbc1;color:#c80017;height:32px}
+#markers button:nth-child(2){flex:1.55}
+#markers button.exists{background:#ffedef;border-color:#ffedef}
+#markers button:not(.exists)::before{content:'+';font-size:13px;font-weight:600}
+#markers button:hover,#raceFoot button.active:hover{background:#ffdee3}
+#partsPanel,#routePanel{display:flex;flex-direction:column;min-height:0;gap:9px;flex:1}
+#partsPanel .search,#group,#launchPad{flex-shrink:0;font-size:13px}
+#group{font-weight:600}
+#parts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;flex:1;gap:8px;margin-right:-7px;padding-right:6px;overflow-x:hidden}
+#parts .tile{padding:5px 3px 8px;white-space:normal;line-height:1.1;gap:5px;font-size:12px;overflow-wrap:anywhere;letter-spacing:-.15px}
+#parts .tile img{width:93%;aspect-ratio:1.35}
+#parts .tile small{position:absolute;top:5px;left:5px;font:700 10px/1.2 Arial,sans-serif;color:#6b7280;background:#ffffffdb;border-radius:3px;padding:1px}
+#raceFoot{border-top:1px solid var(--stroke);padding-top:8px}
+#raceFoot svg,#launchPad svg,#flip svg{width:15px;height:15px}
+#routeList{flex:1}
+#routeList>div{display:flex;align-items:center;padding:5px 2px;border-bottom:1px solid var(--stroke)}
+#routeList>div.active{background:#fff1f3;border-radius:7px}
+#routeList button{padding:0;font-size:17px;width:26px;height:28px}
+#routeList .target{flex:1;width:auto;height:auto;flex-direction:column;align-items:flex-start;gap:4px;padding:6px;font-size:13px;overflow:hidden}
+#routeList .target small{font-size:11px;text-overflow:ellipsis;overflow:hidden;max-width:100%;line-height:1.2}
+#routeList .missing{color:var(--red)}
+#launchPad{flex:none}
+.identity>div{min-width:0}
+.identity strong,.identity small{overflow:hidden;text-overflow:ellipsis}
+#gateProps{display:grid;gap:7px}
+#gateProps select{width:72%;font-size:12px;font-weight:600;padding:6px}
+#gateProps button{color:var(--red);font-size:12px;padding:0 6px;gap:4px;height:29px}
+#enterSide{font-size:12px}
+#openingSize{display:block;font-size:11px;margin-top:6px}
+#guide{max-height:92vh}
+#templates button[data-new=sprint]{grid-column:span 2;flex-direction:row;color:var(--red);background:#fff2f3;border-color:#ffcdd2}
+#guides{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+body.fpv #stage>#guides{display:block}
+#raceHud{position:absolute;top:78px;left:50%;transform:translateX(-50%);text-align:center;text-shadow:none}
+#raceHud>div{display:flex;align-items:stretch;border-radius:8px;background:#171b22e8;overflow:hidden;box-shadow:0 2px 6px #07152644}
+#raceTarget,#raceTime{padding:8px 17px;font-size:19px;white-space:nowrap;font-weight:800;font-variant-numeric:tabular-nums}
+#raceTarget{background:var(--red);font-style:italic}
+#raceEvent{display:inline-block;background:white;color:#1d2128;border-radius:5px;padding:5px 12px;margin:6px auto}
+#raceEvent:empty{display:none}
+#raceEvent.error{background:var(--red);color:white}
+@media(max-width:1260px){
+  .page[data-page=race]{padding:9px;gap:8px}
+  #raceTabs button,#markers button,#raceFoot button,#parts .tile,#launchPad,#gateProps button,#enterSide{font-size:11px;gap:2px}
+  #markers button{padding:0 1px}
+  #raceTabs button:last-child{flex:1.2}
+  #gateProps button{padding:0 3px}
+  #raceGo{margin-left:2px}
+  #top{gap:10px}
+}
+@media(max-width:1090px){
+  #tabs button{font-size:10px}
+  #top .btns button:not(.icononly) svg,#flip svg{display:none}
+  #top .btns button{padding:0 9px}
+  #top .btns .icononly{width:29px;padding:0}
+  .brand{font-size:16px;padding-right:9px}
+  .brand b{letter-spacing:-.65px}
+  #raceFoot button,#raceTabs button,#markers button{font-size:10px}
+}
+@media(max-width:925px){
+  #markers button:not(.exists)::before{display:none}
+  #tabs button{font-size:9px}
+  #raceTabs button,#raceFoot button{padding:0}
+  #top .btns button:not(.icononly){font-size:12px;padding:0 7px}
+  #gateProps select{width:69%}
+}
+html[lang=be] #markers button:nth-child(2){font-size:0}
+html[lang=be] #markers button:nth-child(2)::after{content:'КП';font-size:12px}
+html[lang=be] #role{font-size:11px}
+html[lang=en] #markers button:nth-child(2){flex:1.75}
+#raceStats{display:grid;grid-template-columns:1fr 1fr;padding:14px 0 16px}
+#raceStats>div+div{border-left:1px solid var(--stroke);padding-left:12px}
+#raceStats strong,#raceStats small{display:block}
+#raceStats strong{font-size:21px;font-weight:850;font-style:italic;letter-spacing:-.25px}
+#raceStats small{font-size:11px}
+#readiness{border-radius:6px;padding:8px 10px;background:#edf7ef;color:#226044;font-size:12px}
+#readiness.danger{background:#ffedef;color:#bd0b21}
+#summaryList{margin:8px 0}
+#summaryList button{width:100%;text-align:left;height:34px;padding:0 6px;font-size:12px;gap:8px}
+#summaryList button::before{content:'';border-radius:2px;background:#1f242c;width:8px;height:8px;transform:skew(-12deg)}
+#summaryList button:not([data-kind=cp])::before{background:var(--red)}
+#summaryList button small{margin-left:auto;font-size:11px}
+#manageRoute{width:100%;font-size:12px;height:33px;gap:5px}
+#manageRoute svg{width:16px;color:var(--red)}
+#raceSummary .footnote{margin-top:16px;padding-top:12px}
+@media(max-width:1090px){#raceStats strong{font-size:18px}#summaryList button small{font-size:10px}#summaryList button{font-size:11px;gap:4px;padding:0 2px}}
+
+#raceCountdown {
+  position:fixed; z-index:7; top:50%; left:50%; transform:translate(-50%,-50%) skewX(-10deg);
+  pointer-events:none; color:white; background:#df0019f2; border:4px solid white;
+  font:900 clamp(60px,14vmin,136px)/1.15 system-ui,sans-serif; text-align:center; width:1.55em;
+  border-radius:.14em; box-shadow:0 8px 26px #17243961;
+}
+#raceCountdown[data-go=true] { background:#00694b; }

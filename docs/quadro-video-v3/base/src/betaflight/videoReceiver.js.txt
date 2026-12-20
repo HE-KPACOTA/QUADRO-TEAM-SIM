@@ -1,0 +1,85 @@
+// OFS already accounts for power, receiver diversity, attitude, interference
+// and occlusion. Do not apply path loss again, or look at the control radio.
+// Digital thresholds approximate the visual transition, not measured hardware.
+const clamp = x => Math.max(0, Math.min(1, x));
+const smooth = x => (x = clamp(x), x * x * (3 - 2 * x));
+
+export class DigitalReceiver {
+  reset() {
+    this.locked = undefined;
+    this.since = undefined;
+    this.last = undefined;
+  }
+
+  sample(video, timeS, fadeDb = 0) {
+    if (timeS < this.last) this.reset();
+    this.last = timeS;
+    if (!video?.present || !Number.isFinite(video.snrDb)) {
+      this.locked = false;
+      this.since = undefined;
+      return { lost:true, damage:1 };
+    }
+    const snr = video.snrDb - fadeDb;
+    if (this.locked == null) this.locked = snr >= 6;
+    // Hysteresis in simulated time. Ignore isolated bad samples and avoid
+    // black frame flicker while hovering exactly at the lock threshold.
+    const transition = this.locked ? snr < 5.5 : snr >= 8.5;
+    if (!transition) this.since = undefined;
+    else {
+      this.since ??= timeS;
+      if (timeS - this.since + 1e-8 >= (this.locked ? .034 : .05)) {
+        this.locked = !this.locked;
+        this.since = undefined;
+      }
+    }
+    return { lost:!this.locked, damage:smooth((19 - snr) / 14) };
+  }
+}
+
+// Reusable, transparent tiles. The shapes, offset and phase are keyed to
+// simulation ticks, so the view freezes on pause. No game pixel readback.
+function glitches(count, seed) {
+  const tile = document.createElement('canvas');
+  tile.width = 512;
+  tile.height = 288;
+  const ctx = tile.getContext('2d');
+  const next = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296;
+  const ink = ['#fcffff', '#fff', '#fdfdff', '#e3f5ff', '#acd4df', '#282c36', '#fff'];
+  for (let i = 0; i < count; i++) {
+    const x = Math.floor(next() * 256) * 2, y = Math.floor(next() * 144) * 2;
+    const n = Math.floor(2 + next() * 7);
+    for (let j = 0; j < n; j++) {
+      ctx.fillStyle = ink[Math.floor(next() * ink.length)];
+      ctx.fillRect(x + Math.floor(next() * 8) * 2, y + Math.floor(next() * 3) * 2, next() < .78 ? 2 : 4, 2);
+    }
+  }
+  return tile;
+}
+
+export function hdPatterns(ctx) {
+  return [52, 460, 1100, 1950].map((n, i) => ctx.createPattern(glitches(n, 4631 + 987 * i), 'repeat'));
+}
+
+export function drawDigital(ctx, source, reception, tick, patterns) {
+  const { width, height } = source;
+  if (reception.lost) {
+    ctx.fillStyle = '#090b10';
+    ctx.fillRect(0, 0, width, height);
+    return;
+  }
+  ctx.drawImage(source, 0, 0);
+  const a = reception.damage;
+  if (a <= 0) return;
+  const alpha = [smooth(a * 4.5), smooth((a - .17) * 2.4),
+    smooth((a - .51) * 2.3), smooth((a - .75) * 4)];
+  for (let i = 0; i < patterns.length && alpha[i] > 0; i++) {
+    ctx.save();
+    ctx.globalAlpha = alpha[i];
+    // Multiple independent phases avoid drifting diagonally across the view.
+    const key = Math.imul((tick + i * 51) ^ 0x7577, 0x9e3779b1) >>> 0;
+    ctx.translate(-((key >>> 11) % 512), -((key >>> 1) % 288));
+    ctx.fillStyle = patterns[i];
+    ctx.fillRect(0, 0, width + 512, height + 288);
+    ctx.restore();
+  }
+}

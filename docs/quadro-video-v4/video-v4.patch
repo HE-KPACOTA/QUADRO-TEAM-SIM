@@ -1,0 +1,861 @@
+diff --git a/src/betaflight/choice.js b/src/betaflight/choice.js
+--- a/src/betaflight/choice.js
++++ b/src/betaflight/choice.js
+@@ -1,3 +1,4 @@
++import { workshopProtocol } from './workshopProfile.js';
+ import './only.css';
+ import { ic } from '../pro/icons.js';
+ 
+@@ -10,6 +11,9 @@
+   busy:['SITL занят. Закройте другой сеанс полёта и повторите проверку.',
+     'SITL заняты. Закрыйце іншы сеанс палёту і паўтарыце праверку.',
+     'SITL is busy. Close the other flight session and try again.'],
++  update:['Устаревший мост SITL. Перезапустите обновлённый сервер игры и повторите проверку.',
++    'Састарэлы мост SITL. Перазапусціце абноўлены сервер гульні і паўтарыце праверку.',
++    'Outdated SITL bridge. Restart the updated game server and check again.'],
+   desk:['SITL доступен. Для запуска нужна исправная сборка.', 'SITL даступны. Для запуску патрэбна спраўная зборка.', 'SITL online. A valid build is required to fly.'],
+   retry:['Повторить проверку','Паўтарыць праверку','Check again'],
+   ready:['Готов к полёту. P или CH5 — ARM · M или CH6 — Acro / Angle · B — настройка PID в Betaflight Configurator.',
+@@ -30,12 +34,16 @@
+   const message = box.querySelector('small');
+   let active = null, info = 'wait', invalid = false;
+ 
++  let custom = false, compatible = false;
++  const state = () => info === 'ready' && custom && !compatible ? 'update' : info;
++
+   function paint() {
+     const lang = {ru:0,be:1,en:2}[document.documentElement.lang] ?? 0;
+-    const failed = info === 'unavailable' || info === 'busy';
+-    box.dataset.state = info;
++    const status = state();
++    const failed = ['unavailable','busy','update'].includes(status);
++    box.dataset.state = status;
+     box.firstChild.setAttribute('aria-label',words.title[lang]+' · Betaflight SITL');
+-    message.textContent = words[invalid && info==='ready' ? 'desk' : info][lang];
++    message.textContent = words[invalid && status==='ready' ? 'desk' : status][lang];
+     box.firstChild.title=message.textContent;
+     message.classList.toggle('qf-error', failed);
+     retry.textContent = words.retry[lang];
+@@ -68,20 +76,25 @@
+     finally { clearTimeout(timer); }
+     if (!root.open || active !== request) return false;
+     active = null;
++    compatible = status?.workshopProtocol === workshopProtocol;
+     info = request.signal.aborted || status?.ready !== true || typeof status.busy !== 'boolean'
+       ? 'unavailable' : status.busy ? 'busy' : 'ready';
+     document.dispatchEvent(new CustomEvent('quadro:picker-health',{detail:info}));
+     paint();
+     repaint();
+-    return info === 'ready';
++    return state() === 'ready';
+   }
+ 
+   retry.onclick = check;
+   document.addEventListener('quadro:language',paint);
+   paint();
+-  return { check, cancel, blocked:() => info !== 'ready',
+-    workshopBlocked(value) {
+-      if (invalid !== value) { invalid = value; paint(); }
++  return { check, cancel, blocked:() => state() !== 'ready',
++    workshopBlocked(value, hasBuild) {
++      if (invalid !== value || custom !== hasBuild) {
++        invalid = value;
++        custom = hasBuild;
++        paint();
++      }
+     },
+   };
+ }
+diff --git a/src/betaflight/digitalSnow.js b/src/betaflight/digitalSnow.js
+--- a/src/betaflight/digitalSnow.js
++++ b/src/betaflight/digitalSnow.js
+@@ -1,90 +1,169 @@
+-// A full-frame sprinkle plus small, independently positioned clouds of
+-// corrupt samples. Generate once. No game framebuffer readback or blur.
+-const W = 1280, H = 720;
+-const SW = 224, SH = 126, COLS = 8, TILES = COLS * 6;
+-const ink = [
+-  [255,255,255], [246,249,255], [224,241,247], [255,255,255],
+-  [16,22,32], [40,35,46], [112,221,241], [237,137,186],
+-  [141,227,144], [255,223,131], [165,169,241], [249,253,255],
++// HDZero-style digital breakup for the 720p game camera. One sample on
++// this scratch canvas is 2x2 output pixels. No readback of WebGL or OSD.
++const W = 640, H = 360;
++const little = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
++function rgba(r,g,b,a) {
++  return little ? r | g<<8 | b<<16 | a<<24 : r<<24 | g<<16 | b<<8 | a;
++}
++const ramp = (a,b,x) => Math.max(0, Math.min(1, (x-a)/(b-a)));
++const gray = [6,21,45,63,80,89,101,110,121,136,140,151,162,183,203,231];
++const colors = [
++  [228,9,65], [9,172,140], [58,27,222], [147,137,6],
++  [192,10,159], [4,144,177], [102,49,232], [161,158,24],
++  [199,0,45], [29,171,127], [61,39,202], [163,165,12],
++  [228,23,113], [3,199,187], [98,60,225], [193,83,27],
+ ];
++// Dark, light and desaturated chips mixed with short saturated chroma runs.
++// Store packed samples once. The same renderer runs in the comparison tool.
++function palette(alpha, vivid) {
++  return Uint32Array.from([...gray.map(v => [v,v,Math.min(255,v+3)]), ...colors],
++    ([r,g,b],i) => rgba(r,g,b,i<16 ? alpha : vivid));
++}
++const faint = palette(103,173), broken = palette(171,217), solid = palette(237,249);
++const spark = palette(204,238);
++const tooth = Uint32Array.from(colors.flatMap(rgb =>
++  [.23,.40,.74,1].map(s => rgba(...rgb.map(v => Math.round(124+(v-124)*s)),255))));
++const matte = rgba(126,120,128,220);
+ 
+-function random(seed) {
+-  return () => {
+-    seed ^= seed << 13;
+-    seed ^= seed >>> 17;
+-    seed ^= seed << 5;
+-    return (seed >>> 0) / 4294967296;
+-  };
++function hash(n) {
++  n = Math.imul(n ^ (n >>> 16), 0x7feb352d);
++  n = Math.imul(n ^ (n >>> 15), 0x846ca68b);
++  return (n ^ (n >>> 16)) >>> 0;
+ }
+ 
+-function texture(clouds) {
++export function hdPatterns() {
+   const tile = document.createElement('canvas');
+-  const w = tile.width = clouds ? SW * COLS : W;
+-  const h = tile.height = clouds ? SH * TILES / COLS : H;
+-  const ctx = tile.getContext('2d');
+-  const pixels = ctx.createImageData(w, h);
+-  const next = random(clouds ? 7251 : 8349);
+-  for (let y = 0; y < h; y++) {
+-    for (let x = 0; x < w; x++) {
+-      // Feather the density, never the individual, hard-edged pixels.
+-      const u = (x % SW + .5) * 2 / SW - 1;
+-      const v = (y % SH + .5) * 2 / SH - 1;
+-      // Overlap wide packets with irregular rows of errors. A hard radial
+-      // cutoff here would leave conspicuous circles on grass and sky.
+-      const taper = (1 - u*u) * (1 - v*v);
+-      if (next() >= (clouds ? .082 * taper : .0016)) continue;
+-      const rgb = ink[Math.floor(next() * ink.length)];
+-      const dx = next() < .32 && x % SW < SW - 1 ? 1 : 0;
+-      const dy = next() < .18 && y % SH < SH - 1 ? 1 : 0;
+-      for (let j = 0; j <= dy; j++) for (let i = 0; i <= dx; i++) {
+-        const p = ((y + j) * w + x + i) * 4;
+-        pixels.data.set(rgb, p);
+-        pixels.data[p + 3] = 255;
++  tile.width = W;
++  tile.height = H;
++  const pen = tile.getContext('2d');
++  const map = pen.createImageData(W,H);
++  return { tile, pen, map, pixels:new Uint32Array(map.data.buffer) };
++}
++
++// When sync is marginal a fragment of the raster can repeat down the screen.
++// Preserve each column's hue and phase across rows. The alternate grey teeth,
++// gaps, dark tips and tiny outliers keep this distinct from solid TV bars.
++function repeatRow(px, y, seed, epoch) {
++  const start = y*W;
++  let x = 0;
++  while (x<W) {
++    const code = hash(epoch + x);
++    const end = Math.min(W, x + 5 + (code & 3));
++    const r = hash(seed + x);
++    const index = (code >>> 10) & 15;
++    const c = tooth[index*4 + ((code>>>15)&3)];
++    const shade = tooth[index*4 + ((code>>>15)&1)];
++    const mid = 6 + ((code>>>5)&3);
++    const light = solid[mid + ((r>>>12)&3)];
++    const dark = solid[mid - ((r>>>8)&1)];
++    const shift = (code >>> 22) & 1;
++    const edge = (code >>> 19) & 1;
++    const bright = ((y/3 + shift) & 1) === 0;
++    for (let k=x; k<end; k++) {
++      const i = start+k;
++      const seam = k === x || k === end-1;
++      px[i] = seam ? dark : bright ? c : light;
++      px[i+W] = k === x+edge ? solid[r&3] : bright ? c : dark;
++      px[i+2*W] = k === end-1 ? light : bright ? shade : c;
++      if (k === x+1 && (r&7) < 3) px[i+W] = solid[15];
++      if (k === end-2 && (r&63) < 14) px[i] = spark[(r>>>11)&31];
++    }
++    x = end;
++  }
++}
++
++// tick is the presented camera frame, independent of display refresh rate.
++// Fixed hashes per grid position keep damage changes local and deterministic.
++export function rasterDigital(px, damage, tick) {
++  const a = Math.min(1, Math.max(0, damage));
++  px.fill(0);
++  if (!(a > 0)) return;
++  const seed = hash(tick+31);
++  const epoch = hash(Math.floor(tick/8)+71);
++  const band = .5 + .27*Math.sin(tick*.057 + .31);
++  const direction = Math.sin(tick*.108+.76);
++  const burst = .52 + .38*Math.sin(tick*.091);
++  const severity = .034*a + 1.53*a**3.25;
++  const dropout = ramp(.825,.992,a);
++  const tear = .50 + .14*Math.sin(tick*.053);
++  const tint = .065 + .21*a;
++  const wash = ramp(.59,.89,a);
++  const smooth = ramp(.61,.92,a);
++  for (let y=0; y<H; y+=3) {
++    const fy = (y+1)/H;
++    const row = hash(seed+y);
++    const fine = (row>>>16) / 65536;
++    const seam = Math.abs(fy-tear) < .024 + .022*fine;
++    if (dropout > 0 && (epoch & 8 ? fy : 1-fy) < dropout &&
++        !(seam && (epoch&4))) {
++      repeatRow(px,y,row,epoch);
++      continue;
++    }
++    // A broad partial-frame failure plus thin packet rows. No round blobs.
++    const side = fy < band ? 1-band : -band;
++    const streak = Math.abs(fy-burst)<.035 ? 1.35 : 1;
++    const envelope = Math.max(.19,1 + 1.34*direction*side);
++    const prob = Math.min(1,severity * ((envelope*(.73+.54*fine)*streak)
++      * (1-smooth) + smooth));
++    // Break up the remaining view locally instead of applying a uniform
++    // screen tint over legible regions. Keep part of the live raster at 0.7.
++    if (wash > 0) {
++      for (let x=0; x<W; x+=8) {
++        if (hash(row-x-1) > wash*wash*4294967296) continue;
++        const i = y*W+x;
++        px.fill(matte,i,i+8);
++        px.fill(matte,i+W,i+W+8);
++        px.fill(matte,i+2*W,i+2*W+8);
++      }
++    }
++    for (let x=0; x<W; x+=4) {
++      const r = hash(row + x);
++      if (r >= prob * 4294967296) continue;
++      const mix = hash(r+147);
++      const chroma = (mix & 255) < tint*256;
++      const idx = (chroma ? 16 : 0) + ((mix>>>8)&15);
++      const strength = ((mix>>>16)&255)/256;
++      const ink = strength < .13 + .63*a*a ? solid : strength < .39+.55*a ? broken : faint;
++      const color = ink[idx];
++      // 8x6 luma units, often paired as horizontal coloured dashes.
++      const width = chroma ? 7 + ((mix>>>13)&3) : 3 + ((mix>>>12)&1);
++      const end = Math.min(W,x+width);
++      const off = y*W;
++      for (let k=x; k<end; k++) {
++        const i = off+k;
++        px[i] = color;
++        px[i+W] = color;
++        px[i+2*W] = !(mix&0x300000) && chroma ? ink[(mix>>>5)&15] : color;
++      }
++      // Frayed one- and two-sample boundaries. Never smear the source image.
++      if ((mix>>>24) < 16+148*a) {
++        const i = off+x;
++        const alt = spark[(mix>>>4)&15];
++        px[i+W] = alt;
++        px[i+2] = spark[(r>>>9)&15];
++        px[i+2*W+1] = r&256 ? alt : spark[(r>>>15)&31];
++        if (mix&64) px[i+W+2] = solid[(r>>>12)&3];
+       }
+     }
+   }
+-  ctx.putImageData(pixels, 0, 0);
+-  return tile;
+-}
+-
+-export function hdPatterns() {
+-  return [texture(false), texture(true)];
+ }
+ 
+ export function drawDigital(ctx, source, reception, tick, patterns) {
+   const { width, height } = source;
+   if (reception.lost) {
+     ctx.fillStyle = '#090b10';
+-    ctx.fillRect(0, 0, width, height);
++    ctx.fillRect(0,0,width,height);
+     return;
+   }
+-  ctx.drawImage(source, 0, 0);
++  ctx.drawImage(source,0,0);
+   const a = Math.min(1, reception.damage);
+   if (!(a > 0)) return;
+-  const [specks, atlas] = patterns;
+-  const next = random(Math.imul(tick + 1, 0x9e3779b1));
+-  const x = Math.floor(next() * W), y = Math.floor(next() * H);
++  const { tile, pen, map, pixels } = patterns;
++  rasterDigital(pixels,a,tick);
++  pen.putImageData(map,0,0);
+   ctx.save();
+   ctx.imageSmoothingEnabled = false;
+-  ctx.translate(-x, -y);
+-  ctx.globalAlpha = Math.min(1, a * 8);
+-  ctx.drawImage(specks, 0, 0);
+-  ctx.drawImage(specks, W, 0);
+-  ctx.drawImage(specks, 0, H);
+-  ctx.drawImage(specks, W, H);
+-  ctx.restore();
+-
+-  // Extending cloud centres beyond the edges avoids a clean border.
+-  // Stable prefixes make changing the damage add or remove errors locally.
+-  const count = 475 * a ** 2.5;
+-  ctx.save();
+-  ctx.imageSmoothingEnabled = false;
+-  for (let i = 0; i < count; i++) {
+-    const n = Math.floor(next() * TILES);
+-    const left = Math.floor(next() * (width + SW)) - SW;
+-    const top = Math.floor(next() * (height + SH)) - SH;
+-    if (i + 1 > count) ctx.globalAlpha = count - i;
+-    ctx.drawImage(atlas, n % COLS * SW, Math.floor(n / COLS) * SH, SW, SH, left, top, SW, SH);
+-  }
++  ctx.globalAlpha = Math.min(1, a*19);
++  ctx.drawImage(tile,0,0,width,height);
+   ctx.restore();
+ }
+diff --git a/src/betaflight/flight.js b/src/betaflight/flight.js
+--- a/src/betaflight/flight.js
++++ b/src/betaflight/flight.js
+@@ -1,9 +1,13 @@
++import { profileIssues, workshopProtocol } from './workshopProfile.js';
+ import { Radio, applySample } from './pilot.js';
+ import { makeFrame, encodeWorld } from './world.js';
+ import { FirmwareOsd } from './osd.js';
+ 
+ const strings = {
+   wait:['Подготовка карты и калибровка…','Падрыхтоўка карты і каліброўка…','Preparing world and calibrating…'],
++  mismatch:['SITL не подтвердил сборку. Обновите сервер игры и откройте клиент заново.',
++    'SITL не пацвердзіў зборку. Абнавіце сервер гульні і адкрыйце кліент нанова.',
++    'SITL could not confirm this build. Update the game server and reopen the client.'],
+   stalled:['Нет новых данных от SITL','Няма новых даных ад SITL','SITL stopped sending flight data'],
+   down:['Сеанс прерван · Esc → Главное меню','Сеанс перарваны · Esc → Галоўнае меню','Disconnected · Esc → Main menu'],
+   unplug:['Пульт отключён · подключите его или R для клавиатуры','Пульт адлучаны · падключыце яго або R для клавіятуры','Controller unplugged · reconnect or R for keyboard'],
+@@ -98,7 +102,10 @@
+     this.bootTimer = setTimeout(() => this.fail('SITL timeout'), 150000);
+     this.payload = {type:'load',drone:this.drone,world:data};
+     // Resend the electrical checks on every reset, even when reusing the map.
+-    if (this.quad.spec?.workshop !== undefined) this.payload.workshop = this.quad.spec.workshop;
++    if (this.quad.spec?.workshop !== undefined) {
++      this.payload.workshop = this.quad.spec.workshop;
++      this.payload.workshopProtocol = workshopProtocol;
++    }
+     this.send(this.payload);
+   }
+ 
+@@ -113,10 +120,10 @@
+       clearTimeout(this.bootTimer);
+       this.payload = null;
+       const spec = quad.spec;
+-      // Old local servers ignore extra fields. Never arm on a preset instead.
+-      if (spec?.workshop !== undefined &&
+-          ['buildKey','hd','massG','cells','capacityMah'].some(key => spec[key] !== value.profile?.[key])) {
+-        return this.fail('Мост SITL не подтвердил сборку. Перезапустите сервер игры.');
++      if (spec?.workshop !== undefined) {
++        const issues = profileIssues(spec, value.profile);
++        if (value.workshopProtocol !== workshopProtocol) issues.push('protocol');
++        if (issues.length) return this.fail(label('mismatch') + '\n' + issues.join(' · '));
+       }
+       quad.restHeight = value.profile.height;
+       quad.battery = {
+diff --git a/src/betaflight/workshopProfile.js b/src/betaflight/workshopProfile.js
+new file mode 100644
+--- /dev/null
++++ b/src/betaflight/workshopProfile.js
+@@ -0,0 +1,14 @@
++import { videoProfile } from './videoProfile.js';
++
++// The stock model name does not identify a build or its installed video pair.
++// This capability is advertised only by a server with a workshop-aware engine.
++export const workshopProtocol = 'quadro-workshop/2';
++
++export function profileIssues(spec, profile) {
++  const format = videoProfile(spec.id, spec.hd);
++  const fields = ['buildKey', 'hd', 'massG', 'cells', 'capacityMah'];
++  const issues = fields.filter(k => spec[k] !== profile?.[k]);
++  if (typeof spec.hd !== 'boolean' || !spec.buildKey) issues.push('assembly');
++  if (profile?.cols !== format.cols || profile?.rows !== format.rows) issues.push('OSD');
++  return issues;
++}
+diff --git a/src/flight/picker.js b/src/flight/picker.js
+--- a/src/flight/picker.js
++++ b/src/flight/picker.js
+@@ -250,7 +250,7 @@
+     }
+     $('race').disabled = !allowed;
+     $('free').disabled = !valid;
+-    fc.workshopBlocked(garage.blocked());
++    fc.workshopBlocked(garage.blocked(), spec.workshop !== undefined);
+     $('start').disabled = !valid || !!mismatch() || fc.blocked() || garage.blocked();
+     $('start').querySelector('span').textContent = text(race?'go':'begin');
+     $('name').textContent = pending ? t('loading') : fault ? text('error') : type==='file' ? doc.name : text(type);
+diff --git a/tests/browser/hd-snow.spec.js b/tests/browser/hd-snow.spec.js
+--- a/tests/browser/hd-snow.spec.js
++++ b/tests/browser/hd-snow.spec.js
+@@ -31,7 +31,33 @@
+       (density(frame(i / 10, 7)) + density(frame(i / 10, 8)) + density(frame(i / 10, 9))) / 3);
+     const a = frame(.9, 7), b = frame(.9, 8), c = frame(.9, 7);
+     const lost = frame(1, 10, true);
++    const mid = frame(.49,7);
++    const counts = {dark:0,bright:0,red:0,green:0,blue:0,solid:0,across:0,down:0,total:0};
++    const pixels = new Uint8ClampedArray(mid.buffer);
++    for(let i=0; i<mid.length-12*w; i++) {
++      if(mid[i]===clean[i])continue;
++      const r=pixels[4*i],g=pixels[4*i+1],b=pixels[4*i+2];
++      counts.total++;
++      if(Math.max(r,g,b)<90)counts.dark++;
++      if(Math.min(r,g,b)>210)counts.bright++;
++      if(r-Math.max(g,b)>60)counts.red++;
++      if(g-r>55 && g>=b)counts.green++;
++      if(b-Math.max(g,r)>60)counts.blue++;
++      if(mid[i]===mid[i+2] && mid[i]===mid[i+w*2])counts.solid++;
++      if(mid[i]===mid[i+6])counts.across++;
++      if(mid[i]===mid[i+w*6])counts.down++;
++    }
++    // A strong repeating column pattern has a 12 px vertical period,
++    // a damaged horizontal packet stream does not.
++    const repeated = image => {
++      let n=0;
++      for(let i=0;i<image.length-12*w;i++)if(image[i]===image[i+12*w])n++;
++      return n/(image.length-12*w);
++    };
++    const bands=frame(.52, 7);
++    const top=density(bands.subarray(0,w*210)), bottom=density(bands.subarray(w*510));
+     return {
++      counts, top, bottom, zipper:repeated(frame(1,7)), packets:repeated(frame(.8,7)),
+       coverage, identical:a.every((p,i) => p === c[i]), moving:a.some((p,i) => p !== b[i]),
+       blank:lost[0] !== clean[0] && lost.every(p => p === lost[0]),
+     };
+@@ -40,14 +66,22 @@
+   console.log('HDZero · changed pixels (%)', coverage.map(c => (100*c).toFixed(2)).join(' '));
+   expect(coverage[0]).toBe(0);
+   expect(coverage[1]).toBeLessThan(.01);
+-  expect(coverage[5]).toBeGreaterThan(.08);
+-  expect(coverage[5]).toBeLessThan(.13);
+-  expect(coverage[9]).toBeGreaterThan(.35);
+-  expect(coverage[9]).toBeLessThan(.45);
+-  expect(coverage[10]).toBeLessThan(.6);
+-  for (let i = 1; i < coverage.length; i++) {
+-    expect(coverage[i]).toBeGreaterThan(coverage[i - 1]);
+-    expect(coverage[i] - coverage[i - 1]).toBeLessThan(.12);
++  expect(coverage[5]).toBeGreaterThan(.13);
++  expect(coverage[5]).toBeLessThan(.30);
++  expect(coverage[8]).toBeGreaterThan(.60);
++  expect(coverage[10]).toBeGreaterThan(.95);
++  for (let i=1;i<coverage.length;i++) {
++    // At sync collapse, repeated columns replace an already corrupted frame.
++    if(i<=9)expect(coverage[i]).toBeGreaterThan(coverage[i-1]);
++    expect(Math.abs(coverage[i]-coverage[i-1])).toBeLessThan(.36);
+   }
++  const m=result.counts;
++  for(const name of ['red','green','blue']) expect(m[name]/m.total).toBeGreaterThan(.01);
++  expect(m.dark).toBeGreaterThan(m.bright*2);
++  expect(m.solid/m.total).toBeGreaterThan(.27);
++  expect(m.across).toBeGreaterThan(2*m.down);
++  expect(result.top).toBeGreaterThan(1.7*result.bottom);
++  expect(result.zipper).toBeGreaterThan(.24);
++  expect(result.zipper).toBeGreaterThan(result.packets*3);
+   expect(result).toMatchObject({identical:true, moving:true, blank:true});
+ });
+diff --git a/tests/browser/vader-analog.spec.js b/tests/browser/vader-analog.spec.js
+new file mode 100644
+--- /dev/null
++++ b/tests/browser/vader-analog.spec.js
+@@ -0,0 +1,144 @@
++import { writeFile } from 'node:fs/promises';
++import { test, expect } from '@playwright/test';
++import { pads } from '../../src/savok/plan.js';
++import { waitForFc } from './waitForFc.js';
++
++test('VADER · аналоговая мастерская, Хуторский мост, PAL и взлёт на Betaflight SITL', async ({page}, info) => {
++  test.setTimeout(280_000);
++  const title = 'VAIDER · Analog';
++  const bridge = pads.find(p => p.id === 'north');
++  const errors = [];
++  page.on('pageerror', e => errors.push(e.message));
++  const click = selector => page.locator(selector).click();
++  const stock = '#fleet [data-drone="vader"]';
++  const specs = page.locator('#fleet-specs');
++  await page.setViewportSize({width:1280, height:800});
++  await page.emulateMedia({reducedMotion:'reduce'});
++  await page.addInitScript(() => {
++    localStorage.setItem('quadro.intro.enabled.v1','0');
++    localStorage.setItem('fpvsim.settings.v1', JSON.stringify({
++      quality:'low', audio:false, language:'ru', mode:'angle'
++    }));
++    // Read the actual PAL font blits on the field buffers, including after reload.
++    const draw = CanvasRenderingContext2D.prototype.drawImage;
++    const glyphs = window.palGlyphs = new Set();
++    CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
++      if (image instanceof HTMLImageElement && image.src.endsWith('/__quadro_bf/font.png') &&
++          args.length === 8 && args[2] === 12 && args[3] === 18 && !this.imageSmoothingEnabled) {
++        glyphs.add(args[0] + ',' + args[1]);
++      }
++      return draw.call(this, image, ...args);
++    };
++  });
++
++  await page.goto('/');
++  await click('#btn-start');
++  await click(stock);
++  await expect(specs).toContainText('HDZero');
++  await click('#fleet-workshop');
++  await click('#bar [data-act="tools"]');
++  for (const part of ['vtx','cam']) {
++    const slot = page.locator('#slots [data-k="' + part + '"]');
++    await slot.click();
++    await click('#right [data-filter="game"]');
++    const analog = page.locator('#options [data-option="1"]');
++    await expect(analog).toContainText('Analog');
++    await analog.click();
++    await click('#right [data-act="commit"]');
++    await expect(slot).toContainText('Analog');
++  }
++  // Component swaps open real Workshop joints. Use the same wiring helper as a player.
++  await click('#bar [data-act="solder"]');
++  await click('[data-job="reference"]');
++  await click('[data-job="restore"]');
++  await click('#applyRef');
++  await expect(page.locator('#tester .safe').first()).toBeVisible();
++  await click('#save');
++  await page.locator('#naming input').fill(title);
++  await click('#naming .primary');
++  await click('[data-act="deploy"]');
++  await expect(page.locator('#fleet-name')).toHaveText(title);
++  await expect(specs).toContainText('PAL');
++  const key = await page.locator('#fleet-builds').inputValue();
++  expect(key).toBeTruthy();
++
++  // A stale local server can still say ready while ignoring Workshop entirely.
++  // Stop before uploading the world and recover on the same saved assembly.
++  const status = '**/__quadro_bf/status';
++  await page.route(status, route => route.fulfill({json:{ready:true, busy:false}}));
++  await page.reload();
++  await click('#btn-start');
++  // A freshly saved build need not be the last *flown* model yet.
++  await expect(page.locator('#fleet-builds')).toBeEnabled();
++  await click(stock);
++  await expect(page.locator('#fleet-builds')).toHaveValue('');
++  await expect(specs).toContainText('HDZero');
++  await page.selectOption('#fleet-builds', key);
++  await expect(page.locator('#fleet-name')).toHaveText(title);
++  await expect(specs).toContainText('PAL');
++  await click('#qf-savok');
++  await page.selectOption('#qf-point', bridge.id);
++  await expect(page.locator('#qf-controller')).toHaveAttribute('data-state','update');
++  await expect(page.locator('#qf-status')).toContainText('Устаревший мост SITL');
++  await expect(page.locator('#qf-start')).toBeDisabled();
++  await page.unroute(status);
++  await click('#qf-retry');
++  await expect(page.locator('#qf-controller')).toHaveAttribute('data-state','ready');
++  await expect(page.locator('#qf-start')).toBeEnabled();
++  await page.setViewportSize({width:840, height:540});
++  // Observe the bridge reply independently. A client-side bypass must not pass.
++  let acknowledged;
++  page.on('websocket', socket => {
++    if (new URL(socket.url()).pathname !== '/__quadro_bf/flight') return;
++    socket.on('framereceived', ({payload}) => {
++      if (acknowledged || typeof payload !== 'string' || !payload.includes('"ready"')) return;
++      const reply = JSON.parse(payload);
++      if (reply.type === 'ready') acknowledged = reply.value.profile;
++    });
++  });
++  await click('#qf-start');
++  await waitForFc(page);
++
++  const actual = await page.evaluate(() => {
++    const {quad, world, timer} = window.__sim;
++    return {map:world.doc.name, x:world.spawn.x, z:world.spawn.z, race:!!timer,
++      drone:quad.spec.id, hd:quad.spec.hd, key:quad.spec.buildKey,
++      pair:quad.spec.workshop?.p.slice(5,7), cells:quad.fc.batteryCellVoltages.length};
++  });
++  expect(actual).toEqual({map:'Савок', x:bridge.x, z:bridge.z, race:false,
++    drone:'vader', hd:false, key, pair:[1,1], cells:6});
++  expect(acknowledged).toMatchObject({buildKey:key, hd:false, cols:30, rows:16, cells:6, capacityMah:2300});
++  const screen = page.locator('#bf-osd');
++  await expect(screen).toBeVisible();
++  await expect(screen).toHaveAttribute('data-video','analog');
++  await expect(screen).toHaveAttribute('data-grid','30x16');
++  await page.waitForFunction(() => window.palGlyphs.size >= 3, null, {timeout:15_000});
++  await page.screenshot({path:info.outputPath('vader-analog-bridge.png')});
++  await page.keyboard.press('KeyP');
++  await page.waitForFunction(() => {
++    const q = window.__sim.quad;
++    return q.armed && q.fc.motorCmd.every(m => m > 0);
++  }, null, {timeout:20_000});
++  // The keyboard latches throttle. Capture the PAL field in the same frame
++  // as lift-off instead of waiting for a slow host's next page screenshot.
++  let takeoff;
++  await page.keyboard.down('KeyW');
++  try {
++    takeoff = await page.waitForFunction(() => {
++      const q = window.__sim.quad;
++      if (!q.fc?.running || !q.armed || q.crashed || q.altitude <= .45) return false;
++      const canvas = document.querySelector('#bf-osd');
++      return {signal:canvas.dataset.signal, grid:canvas.dataset.grid,
++        altitude:q.altitude, image:canvas.toDataURL('image/png')};
++    }, null, {timeout:20_000});
++  } finally { await page.keyboard.up('KeyW'); }
++  await page.keyboard.press('KeyP');
++  const field = await takeoff.jsonValue();
++  await takeoff.dispose();
++  expect(field.altitude).toBeGreaterThan(.45);
++  expect(field.grid).toBe('30x16');
++  expect(field.signal).toMatch(/^(clear|degraded)$/);
++  await writeFile(info.outputPath('vader-analog-airborne.png'),Buffer.from(field.image.split(',')[1],'base64'));
++  await expect(screen).toBeVisible();
++  expect(errors).toEqual([]);
++});
+diff --git a/tests/unit/bf-video.test.js b/tests/unit/bf-video.test.js
+--- a/tests/unit/bf-video.test.js
++++ b/tests/unit/bf-video.test.js
+@@ -49,10 +49,13 @@
+ 
+ test('HD noise is repeatable and signal loss hides both video and OSD', () => {
+   function output(reception, tick) {
+-    const trace = [];
+-    const ctx = {drawImage(){ trace.push('frame'); }, save(){}, restore(){},
+-      fillRect(){ trace.push(this.fillStyle); }, translate(x,y){ trace.push(x,y); }};
+-    drawDigital(ctx, {width:1280,height:720}, reception, tick, ['light','medium','dense','full']);
++    const trace = [], pixels = new Uint32Array(640*360);
++    const patterns = {tile:'noise',pixels,map:{},pen:{
++      putImageData(){ trace.push(pixels); }
++    }};
++    const ctx = {drawImage(source){ trace.push(source==='noise' ? 'noise' : 'frame'); },
++      save(){}, restore(){}, fillRect(){ trace.push(this.fillStyle); }};
++    drawDigital(ctx, {width:1280,height:720}, reception, tick, patterns);
+     return trace;
+   }
+   assert.deepEqual(output({lost:false, damage:0}, 6), ['frame']);
+diff --git a/tests/unit/workshop-sitl.test.js b/tests/unit/workshop-sitl.test.js
+--- a/tests/unit/workshop-sitl.test.js
++++ b/tests/unit/workshop-sitl.test.js
+@@ -117,3 +117,22 @@
+     }
+   }
+ });
++
++test('Saved VADER PAL, preset HD and mismatched protocol remain distinct', async () => {
++  const { profileIssues, workshopProtocol } = await import('../../src/betaflight/workshopProfile.js');
++  const p = packet('vader');
++  const { build } = workshopLoad({...p, workshopProtocol});
++  const profile = profileInfo('vader',build);
++  assert.deepEqual([profile.hd, profile.cols, profile.rows],[false,30,16]);
++  assert.deepEqual(profileIssues(build,JSON.parse(JSON.stringify(profile))),[]);
++  for (const field of ['hd','buildKey','cells','capacityMah','massG','cols','rows']) {
++    const bad = {...profile};
++    delete bad[field];
++    assert.ok(profileIssues(build,bad).length>0,field);
++  }
++  assert.deepEqual(profileIssues(build,{...profile,hd:true,cols:53,rows:20}),['hd','OSD']);
++  assert.throws(() => workshopLoad({...p,workshopProtocol:'old'}),/incompatible/);
++  assert.equal(videoProfile('vader').hd,true);
++  const preset = profileInfo('vader');
++  assert.ok(profileIssues(build,preset).includes('buildKey'));
++});
+diff --git a/tests/video-link/status-v4.mjs b/tests/video-link/status-v4.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/video-link/status-v4.mjs
+@@ -0,0 +1,24 @@
++// Diagnose the exact address used by the local client without taking a pilot
++// slot, starting a vehicle, writing settings or following external redirects.
++import { workshopProtocol } from '../../src/betaflight/workshopProfile.js';
++
++async function main() {
++  const url = new URL(process.argv[2] || 'http://localhost:5173/');
++  if (!['localhost','127.0.0.1','[::1]'].includes(url.hostname) ||
++      !['http:','https:'].includes(url.protocol) || url.username || url.password) {
++    throw Error('Укажите локальный адрес клиента QUADRO.');
++  }
++  const status = new URL('/__quadro_bf/status', url);
++  console.log('QUADRO · ' + status.origin);
++  const res = await fetch(status, {cache:'no-store',redirect:'error',signal:AbortSignal.timeout(4000)})
++    .catch(() => { throw Error('Нет соединения. Запустите локальный сервер игры и проверьте его адрес.'); });
++  const result = await res.json().catch(() => null);
++  if (!result || typeof result.ready !== 'boolean') throw Error('По этому адресу нет моста QUADRO SITL.');
++  if (!res.ok || !result.ready) throw Error('SITL недоступен. Проверьте npm run bf:doctor и журнал Vite.');
++  if (result.workshopProtocol !== workshopProtocol) {
++    throw Error('Запущена другая версия моста SITL. Остановите старый сервер и запустите обновлённый из этой папки.');
++  }
++  if (result.busy !== false) throw Error('Мост обновлён. Освободите активную сессию SITL.');
++  console.log('SITL · ' + workshopProtocol + ' · мост готов принять сборку.');
++}
++main().catch(e => { console.error(e.message); process.exitCode = 1; });
+diff --git a/tests/video-link/workshop-v4.mjs b/tests/video-link/workshop-v4.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/video-link/workshop-v4.mjs
+@@ -0,0 +1,52 @@
++// Run actual Betaflight on an isolated local fixture, including a return to
++// the same saved profile after a different camera/VTX. Never use pilot data.
++import assert from 'node:assert/strict';
++import { mkdtemp, rm } from 'node:fs/promises';
++import { join } from 'node:path';
++import { init } from '../../src/workshop/data.js';
++import { sync } from '../../src/workshop/net.js';
++import { packFlightBuild, validateFlightBuild } from '../../src/workshop/contract.js';
++import { profileIssues, workshopProtocol } from '../../src/betaflight/workshopProfile.js';
++import { workshopLoad } from '../../tools/betaflight/workshop-load.mjs';
++import { Engine } from '../../tools/betaflight/engine.mjs';
++import { assertInstalled } from '../../tools/betaflight/paths.mjs';
++import { controls, neutral } from '../../tools/betaflight/contract.mjs';
++
++const paths = assertInstalled();
++const data = await mkdtemp(join(paths.root, '.qa-video-v4-'));
++const engine = new Engine({ ...paths, data });
++const world = { spawn:[0,0,0,0], groundOffset:0, boxes:[], grid:null };
++const drone = 'vader';
++try {
++  await engine.connect();
++  for (const hd of [false, true, false]) {
++    const b = { ...init(drone), layout:{fcYaw:0} };
++    b.p[5] = b.p[6] = hd ? 0 : 1;
++    sync(b);
++    const workshop = packFlightBuild(b,'vader-probe');
++    const spec = validateFlightBuild(drone, workshop);
++    assert.equal(spec.hd, hd);
++    const selected = workshopLoad(JSON.parse(JSON.stringify({drone,workshop,workshopProtocol})));
++    const {state:boot,profile} = await engine.loadWorkshop(selected,world,false);
++    assert.deepEqual(profileIssues(spec,profile),[]);
++    assert.equal(profile.cells,6);
++    assert.equal(profile.capacityMah,2300);
++    const osd = await engine.call('getOsd');
++    assert.equal(osd.present,true);
++    assert.deepEqual([osd.cols, osd.rows, osd.cells.length], hd ? [53,20,1060] : [30,16,480]);
++    assert.ok(osd.cells.some(n => (n & 255) > 32));
++    await engine.call('setSticks', controls({...neutral(),arm:true,angle:true}));
++    await engine.call('run',{seconds:.6});
++    await engine.call('setSticks', controls({...neutral(),arm:true,angle:true,throttle:.75}));
++    const up = await engine.call('run',{seconds:.45});
++    const rise = boot.positionNedM.z - up.positionNedM.z;
++    assert.ok(up.radio.linkUp && up.motorCmd.every(m=>m>0) && rise > .35);
++    await engine.call('setSticks',neutral());
++    assert.ok((await engine.call('run',{seconds:.6})).motorCmd.every(m=>m===0));
++    console.log('VADER ·', hd ? 'HDZero' : 'PAL', osd.cols+'×'+osd.rows, profile.massG+' g',
++      '· ARM / +' + rise.toFixed(2) + ' m / DISARM');
++    await engine.call('unload');
++  }
++} finally {
++  try { await engine.close(); } finally { await rm(data,{recursive:true,force:true}); }
++}
+diff --git a/tools/betaflight/bridge.mjs b/tools/betaflight/bridge.mjs
+--- a/tools/betaflight/bridge.mjs
++++ b/tools/betaflight/bridge.mjs
+@@ -2,6 +2,7 @@
+ import { join } from 'node:path';
+ import { WebSocketServer } from 'ws';
+ import { Engine } from './engine.mjs';
++import { workshopProtocol } from '../../src/betaflight/workshopProfile.js';
+ import { workshopLoad } from './workshop-load.mjs';
+ import { ArmWindow } from './arm-window.mjs';
+ import { controls, local, neutral } from './contract.mjs';
+@@ -27,7 +28,10 @@
+     if (req.method !== 'GET' || !local(req)) return reply(403,'text/plain','Local only');
+     try {
+       const paths = assertInstalled();
+-      if (req.url === base+'status') return reply(200,'application/json',JSON.stringify({ready:true, busy:!!owner}));
++      if (req.url === base+'status') return reply(200,'application/json',JSON.stringify({
++        ready:true, busy:!!owner,
++        workshopProtocol:typeof Engine.prototype.loadWorkshop === 'function' ? workshopProtocol : null,
++      }));
+       if (req.url === base+'font.png') {
+         readFile(join(paths.ofs,'godot/ui/osd_font.png')).then(bytes => reply(200,'image/png',bytes),
+           () => reply(404,'text/plain','Missing font'));
+@@ -147,7 +151,7 @@
+         // A bad assembly cannot launch the native process or send a stick
+         // sample. Validate again on every reset before scheduling any load.
+         activeBuild = workshopLoad(p, activeBuild);
+-        const { build } = activeBuild;
++        const selected = activeBuild;
+         if (gen === 1) geometry = { boxes:p.world.boxes, grid:p.world.grid };
+         const world = { ...geometry, spawn:p.world.spawn, groundOffset:p.world.groundOffset };
+         ready = false;
+@@ -159,13 +163,15 @@
+         enqueue(async () => {
+           if (!engine.client) await engine.connect();
+           if (closed) return;
+-          const boot = await engine.load(p.drone,world,true,build);
++          const boot = selected.build
++            ? await engine.loadWorkshop(selected, world)
++            : await engine.load(selected.id, world, true);
+           if (closed) return;
+           port = boot.port;
+           engine.listen(receive,stop);
+           seen = lastInput = Date.now();
+           ready = true;
+-          send('ready',{...boot, bridgeConfirmsArm:true});
++          send('ready',{...boot, bridgeConfirmsArm:true, workshopProtocol});
+         });
+         return;
+       }
+diff --git a/tools/betaflight/engine.mjs b/tools/betaflight/engine.mjs
+--- a/tools/betaflight/engine.mjs
++++ b/tools/betaflight/engine.mjs
+@@ -5,6 +5,7 @@
+ import { once } from 'node:events';
+ import grpc from '@grpc/grpc-js';
+ import loader from '@grpc/proto-loader';
++import { profileIssues } from '../../src/betaflight/workshopProfile.js';
+ import { videoProfile } from '../../src/betaflight/videoProfile.js';
+ import { ensureHd, videoStorage } from './hd-profile.mjs';
+ import { nativeEnv } from './paths.mjs';
+@@ -69,6 +70,24 @@
+     this.cancelled = true;
+     for (const rpc of this.calls) rpc.cancel();
+     this.stopStreams();
++  }
++
++  // A distinct entry point prevents older engines with a three-argument load()
++  // from silently discarding an installed camera/VTX and starting factory HD.
++  async loadWorkshop({ id, build }, world, realtime = true) {
++    if (!build || build.id !== id) throw Error('SITL · missing Workshop build');
++    const boot = await this.load(id, world, realtime, build);
++    const issues = profileIssues(build, boot.profile);
++    if (issues.length) throw Error('SITL · profile mismatch · ' + issues.join(', '));
++    // Check an actual FC sample, not just the requested video setting. An
++    // explicitly disabled OSD need not produce a frame during calibration.
++    const frame = await this.call('getOsd');
++    const { cols, rows } = boot.profile;
++    if (frame.present && (frame.cols !== cols || frame.rows !== rows ||
++        frame.cells?.length !== cols * rows)) {
++      throw Error('SITL · OSD ' + frame.cols + '×' + frame.rows + ' ≠ ' + cols + '×' + rows);
++    }
++    return boot;
+   }
+ 
+   async load(id, data, realtime = true, build) {
+diff --git a/tools/betaflight/profiles.mjs b/tools/betaflight/profiles.mjs
+--- a/tools/betaflight/profiles.mjs
++++ b/tools/betaflight/profiles.mjs
+@@ -51,7 +51,8 @@
+       ![massG, mm, build.kv ?? 1, build.propIn ?? 1, build.esc ?? 1].every(n => Number.isFinite(n) && n > 0)) {
+     throw Error('Недопустимый профиль сборки SITL');
+   }
+-  return { massG, mm, cells, capacityMah, height, hd:build.hd, buildKey:build.buildKey };
++  const { hd, cols, rows } = videoProfile(id, build.hd);
++  return { massG, mm, cells, capacityMah, height, hd, cols, rows, buildKey:build.buildKey };
+ }
+ 
+ function part(name, tables) {
+@@ -150,7 +151,8 @@
+   ];
+ }
+ 
+-export function firmware(id, hd = videoProfile(id).hd, build) {
++export function firmware(id, hd, build) {
++  hd ??= videoProfile(id, build?.hd).hd;
+   const { cells, capacityMah } = profileInfo(id, build);
+   const { motor, tune } = hardware[id];
+   const [master, rate] = tune;
+diff --git a/tools/betaflight/workshop-load.mjs b/tools/betaflight/workshop-load.mjs
+--- a/tools/betaflight/workshop-load.mjs
++++ b/tools/betaflight/workshop-load.mjs
+@@ -1,3 +1,4 @@
++import { workshopProtocol } from '../../src/betaflight/workshopProfile.js';
+ import { validateFlightBuild } from '../../src/workshop/contract.js';
+ import { modelId } from './contract.mjs';
+ import { profileInfo } from './profiles.mjs';
+@@ -7,6 +8,9 @@
+ export function workshopLoad(packet, previous) {
+   const id = modelId(packet.drone);
+   const custom = Object.hasOwn(packet, 'workshop');
++  if (custom && packet.workshopProtocol !== undefined && packet.workshopProtocol !== workshopProtocol) {
++    throw Error('SITL · incompatible Workshop client');
++  }
+   const build = custom ? validateFlightBuild(id, packet.workshop) : undefined;
+   if (custom) {
+     if (!build) throw Error('Сборка не прошла проверку SITL');

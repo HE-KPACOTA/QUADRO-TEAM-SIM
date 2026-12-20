@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "manifest": "6e45aec16e83cdc755f7099d4b96d89d5320268fcc4b9f28e8aeaa256e8beb5c",
+  "bridge": "9b6dda8db63429be91dc94343b1e37f889cb5bd22d6e7ce595804fa9d3903259",
+  "edits": {
+    "src/start.js": {
+      "before": "1208362c2619c5acf43bcfebb5d58eedf3efcd5af3ed06263a97ee1403609fab",
+      "after": "cce5efd4399a822e7ba3f9624efa16bdeec7c003069850b76ef429d3685930b0",
+      "reverse": [
+        [
+          60,
+          54,
+          "import { installMusic } from './music/music.js';"
+        ]
+      ]
+    },
+    "index.html": {
+      "before": "28355530384b39be7a80b8462f8b3b87679e4d565abbf4659a696c706f210ab0",
+      "after": "203ff1fcb7a707ee2538b87400f1a3fc5ec732114a6c280dd5bb20a8c2d86cf7",
+      "reverse": [
+        [
+          432,
+          74,
+          ""
+        ]
+      ]
+    },
+    "playwright.config.js": {
+      "before": "53d45b2de88af1d8f922370c3b3b57bf7d9b9073a9b64c82144a57c3732823fe",
+      "after": "82d130987aabf9cb261dcc9e36cf1ba20d34a9555d8273a5cd6fc3bfc65d5fbf",
+      "reverse": [
+        [
+          738,
+          139,
+          ""
+        ]
+      ]
+    },
+    "tests/browser/flight-choice.spec.js": {
+      "before": "b8d71d8898746c32169181884d40e6df313082149123a0e5ae6cee8f0164c167",
+      "after": "d2226ef0f5b7571cac2449f8ceb7641b27528a8538c2a5ee2a6040acf10957b8",
+      "reverse": [
+        [
+          3232,
+          243,
+          "  await expect(player).toHaveAttribute('src', /Slipstream.*\\.wav/i);"
+        ]
+      ]
+    }
+  },
+  "dirs": [
+    "src/quadroAudio",
+    "src/quadroAudio/media",
+    "src/quadroAudio/ui"
+  ]
+}

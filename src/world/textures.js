@@ -39,6 +39,21 @@ function stains(ctx, size, rand, count, color, maxR = 60, alpha = 0.14) {
   ctx.globalAlpha = 1;
 }
 
+export function makePropDisc() {
+  // prop-disc blur (radial streaks)
+  return canvasTexture(128, (ctx, s) => {
+    ctx.clearRect(0, 0, s, s);
+    const c = s / 2;
+    for (let a = 0; a < 360; a += 4) {
+      const rad = (a * Math.PI) / 180;
+      ctx.strokeStyle = `rgba(30,30,34,${0.25 + 0.35 * Math.abs(Math.sin(rad * 1.5))})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(c + Math.cos(rad) * 8, c + Math.sin(rad) * 8);
+      ctx.lineTo(c + Math.cos(rad) * (c - 2), c + Math.sin(rad) * (c - 2)); ctx.stroke();
+    }
+  }, { repeat: false });
+}
+
 export function makeTextures(seed) {
   const T = {};
 
@@ -214,18 +229,7 @@ export function makeTextures(seed) {
     ctx.globalAlpha = 1;
   }, { repeat: false });
 
-  // prop-disc blur (radial streaks)
-  T.propDisc = canvasTexture(128, (ctx, s) => {
-    ctx.clearRect(0, 0, s, s);
-    const c = s / 2;
-    for (let a = 0; a < 360; a += 4) {
-      const rad = (a * Math.PI) / 180;
-      ctx.strokeStyle = `rgba(30,30,34,${0.25 + 0.35 * Math.abs(Math.sin(rad * 1.5))})`;
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(c + Math.cos(rad) * 8, c + Math.sin(rad) * 8);
-      ctx.lineTo(c + Math.cos(rad) * (c - 2), c + Math.sin(rad) * (c - 2)); ctx.stroke();
-    }
-  }, { repeat: false });
+  T.propDisc = makePropDisc();
 
   // tileable water normal map from summed periodic waves
   T.waterNormals = canvasTexture(256, (ctx, s) => {

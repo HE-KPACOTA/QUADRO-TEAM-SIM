@@ -1,0 +1,11 @@
+#qf-dialog #qf-fc {
+  display:flex; align-items:center; gap:8px; border:0; padding:0;
+  background:none; font-weight:800;
+}
+#qf-fc::before {
+  content:""; width:9px; height:9px; border-radius:50%; background:#808891;
+}
+#qf-controller[data-state=ready] #qf-fc::before { background:#00835a; }
+#qf-controller:is([data-state=busy],[data-state=unavailable]) #qf-fc::before { background:#c90015; }
+#qf-dialog #qf-retry[hidden] { display:none; }
+#qf-dialog #qf-retry { font-size:14px; padding:8px 10px; min-height:38px; }

@@ -1,18 +1,28 @@
 // The flight model. One rigid body integrated at 240 Hz:
 // - acro: Betaflight-style rates -> target body angular velocity
 // - angle: tilt controller on top of the same rate loop
+// - horizon: self-level at center, Acro at large deflections
 // - hover: angle + vertical-velocity throttle assist
 // Body frame: +X right, +Y up, -Z forward (camera convention).
 
+import { RateLoop } from '../tune/loop.js';
+import { levelShare, rateDps, throttleCurve } from '../tune/curves.js';
+import { makeProfile } from '../tune/profiles.js';
 import * as THREE from 'three';
 import { clamp } from '../world/noise.js';
 import { collideSphere } from './collision.js';
+import { Battery } from './Battery.js';
+import { droneSpec } from '../fleet/specs.js';
 
 const D2R = Math.PI / 180;
 
 export class Quad {
   constructor(cfg, terrain, colliders) {
     this.cfg = cfg;
+    this.spec = cfg.physics.spec ?? droneSpec('solovey');
+    this.battery = new Battery(this.spec);
+    this.loop = new RateLoop();
+    this.setTune(makeProfile(0, cfg.rates));
     this.terrain = terrain;
     this.colliders = colliders;
 
@@ -20,7 +30,8 @@ export class Quad {
     this.vel = new THREE.Vector3();
     this.quat = new THREE.Quaternion();
     this.omega = new THREE.Vector3();   // body-frame rad/s
-    this.motor = 0;                     // 0..1 spooled thrust fraction
+    this.motor = 0;                     // 0..1 delivered thrust fraction
+    this._demand = 0;
     this.armed = false;
     this.crashed = false;
     this.mode = 'angle';
@@ -40,8 +51,19 @@ export class Quad {
     this._e = new THREE.Euler();
   }
 
+  setRace(active) { this.battery.racing = !!active; }
+
+  setTune(profile) {
+    this.tune = structuredClone(profile);
+    this.loop.reset();
+  }
+
   reset(spawnX, spawnZ, groundY, yawDeg) {
-    this.pos.set(spawnX, groundY + 0.12, spawnZ);
+    this.loop.reset();
+    this.battery.reset();
+    this.justCrashed = false;
+    this._demand = 0;
+    this.pos.set(spawnX, groundY + this.cfg.physics.colliderRadius, spawnZ);
     this.vel.set(0, 0, 0);
     this.quat.setFromEuler(this._e.set(0, yawDeg * D2R, 0));
     this.omega.set(0, 0, 0);
@@ -52,9 +74,10 @@ export class Quad {
     this.onGround = true;
   }
 
-  disarm() { this.armed = false; }
+  disarm() { this.armed = false; this.loop.reset(); }
   arm() {
-    if (this.crashed) return false;
+    if (this.crashed || this.battery.empty) return false;
+    if (!this.armed) this.loop.reset();
     this.armed = true;
     return true;
   }
@@ -62,16 +85,28 @@ export class Quad {
   get speed() { return this.vel.length(); }
   get altitude() { return this.pos.y - this.terrain.getHeight(this.pos.x, this.pos.z); }
 
-  _bfRate(x, r) {
-    const ax = Math.abs(x);
-    const cmd = x * ax * ax * ax * r.expo + x * (1 - r.expo);
-    let rate = 200 * r.rcRate * cmd;
-    if (r.superRate > 0) rate /= clamp(1 - Math.abs(cmd) * r.superRate, 0.01, 1);
-    return rate * D2R;
+  // Body integration stays at a fixed dt, even if the frame exhausts the
+  // substep budget. Charge and OSD must follow the same clock as the timer.
+  advanceBattery(seconds, sticks, target) {
+    if (!this.armed || this.crashed || seconds <= 0) return;
+    this.flightTime += seconds;
+    // Hover assist trying to recover height is not a change of stick demand.
+    const demand = this.mode === 'hover' ? Math.max(0, 2 * sticks.throttle - 1)
+      : (target ?? throttleCurve(sticks.throttle, this.tune));
+    this.battery.draw(seconds, demand);
+    if (this.battery.empty) {
+      this.disarm();
+      this.motor = this._demand = this.battery.load = 0;
+    }
   }
 
-  step(dt, sticks) {
+  step(dt, sticks, activeSeconds = dt) {
     const P = this.cfg.physics;
+    const tuning = this.tune;
+    if (this.loopMode !== this.mode) {
+      this.loop.reset();
+      this.loopMode = this.mode;
+    }
     this.time += dt;
     const mg = P.mass * P.gravity;
     const maxThrust = P.thrustToWeight * mg;
@@ -91,29 +126,31 @@ export class Quad {
         const hoverFrac = (mg / maxThrust) / clamp(up.y, 0.35, 1);
         motorTarget = clamp(hoverFrac + (vzT - this.vel.y) * H.velP * (mg / maxThrust), 0, 1);
       } else {
-        const e = P.throttleExpo;
-        const t = sticks.throttle;
-        motorTarget = clamp(t * (1 - e) + t * t * t * e, 0, 1);
+        motorTarget = throttleCurve(sticks.throttle, tuning);
         motorTarget = Math.max(motorTarget, 0.04); // idle
       }
     }
-    this.motor += (motorTarget - this.motor) * (dt / (P.motorTau + dt));
+    const battery = this.battery;
+    this.advanceBattery(activeSeconds, sticks, motorTarget);
+    if (battery.empty) motorTarget = 0;
+    // Apply derating after all assist modes. Even Hover cannot maintain
+    // altitude on an empty pack. Keep integrating the body in free fall.
+    this._demand += (motorTarget - this._demand) * (dt / (P.motorTau + dt));
+    this.motor = this._demand * battery.power;
+    battery.load = this.armed ? this.motor : 0;
     const thrust = this.motor * maxThrust * (this.armed && !this.crashed ? 1 : 0);
 
     // ---------- target body rates ----------
     const wT = this._wT;
     if (this.armed && !this.crashed) {
-      const R = this.cfg.rates;
+      const yawRate = -rateDps(sticks.yaw, tuning, 'yaw') * D2R;
+      const pitchRate = -rateDps(sticks.pitch, tuning, 'pitch') * D2R;
+      const rollRate = -rateDps(sticks.roll, tuning, 'roll') * D2R;
       if (this.mode === 'acro') {
-        wT.set(
-          -this._bfRate(sticks.pitch, R.pitch),
-          -this._bfRate(sticks.yaw, R.yaw),
-          -this._bfRate(sticks.roll, R.roll)
-        );
+        wT.set(pitchRate, yawRate, rollRate);
       } else {
-        // tilt controller: build desired up vector in the heading frame
-        const A = this.cfg.angle;
-        const maxT = A.maxTilt * D2R;
+        const horizon = this.mode === 'horizon';
+        const maxT = tuning.angleLimit * D2R;
         const tp = sticks.pitch * maxT;
         const tr = sticks.roll * maxT;
         const upD = this._upD.set(
@@ -130,24 +167,40 @@ export class Quad {
         upD.set(wx, upD.y, wz);
         // world -> body
         upD.applyQuaternion(this._qi.copy(this.quat).invert());
-        // error axis = bodyUp x desiredUp = (upD.z, 0, -upD.x) (small-angle)
+        // Tilt error about the two body axes. Horizon progressively
+        // trades auto-level for direct body rates away from stick center.
+        const level = horizon ? levelShare(sticks, tuning) : 1;
+        const strength = (horizon ? tuning.horizonStrength : tuning.angleStrength) * .14;
+        const radial = Math.hypot(upD.x, upD.z);
+        const correction = level * strength * Math.atan2(radial, upD.y);
+        const side = radial > 1e-8 ? upD.x / radial : 0;
+        const forward = radial > 1e-8 ? upD.z / radial : (upD.y < 0 ? 1 : 0);
         wT.set(
-          upD.z * A.strength,
-          -this._bfRate(sticks.yaw, this.cfg.rates.yaw),
-          -upD.x * A.strength
+          correction * forward + pitchRate * (1 - level),
+          yawRate,
+          -correction * side + rollRate * (1 - level)
         );
       }
 
-      // prop-wash wobble: descending into your own wash at throttle
+      // Prop wash disturbs the body independently of the commanded
+      // rates. This lets the controller reject it instead of tracking it.
       const vUp = this.vel.dot(up);
       const wash = this.motor * clamp((-vUp - 1.8) / 4.5, 0, 1) * P.propwash;
       if (wash > 0) {
         const t = this.time;
-        wT.x += wash * (Math.sin(t * 41.3) + Math.sin(t * 23.7)) * 1.4;
-        wT.z += wash * (Math.sin(t * 37.1 + 1.7) + Math.sin(t * 19.3)) * 1.4;
+        this.omega.x += wash * dt * 20 * (Math.sin(t * 41.3) + Math.sin(t * 23.7)) * 1.4;
+        this.omega.z += wash * dt * 20 * (Math.sin(t * 37.1 + 1.7) + Math.sin(t * 19.3)) * 1.4;
       }
 
-      this.omega.lerp(wT, dt / (P.rateTau + dt));
+      const loop = this.loop;
+      loop.begin(dt, motorTarget, tuning);
+      const w = this.omega;
+      // Frame response changes the available angular acceleration without
+      // replacing the player's target rates or editing the PID profile.
+      const response = this.spec.response * battery.power;
+      w.x += response * (loop.axis('pitch', dt, wT.x, w.x, sticks.pitch, tuning, this.onGround) - w.x);
+      w.y += response * (loop.axis('yaw', dt, wT.y, w.y, sticks.yaw, tuning, this.onGround) - w.y);
+      w.z += response * (loop.axis('roll', dt, wT.z, w.z, sticks.roll, tuning, this.onGround) - w.z);
     } else {
       this.omega.multiplyScalar(Math.exp(-1.6 * dt));
     }
@@ -171,6 +224,7 @@ export class Quad {
     F.add(vB.applyQuaternion(this.quat));
 
     this.vel.addScaledVector(F, dt / P.mass);
+    if (P.maxSpeed && this.vel.lengthSq() > P.maxSpeed * P.maxSpeed) this.vel.setLength(P.maxSpeed);
     this.pos.addScaledVector(this.vel, dt);
 
     // ---------- collision ----------
@@ -187,7 +241,7 @@ export class Quad {
         const impact = -vn;
         if (impact > P.crashSpeed && this.armed && !this.crashed) {
           this.crashed = true;
-          this.armed = false;
+          this.disarm();
           this.justCrashed = true;
           this.omega.x += Math.sin(this.time * 999) * 14;
           this.omega.z += Math.cos(this.time * 777) * 14;
@@ -214,7 +268,5 @@ export class Quad {
       this.vel.set(0, 0, 0);
       this.omega.set(0, 0, 0);
     }
-
-    if (this.armed) this.flightTime += dt;
   }
 }

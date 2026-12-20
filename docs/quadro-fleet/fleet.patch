@@ -1,0 +1,1575 @@
+diff --git a/src/cameras/CameraRig.js b/src/cameras/CameraRig.js
+index 55480ad..fa1d61c 100644
+--- a/src/cameras/CameraRig.js
++++ b/src/cameras/CameraRig.js
+@@ -5,9 +5,10 @@ import * as THREE from 'three';
+ import { clamp, lerp } from '../world/noise.js';
+ 
+ export class CameraRig {
+-  constructor(cfg, droneGroup, terrain) {
++  constructor(cfg, droneGroup, terrain, chaseScale = 1) {
+     this.cfg = cfg;
+     this.terrain = terrain;
++    this.chaseScale = chaseScale;
+     this.modes = ['fpv', 'chase', 'los'];
+     this.mode = 'fpv';
+ 
+@@ -59,10 +60,13 @@ export class CameraRig {
+         const fl = Math.hypot(f.x, f.z) || 1;
+         bx = -f.x / fl; bz = -f.z / fl;
+       }
++      // Frame small quads closer on the pad and gradually recover the
++      // original field of view around the course as speed increases.
++      const follow = lerp(this.chaseScale, 1, clamp(hSpeed / 15, 0, 1));
+       const want = this._target.set(
+-        quad.pos.x + bx * C.chaseDistance,
+-        quad.pos.y + C.chaseHeight,
+-        quad.pos.z + bz * C.chaseDistance
++        quad.pos.x + bx * C.chaseDistance * follow,
++        quad.pos.y + C.chaseHeight * follow,
++        quad.pos.z + bz * C.chaseDistance * follow
+       );
+       if (!this._chaseInit) { this._chasePos.copy(want); this._chaseInit = true; }
+       this._chasePos.lerp(want, 1 - Math.exp(-5 * dt));
+diff --git a/src/drone/DroneModel.js b/src/drone/DroneModel.js
+index 89013c0..b386639 100644
+--- a/src/drone/DroneModel.js
++++ b/src/drone/DroneModel.js
+@@ -1,99 +1,50 @@
+-// Visual 5" freestyle quad built from primitives. Mostly seen in chase/LOS
+-// views; spinning prop discs + LEDs sell the state.
++// Visible model in chase, LOS and the preflight turntable. The FPV camera
++// stays on the unscaled root so visual dimensions cannot change its view.
++import { Box3, Group } from 'three';
++import { buildModel } from '../fleet/geometry.js';
++import { typeR, voidRacer } from '../fleet/open.js';
++import { moth26, solovey } from '../fleet/ducted.js';
++import { pyro, vader } from '../fleet/sport.js';
++import { findDrone } from '../fleet/catalog.js';
+ 
+-import * as THREE from 'three';
++const builders = { 'type-r':typeR, void:voidRacer, moth26, solovey, pyro, vader };
+ 
+ export class DroneModel {
+-  constructor(textures) {
+-    this.group = new THREE.Group();
+-
+-    const carbon = new THREE.MeshStandardMaterial({ color: 0x1c1c20, roughness: 0.55, metalness: 0.3 });
+-    const canopyMat = new THREE.MeshStandardMaterial({ color: 0xc84a10, roughness: 0.4, metalness: 0.1 });
+-    const motorMat = new THREE.MeshStandardMaterial({ color: 0x8a8f96, roughness: 0.35, metalness: 0.85 });
+-    const battMat = new THREE.MeshStandardMaterial({ color: 0x22262c, roughness: 0.7 });
+-    this.ledMat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0x00ff88, emissiveIntensity: 0 });
+-
+-    const add = (geo, mat, x, y, z, ry = 0) => {
+-      const m = new THREE.Mesh(geo, mat);
+-      m.position.set(x, y, z);
+-      m.rotation.y = ry;
+-      m.castShadow = true;
+-      this.group.add(m);
+-      return m;
+-    };
+-
+-    // frame plates
+-    add(new THREE.BoxGeometry(0.09, 0.012, 0.16), carbon, 0, 0, 0);
+-    add(new THREE.BoxGeometry(0.09, 0.012, 0.16), carbon, 0, 0.032, 0);
+-    // canopy
+-    add(new THREE.BoxGeometry(0.07, 0.035, 0.13), canopyMat, 0, 0.055, -0.005);
+-    // battery on top
+-    add(new THREE.BoxGeometry(0.055, 0.035, 0.11), battMat, 0, 0.095, 0.01);
+-    // FPV cam block
+-    add(new THREE.BoxGeometry(0.03, 0.03, 0.03), carbon, 0, 0.055, -0.075);
+-
+-    // arms + motors + props (X layout)
+-    this.props = [];
+-    this.blades = [];
+-    const armLen = 0.16;
+-    const positions = [
+-      [1, -1], [-1, -1], [1, 1], [-1, 1], // FR, FL, BR, BL (z- = front)
+-    ];
+-    for (const [sx, sz] of positions) {
+-      const ang = Math.atan2(sx, sz);
+-      const arm = add(new THREE.BoxGeometry(0.028, 0.012, armLen), carbon,
+-        (sx * armLen * 0.5) / 1.41, 0.016, (sz * armLen * 0.5) / 1.41, ang);
+-      arm.castShadow = false;
+-      const mx = (sx * armLen) / 1.41, mz = (sz * armLen) / 1.41;
+-      add(new THREE.CylinderGeometry(0.014, 0.016, 0.02, 10), motorMat, mx, 0.045, mz);
+-      // spinning prop disc (armed)
+-      const disc = new THREE.Mesh(
+-        new THREE.CircleGeometry(0.064, 24),
+-        new THREE.MeshBasicMaterial({
+-          map: textures.propDisc, transparent: true, opacity: 0.55,
+-          side: THREE.DoubleSide, depthWrite: false,
+-        })
+-      );
+-      disc.rotation.x = -Math.PI / 2;
+-      disc.position.set(mx, 0.058, mz);
+-      disc.visible = false;
+-      this.group.add(disc);
+-      this.props.push(disc);
+-      // static blades (disarmed)
+-      const bladeGroup = new THREE.Group();
+-      for (let b = 0; b < 3; b++) {
+-        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.003, 0.06), carbon);
+-        blade.rotation.y = (b / 3) * Math.PI * 2;
+-        blade.position.set(
+-          Math.sin((b / 3) * Math.PI * 2) * 0.032, 0,
+-          Math.cos((b / 3) * Math.PI * 2) * 0.032
+-        );
+-        bladeGroup.add(blade);
+-      }
+-      bladeGroup.position.set(mx, 0.058, mz);
+-      bladeGroup.userData.phase = Math.random() * 3;
+-      this.group.add(bladeGroup);
+-      this.blades.push(bladeGroup);
+-    }
+-
+-    // rear LEDs
+-    for (const sx of [-1, 1]) {
+-      const led = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.008, 0.006), this.ledMat);
+-      led.position.set(sx * 0.03, 0.02, 0.082);
+-      this.group.add(led);
+-    }
++  constructor(textures, id, pad) {
++    const drone = findDrone(id);
++    this.id = drone.id;
++    this.pad = pad;
++    this.group = new Group();
++    this.group.name = drone.name;
++    Object.assign(this, buildModel(builders[this.id], textures));
++    this.group.add(this.body);
++    const box = new Box3().setFromObject(this.body);
++    this.bottom = box.min.y;
++    // At rest aim for the apparent width of the previous freestyle quad.
++    // The full rotor discs give a stable span regardless of blade phase.
++    this.chaseScale = Math.min(1, Math.max(.25, (box.max.x - box.min.x) / .44));
+   }
+ 
+   update(quad, dt) {
+     this.group.position.copy(quad.pos);
+     this.group.quaternion.copy(quad.quat);
+-    const spinning = quad.armed && quad.motor > 0.02;
+-    for (let i = 0; i < 4; i++) {
++    // Keep resting feet on the pad despite a shared gameplay collision sphere.
++    const resting=quad.onGround && !quad.crashed && quad.motor < .06;
++    // The editor's white H stands 20 mm above its collider at unit scale.
++    // Clear that raised paint at spawn without moving the pilot or physics.
++    const pad=this.pad;
++    const onMark=resting && pad && Math.hypot(quad.pos.x-pad.x, quad.pos.z-pad.z)<.55*pad.k;
++    const floor=(onMark ? .0205*pad.k : 0)-(quad.cfg?.physics?.colliderRadius ?? .16)-this.bottom;
++    this.body.position.y = resting ? floor : this.body.position.y*Math.exp(-dt*20);
++    const spinning = quad.armed && quad.motor > .02;
++    for (let i=0; i<this.props.length; i++) {
+       this.props[i].visible = spinning;
+       this.blades[i].visible = !spinning;
+-      if (spinning) this.props[i].rotation.z += (i % 2 ? 1 : -1) * (30 + quad.motor * 160) * dt;
++      if (spinning) this.props[i].rotation.z += (i===0||i===3 ? 1 : -1)*(30+quad.motor*160)*dt;
++    }
++    for (const lamp of this.lamps) {
++      lamp.emissiveIntensity = quad.crashed ? 1.5 : quad.armed ? 2.1 : .25;
++      lamp.emissive.setHex(quad.crashed ? 0xff2020 : lamp.userData.color);
+     }
+-    this.ledMat.emissiveIntensity = quad.armed ? 3.5 : (quad.crashed ? 1.5 : 0.4);
+-    this.ledMat.emissive.setHex(quad.crashed ? 0xff2020 : 0x00ff88);
+   }
+ }
+diff --git a/src/fleet/catalog.js b/src/fleet/catalog.js
+new file mode 100644
+index 0000000..b510b34
+--- /dev/null
++++ b/src/fleet/catalog.js
+@@ -0,0 +1,19 @@
++// Display metadata uses manufacturer classes. Nothing here changes rates,
++// hardware settings, collision size or race validation.
++export const defaultId = 'type-r';
++export const fleet = [
++  { id:'type-r', name:'TYPE-R', product:212, badge:'ELRS', style:['Гоночный','Гоначны','Racing'] },
++  { id:'void', name:'VOID', product:425, mm:200, style:['Гоночный','Гоначны','Racing'] },
++  { id:'pyro', name:'PYRO', product:426, mm:130, style:['Спек-класс','Спек-клас','Spec racing'] },
++  { id:'moth26', name:'MOTH26', product:440, mm:75, style:['Микродрон','Мікрадрон','Micro quad'] },
++  { id:'solovey', name:'Соловей', product:305, badge:'FPV', style:['Учебный','Навучальны','Trainer'] },
++  { id:'vader', name:'VADER', product:428, mm:330, style:['Гоночный','Гоначны','Racing'] },
++];
++export const findDrone = id => fleet.find(d=>d.id===id) ?? fleet[0];
++export const slot = 'quadro.fleet.v1';
++export function savedDrone() {
++  try { return findDrone(localStorage.getItem(slot)); } catch { return findDrone(defaultId); }
++}
++export function keepDrone(id) {
++  try { localStorage.setItem(slot,findDrone(id).id); } catch { /* Session still works. */ }
++}
+diff --git a/src/fleet/ducted.js b/src/fleet/ducted.js
+new file mode 100644
+index 0000000..02242a3
+--- /dev/null
++++ b/src/fleet/ducted.js
+@@ -0,0 +1,175 @@
++import * as T from 'three';
++
++const sides = [-1, 1];
++const v2 = ([x, y]) => new T.Vector2(x, y);
++
++// Thin, rolled upper lip and an open underside, visible in the MOTH photos.
++function rim() {
++  const section = [[22.3,-1.45],[22.75,-1.12],[22.75,1.05],[22.42,1.4],
++    [21.64,1.4],[21.4,1.1],[21.4,-1.15],[21.65,-1.45],[22.3,-1.45]];
++  return new T.LatheGeometry(section.map(v2), 48);
++}
++
++// Taper the top of the cowl and leave the front open around the lens.
++function cowl() {
++  const rings = [
++    [3.3,11.8,-12.5,17], [9.5,10.3,-10.8,14.4],
++    [17,7.8,-11.2,8.5], [18,6.6,-10,7.8],
++  ];
++  const vertices = [], faces = [];
++  for (const [y,w,nose,tail] of rings) {
++    const row = [[w,nose],[w,tail-5],[w*.67,tail-1],[w*.33,tail],
++      [-w*.33,tail],[-w*.67,tail-1],[-w,tail-5],[-w,nose]];
++    for (const [x,z] of row) vertices.push(x,y,z);
++  }
++  for (let k=0;k<rings.length-1;k++) {
++    for (let j=0;j<7;j++) {
++      const i=k*8+j;
++      faces.push(i,i+8,i+1,i+1,i+8,i+9);
++    }
++  }
++  for (let i=25;i<31;i++) faces.push(24,i+1,i);
++  const geom = new T.BufferGeometry();
++  geom.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
++  geom.setIndex(faces);
++  geom.computeVertexNormals();
++  return geom;
++}
++
++export function moth26(g) {
++  const frame = g.mat(0x303436,.55);
++  const charcoal = g.mat(0x22262b,.59);
++  charcoal.side = T.DoubleSide;
++  const edge = 0x44484e;
++  const crimson = g.mat(0xe72e1d,.36,.33);
++  for (const s of sides) {
++    g.bar(frame,[s*22,3,-5.7],[s*22,3,5.7],1.6,2.1);
++    g.bar(frame,[-5,3,s*26.7],[5,3,s*26.7],1.7,2.1);
++    for (const t of sides) {
++      const x=s*26.25,z=t*26.75;
++      g.mesh(frame,rim(),[x,3,z]);
++      g.bar(frame,[s*5,-3.5,t*5],[x,-6.1,z],3.2,1.7);
++      g.tube(0x161820,[[s*6,-1.4,t*8],[s*13,-4,t*15],[x,-5,z]],.74);
++      for (const [dx,dz] of [[s,0],[0,t],[-s,0],[0,-t]]) {
++        g.tube(frame,[[x,-6,z],[x+dx*12,-5.1,z+dz*12],
++          [x+dx*19,-2.5,z+dz*19],[x+dx*22,2.4,z+dz*22]],.74);
++      }
++      g.cyl(frame,[x,-6.45,z],4.7,1.6);
++      g.motor([x,-2.6,z],9.4,6.5,crimson);
++      g.cyl(0x344cbb,[x,-.52,z],4.76,.44);
++      g.cyl(0x61646a,[x,2.1,z],1,3.8);
++      g.rotor([x,3.8,z],20,0xeeeae0,3,.78);
++      g.cyl(charcoal,[s*10.4,.15,t*8],1.45,7);
++      g.cyl(0x111315,[s*10.4,4.1,t*8],1.55,1,1.55,8);
++    }
++  }
++  g.box(0xd0a44c,[0,-.8,0],[25,.9,21]);
++  g.box(0x151b1e,[0,-.15,0],[25,.55,21]);
++  g.box(charcoal,[0,2.8,2],[26,1.5,26],.7);
++  for (const s of sides) {
++    for(let i=0;i<8;i++) g.box(0xdcbf72,[s*12.6,.24,i*1.55-6],[.6,.63,1]);
++    // The white side pixels sit on the sloping facets, above the gold edge.
++    for(const z of [-3.1,1.5]) {
++      g.led([s*9.37,12.85,z],[.56,4.15,4.1],0xffedc4).rotation.z=s*.32;
++    }
++  }
++  g.mesh(charcoal,cowl());
++  g.box(edge,[0,18.1,-1.3],[11.3,.44,13],.2);
++  g.camera([0,10.15,-7.65],13.9,charcoal,25);
++  g.tube(frame,[[0,5.9,14],[0,6.7,19],[0,9.3,31]],1.35);
++  g.cyl(0x151619,[0,6,16],2.42,4.5).rotation.x=1.42;
++
++  // Open nose bridge, with a comb of highlights across its inclined snout.
++  for (const s of sides) {
++    g.bar(charcoal,[s*10.8,4,-10],[s*3.25,2.2,-26.5],1.9,3.5);
++    g.bar(frame,[s*3.25,2.2,-26.5],[s*5,-4.5,-40],1.5,2.4);
++  }
++  g.bar(charcoal,[0,2.3,-26.2],[0,-4.6,-40.2],8.3,2.7);
++  for (let i=0;i<12;i++) {
++    g.box(edge,[0,3.35-i*.54,-27.5-i*1.09],[8.65,.53,.52]);
++  }
++  g.box(0xeee5c7,[0,-10,0],[12,7,36],1.3);
++  for(const z of [-10.2,10.2]) {
++    g.box(frame,[0,-13.6,z],[14,1.3,3]);
++    for(const s of sides) g.box(frame,[s*6.5,-8.4,z],[1.3,10,3]);
++  }
++  g.tube(0x3650ac,[[0,-10,18],[4,-9,22],[6,-8,26]],.78);
++  g.box(0xfaf8ed,[6,-8,27],[4,3.3,5],.4);
++}
++
++// A single, continuous four-lobed sheet with apertures and lightening slots.
++// The green shell follows the photographed model.
++function clover() {
++  const quarter = [[0,61.5],[11,61.5],[17,64.5],[25,69.5],[34,73.3],
++    [43.75,74.5],[55.2,72.7],[65,67.9],[73.1,62],[78.4,52.4],
++    [81,44.2],[81.72,36.5],[80,25.4],[76,15.2],[74,8],[73.3,0]];
++  const half = quarter.concat(quarter.slice(0,-1).reverse().map(([x,z])=>[x,-z]));
++  const loop = half.concat(half.slice(1,-1).reverse().map(([x,z])=>[-x,z]));
++  const smooth = new T.CatmullRomCurve3(loop.map(([x,z])=>new T.Vector3(x,z,0)),true);
++  const shape = new T.Shape(smooth.getPoints(loop.length*3).slice(0,-1).map(p=>new T.Vector2(p.x,p.y)));
++  for (const s of sides) {
++    for (const t of sides) {
++      const hole = new T.Path();
++      hole.absarc(s*43.75,t*36.5,32.45,0,Math.PI*2,false);
++      shape.holes.push(hole);
++    }
++    const slot = new T.Path();
++    slot.absellipse(0,s*37,5.55,14,0,Math.PI*2);
++    shape.holes.push(slot);
++    const vent = new T.Path();
++    vent.absellipse(s*65,0,2.35,4.95,0,Math.PI*2);
++    shape.holes.push(vent);
++  }
++  return new T.ExtrudeGeometry(shape, {depth:2.4,bevelEnabled:false,curveSegments:26})
++    .rotateX(Math.PI/2).translate(0,1.2,0);
++}
++
++export function solovey(g) {
++  const top = g.mat(0x40c892,.47);
++  const side = g.mat(0x16b84b,.39);
++  const dark = 0x1b222a, metal = g.mat(0xd8dcec,.29,.62);
++  for (const s of sides) {
++    g.mesh(top,clover(),[0,s*11.55,0]);
++    for (const t of sides) {
++      const x=43.75*s,z=36.5*t;
++      // Slot the curved outer walls. The inner span stays open above the hub.
++      for (let i=0;i<=24;i++) {
++        const a=(-75+i*8.75)*Math.PI/180;
++        const u=x+s*35.5*Math.cos(a), v=z+t*35.5*Math.sin(a);
++        const post = i%12===0;
++        g.box(side,[u,0,v],[3.6,21.3,post?5.4:2.7]).rotation.y=-s*t*a;
++        if(post) {
++          g.cyl(0x164537,[u,-.1,v],2.2,21.4);
++          g.cyl(metal,[u,13.23,v],2.05,1.15,2.35,12);
++          g.cyl(dark,[u,13.85,v],.92,.17,.92,6);
++        }
++      }
++      g.bar(top,[s*6,-11.5,t*5],[s*70,-11.5,t*59],6.1,2.35);
++      g.tube(dark,[[s*5,-9,t*8],[s*25,-9,t*20],[x,-8,z]],.9);
++      g.cyl(side,[x,-11.45,z],9.1,2.5);
++      g.motor([x,-4.95,z],17,10,g.mat(0x09636a,.32,.4));
++      g.cyl(0x48515b,[x,2,z],1.3,4);
++      g.rotor([x,3.8,z],31,0xc0e808,3,.97);
++    }
++  }
++  g.box(dark,[0,-4,0],[27,8,27],2);
++  g.camera([0,0,-56.2],16,dark,12);
++  for (const s of sides) g.box(side,[s*8.6,0,-55],[2.5,21.6,9]);
++  g.box(dark,[0,13,-1],[19,1,46]);
++  g.box(0x35425c,[0,21.9,-1],[23.6,17.4,58],1.1);
++  for (const x of [-7.65,0,7.65]) g.box(0xd2daeb,[x,22.4,-1],[7.54,18.75,60.9],1.25);
++  g.box(0xf3f4fa,[0,22.6,24],[23.65,19,13],1.7);
++  g.box(dark,[0,32.35,1],[25,2,11],.8);
++  for (const s of sides) g.box(dark,[s*12.2,22,1],[1.65,21.6,11]);
++  g.box(0xe0ef20,[0,33.45,1],[22,.55,10.7]);
++  for (let i=0;i<4;i++) g.box(0x667835,[i*3.25-5,33.79,1],[1.55,.18,4.5]).rotation.y=-.31;
++  for (const s of sides) {
++    g.tube(s===1?0xf2451c:dark,[[s*2.7,24,29],[s*2,29,39],[s*1.8,41,44],[s*2.1,46,38]],1.49);
++  }
++  g.box(0xf1ad1d,[0,46,38],[10,7,7],1.1);
++  g.box(dark,[0,50.2,38],[9,3.2,6],.55);
++  g.tube(dark,[[0,9.4,55.5],[0,25.4,61],[0,39.6,67]],1.15);
++  for (const s of sides) g.led([s*7,11.55,61.5],[5,1.9,1],0xff4722);
++  g.cyl(0xd71918,[0,42.7,68.4],5.4,13).rotation.x=.38;
++  g.cyl(0xff4630,[0,48.8,70.8],5.3,1.15).rotation.x=.38;
++}
+diff --git a/src/fleet/garage.css b/src/fleet/garage.css
+new file mode 100644
+index 0000000..bcb77af
+--- /dev/null
++++ b/src/fleet/garage.css
+@@ -0,0 +1,85 @@
++#qf-dialog:has(#fleet) { width:min(1250px,96vw); padding:clamp(17px,2.3vw,32px); }
++#qf-dialog .qf-columns:has(#fleet) {
++  grid-template-columns:1fr 1.05fr 1fr; gap:clamp(26px,3.8vw,52px);
++}
++#qf-dialog .qf-columns:has(#fleet) section+section::before { left:max(-26px,-1.9vw); }
++#qf-dialog #fleet { gap:11px; }
++#qf-dialog .fleet-head, #qf-dialog .fleet-ident {
++  display:flex; align-items:center; justify-content:space-between; gap:6px; min-width:0;
++}
++#qf-dialog .fleet-head h3 { margin-bottom:0; }
++#qf-dialog .fleet-views {
++  background:#eceef1; display:flex; padding:3px; border-radius:8px;
++}
++#qf-dialog .fleet-views button {
++  min-height:28px; border:0; padding:4px 12px; border-radius:6px;
++  font-size:14px; background:transparent; color:#4d5260; box-shadow:none;
++}
++#qf-dialog .fleet-views button[aria-pressed=true] {
++  background:white; color:#17191e; box-shadow:0 2px 6px #10182426;
++}
++#fleet-stage {
++  display:grid; position:relative; flex:1; min-height:194px; isolation:isolate; overflow:hidden;
++  border-radius:10px; background:radial-gradient(ellipse at 50% 30%,#fff 6%,#f3f5f8 68%,#e0e5eb);
++  border:1px solid #e3e5e9;
++}
++#fleet-photo,#fleet-canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
++#fleet-photo { background:#fff; }
++#fleet-canvas { cursor:grab; touch-action:none; }
++#fleet-canvas:active { cursor:grabbing; }
++#fleet-canvas:focus-visible { outline:3px solid #1f5cb3; outline-offset:-4px; }
++#qf-dialog #fleet-zoom {
++  position:absolute; top:8px; right:8px; border:1px solid #dedfe4; padding:6px;
++  background:#ffffffec; min-height:34px; border-radius:7px; color:#191e23;
++}
++#qf-dialog #fleet-zoom svg { color:inherit; width:19px; height:19px; }
++#fleet-hint {
++  position:absolute; bottom:4px; justify-self:center; font:550 12px/1.3 system-ui,sans-serif;
++  color:#434955; background:#ffffffbd; padding:2px 6px; border-radius:5px; pointer-events:none;
++}
++#fleet-name { font:900 italic clamp(20px,2vw,24px)/1.12 system-ui,sans-serif; letter-spacing:-.03em; }
++#fleet-tag { color:#545963; font-size:14px; letter-spacing:-.025em; text-align:right; }
++#fleet-list { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }
++#qf-dialog #fleet-list button {
++  padding:6px 2px; min-height:38px; border-radius:7px;
++  font-weight:800; font-size:clamp(13px,1.15vw,15px); letter-spacing:-.015em;
++}
++#qf-dialog #fleet-list button[aria-pressed=true] {
++  color:white; background:linear-gradient(#f00920,#d40216); box-shadow:none;
++}
++#qf-dialog #fleet-list button:not([aria-pressed=true]):hover { color:#d50018; }
++@media (max-width:1070px) and (min-width:951px) {
++  #qf-dialog .qf-option { padding:13px 10px; gap:7px; }
++  #qf-dialog .qf-option b { font-size:17px; }
++  #qf-dialog .qf-picks button { padding:8px; font-size:15px; }
++  #qf-dialog #qf-open { padding:10px; }
++  #qf-dialog #qf-open svg { width:21px; }
++  #qf-dialog #fleet-list button { font-size:12px; }
++  #qf-dialog .fleet-views button { padding-inline:8px; }
++  #fleet-tag { font-size:13px; }
++}
++@media (max-width:950px) and (min-width:731px) {
++  #qf-dialog .qf-columns:has(#fleet) { grid-template-columns:1fr 1fr; gap:20px 34px; }
++  #qf-dialog .qf-columns:has(#fleet) section:last-child {
++    grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:center; gap:10px;
++  }
++  #qf-dialog .qf-columns:has(#fleet) section:last-child::before { display:none; }
++  #qf-dialog .qf-columns:has(#fleet) section:last-child h3 { grid-column:1/-1; }
++  #qf-dialog .qf-option { padding:11px; }
++  #qf-dialog #qf-start { margin:0; min-height:56px; }
++  #qf-dialog #qf-msg { font-size:14px; }
++}
++@media (max-width:730px) {
++  #qf-dialog .qf-columns:has(#fleet) { grid-template-columns:minmax(0,1fr); gap:18px; }
++  #qf-dialog #fleet { gap:8px; }
++  #fleet-stage { min-height:clamp(166px,50vw,246px); }
++  #qf-dialog #fleet-list button { min-height:40px; }
++  #fleet-tag { font-size:13px; }
++}
++#qf-dialog.fleet-wide { width:min(1020px,96vw); }
++#qf-dialog.fleet-wide .qf-columns { display:block; margin-top:14px; }
++#qf-dialog.fleet-wide .qf-columns:has(#fleet) section:not(#fleet),#qf-dialog.fleet-wide #fleet::before { display:none; }
++#qf-dialog.fleet-wide #fleet-stage { flex:none; height:clamp(230px,55dvh,630px); }
++@media(min-width:730px) {
++  #qf-dialog.fleet-wide #fleet-list { grid-template-columns:repeat(6,minmax(0,1fr)); }
++}
+diff --git a/src/fleet/garage.js b/src/fleet/garage.js
+new file mode 100644
+index 0000000..621a28a
+--- /dev/null
++++ b/src/fleet/garage.js
+@@ -0,0 +1,137 @@
++import { fleet, savedDrone } from './catalog.js';
++import './garage.css';
++
++const photos = {
++  'type-r':new URL('./images/type-r.jpg',import.meta.url).href,
++  void:new URL('./images/void.jpg',import.meta.url).href,
++  moth26:new URL('./images/moth26.jpg',import.meta.url).href,
++  pyro:new URL('./images/pyro.jpg',import.meta.url).href,
++  solovey:new URL('./images/solovey.png',import.meta.url).href,
++  vader:new URL('./images/vader.jpg',import.meta.url).href,
++};
++const labels={
++  drone:['Дрон','Дрон','Drone'],
++  photo:['Фото','Фота','Photo'],
++  turn:['Поверните мышью или стрелками','Павярніце мышшу або стрэлкамі','Drag or use arrow keys to rotate'],
++  enlarge:['Увеличить','Павялічыць','Enlarge'],
++  shrink:['Свернуть','Згарнуць','Collapse'],
++  loading:['Загрузка модели…','Загрузка мадэлі…','Loading model…'],
++  no3d:['Предпросмотр 3D недоступен','Прагляд у 3D недаступны','3D preview unavailable'],
++  unavailable:['Фото недоступно','Фота недаступнае','Photo unavailable'],
++};
++const localized = values=>values[({ru:0,be:1,en:2})[document.documentElement.lang]??0];
++const t = key=>localized(labels[key]);
++const id = key=>document.getElementById('fleet-'+key);
++const svg = path=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
++const expand = 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6';
++const collapse = 'M9 3v6H3m12-6v6h6M3 15h6v6m12-6h-6v6';
++
++export function installGarage(root) {
++  const section=document.createElement('section');
++  section.id='fleet';
++  section.innerHTML=`
++    <div class="fleet-head">
++      <h3>${svg('M8 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0m14 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0M8 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0m14 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0M5 5l14 14m0-14L5 19M10 10h4v4h-4z')}<span id="fleet-title"></span></h3>
++      <div class="fleet-views"><button id="fleet-photo-toggle"></button><button id="fleet-3d">3D</button></div>
++    </div>
++    <div id="fleet-stage">
++      <img id="fleet-photo" alt="" draggable="false">
++      <canvas id="fleet-canvas" hidden tabindex="0"></canvas>
++      <button id="fleet-zoom"></button>
++      <small id="fleet-hint" role="status" hidden></small>
++    </div>
++    <div class="fleet-ident" aria-live="polite"><b id="fleet-name"></b><span id="fleet-tag"></span></div>
++    <div id="fleet-list" role="group" aria-labelledby="fleet-title">
++      ${fleet.map(item=>'<button data-drone="'+item.id+'">'+item.name+'</button>').join('')}
++    </div>`;
++  const columns=root.querySelector('.qf-columns');
++  columns.insertBefore(section,columns.lastElementChild);
++  const photo=id('photo'), canvas=id('canvas'), hint=id('hint');
++  let selected=savedDrone(), viewer, revision=0, mode3d=false, hintKey='';
++  function message(key) {
++    hintKey=key;
++    hint.hidden=!key;
++    hint.textContent=key?t(key):'';
++  }
++  function setZoom(on) {
++    root.classList.toggle('fleet-wide',on);
++    id('zoom').innerHTML=svg(on?collapse:expand);
++    id('zoom').setAttribute('aria-label',t(on?'shrink':'enlarge'));
++    id('zoom').setAttribute('aria-expanded',String(on));
++  }
++  function info() {
++    const name=selected.name;
++    photo.alt=name;
++    id('name').textContent=name;
++    const detail=selected.mm ? selected.mm+localized([' мм',' мм',' mm']) : selected.badge;
++    id('tag').textContent=localized(selected.style)+' · '+detail;
++    id('title').textContent=t('drone');
++    id('photo-toggle').textContent=t('photo');
++    canvas.setAttribute('aria-label',name+' · '+t('turn'));
++    section.querySelectorAll('[data-drone]').forEach(button=>{
++      button.setAttribute('aria-pressed',String(selected.id===button.dataset.drone));
++    });
++  }
++  async function display(use3d) {
++    const token=++revision;
++    mode3d=use3d;
++    info();
++    id('photo-toggle').setAttribute('aria-pressed',String(!mode3d));
++    id('3d').setAttribute('aria-pressed',String(mode3d));
++    if(photo.src!==photos[selected.id]) photo.src=photos[selected.id];
++    photo.hidden=mode3d;
++    canvas.hidden=!mode3d;
++    message('');
++    if(!mode3d) {
++      if(photo.complete&&!photo.naturalWidth) message('unavailable');
++      return;
++    }
++    try {
++      if(!viewer) {
++        message('loading');
++        const {turntable}=await import('./turntable.js');
++        if(token!==revision || !root.open) return;
++        viewer=turntable(canvas);
++      }
++      viewer.show(selected.id);
++      message('turn');
++    }catch{
++      if(token!==revision) return;
++      display(false);
++      message('no3d');
++    }
++  }
++  photo.onerror=()=>{if(!mode3d)message('unavailable');};
++  id('3d').onclick=()=>display(true);
++  id('photo-toggle').onclick=()=>display(false);
++  id('zoom').onclick=()=>setZoom(!root.classList.contains('fleet-wide'));
++  section.querySelectorAll('[data-drone]').forEach((button,i)=>{
++    button.onclick=()=>{selected=fleet[i];display(mode3d);};
++  });
++  function collapseViewer() {
++    if(!root.classList.contains('fleet-wide')) return false;
++    setZoom(false);
++    id('zoom').focus();
++    return true;
++  }
++  root.addEventListener('cancel',e=>{ if(collapseViewer()) e.preventDefault(); });
++  root.addEventListener('close',()=>{
++    if(root.open)return;
++    ++revision;
++    setZoom(false);
++    viewer?.dispose();viewer=null;
++  });
++  document.addEventListener('quadro:language',()=>{
++    info();
++    message(hintKey);
++    setZoom(root.classList.contains('fleet-wide'));
++  });
++  return {
++    collapseViewer,
++    open(retry){
++      if(!retry)selected=savedDrone();
++      setZoom(false);display(false);
++    },
++    selected:()=>selected.id,
++  };
++}
+diff --git a/src/fleet/geometry.js b/src/fleet/geometry.js
+new file mode 100644
+index 0000000..96c0670
+--- /dev/null
++++ b/src/fleet/geometry.js
+@@ -0,0 +1,185 @@
++// Display meshes, in local millimetres. Y up, forward along -Z.
++// Bake the static details into batches. Rotors remain individually animated.
++import * as T from 'three';
++import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
++import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
++
++const v = a => new T.Vector3(...a);
++const tau = Math.PI * 2;
++
++function bladeGeometry(r, hand) {
++  // Swept blade with a rounded tip, changing pitch and a convex face.
++  const xyz = [], faces = [];
++  for (let i=0; i<=16; i++) {
++    const t = i/16, chord = .039 + .054*Math.sin(t*2.7) + .019*t;
++    const half = chord * Math.sqrt(1 - Math.pow(t,9)*.997);
++    for (let j=0; j<=4; j++) {
++      const u = j/2 - 1;
++      xyz.push(r*hand*(half*u + .13*t*t - .02*t),
++        r*(half*(.56-.39*t)*u + .017*(1-u*u) + .016*t*t),
++        r*(.055+.945*t));
++      if (i && j) {
++        const k=i*5+j;
++        faces.push(k-6,k-1,k,k-6,k,k-5);
++      }
++    }
++  }
++  if (hand < 0) faces.reverse();
++  const geo=new T.BufferGeometry();
++  geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
++  geo.setIndex(faces);
++  geo.computeVertexNormals();
++  return geo;
++}
++
++function bake(meshes, group) {
++  const batches=new Map();
++  for (const mesh of meshes) {
++    mesh.updateMatrix();
++    const m=mesh.material;
++    const geom=mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
++    if (!geom.attributes.normal) geom.computeVertexNormals();
++    geom.applyMatrix4(mesh.matrix);
++    for (const key of Object.keys(geom.attributes)) {
++      if (!['position','normal'].includes(key)) geom.deleteAttribute(key);
++    }
++    const key=(!m.transparent && !m.userData.lamp && !m.map && !m.emissive?.getHex())
++      ? [m.type,m.metalness,m.roughness,m.side,m.flatShading].join('/') : m;
++    if (!batches.has(key)) {
++      const material=m.clone();
++      material.color.setHex(0xffffff);
++      material.vertexColors=true;
++      batches.set(key,{material,pieces:[]});
++    }
++    const attr=new T.BufferAttribute(new Float32Array(geom.attributes.position.count*3),3);
++    for(let i=0;i<attr.count;i++) attr.setXYZ(i,m.color.r,m.color.g,m.color.b);
++    geom.setAttribute('color',attr);
++    batches.get(key).pieces.push(geom);
++  }
++  const lamps=[];
++  for(const {material,pieces} of batches.values()) {
++    const geometry=mergeGeometries(pieces,false);
++    geometry.computeBoundingSphere();
++    const mesh=new T.Mesh(geometry,material);
++    mesh.castShadow=mesh.receiveShadow=true;
++    mesh.name=material.userData.lamp?'Lights':'Airframe-'+group.children.length;
++    if (material.userData.lamp) lamps.push(material);
++    group.add(mesh);
++  }
++  return lamps;
++}
++
++export function buildModel(build, textures) {
++  const parts=[], palette=new Map(), lights=new Map();
++  const body=new T.Group();
++  body.name='Airframe';
++  body.scale.setScalar(.001);
++  const props=[], blades=[];
++  function mat(hex, roughness=.55, metalness=.1) {
++    if (hex?.isMaterial) return hex;
++    const key=[hex,roughness,metalness].join('/');
++    if (!palette.has(key)) palette.set(key,new T.MeshStandardMaterial({color:hex,roughness,metalness}));
++    return palette.get(key);
++  }
++  function mesh(material,geometry,at=[0,0,0]) {
++    const piece=new T.Mesh(geometry,mat(material));
++    piece.position.set(...at);
++    parts.push(piece);
++    return piece;
++  }
++  function box(material,at,dims,radius=0) {
++    return mesh(material,radius>0 ? new RoundedBoxGeometry(...dims,1,radius) : new T.BoxGeometry(...dims),at);
++  }
++  function cyl(material,at,rTop,height,rBottom=rTop,sides=16) {
++    return mesh(material,new T.CylinderGeometry(rTop,rBottom,height,sides),at);
++  }
++  function bar(material,a,b,width,height,radius=0) {
++    const dir=v(b).sub(v(a));
++    const obj=box(material,v(a).lerp(v(b),.5).toArray(),[width,height,dir.length()],radius);
++    obj.lookAt(v(b));
++    return obj;
++  }
++  function tube(material,points,radius,sides=6) {
++    if(points.length===2) {
++      const [a,b]=points.map(v);
++      const m=cyl(material,a.clone().lerp(b,.5).toArray(),radius,a.distanceTo(b),radius,sides);
++      m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),b.sub(a).normalize());
++      return m;
++    }
++    const path=new T.CatmullRomCurve3(points.map(v));
++    return mesh(material,new T.TubeGeometry(path,5*(points.length-1),radius,sides,false));
++  }
++  function led(at,dims,color=0xffffff) {
++    if(!lights.has(color)) {
++      const lamp=new T.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.3});
++      lamp.userData={lamp:true,color};
++      lights.set(color,lamp);
++    }
++    return box(lights.get(color),at,dims);
++  }
++  const black=mat(0x12151c,.47,.3), alloy=mat(0x959daa,.29,.69);
++  function camera(at,size,caseMat,tiltDegrees=20) {
++    const start=v(at), dir=new T.Vector3(0,0,-1).applyAxisAngle(new T.Vector3(1,0,0),tiltDegrees*Math.PI/180);
++    const block=box(caseMat,at,[size,size*.93,size*.68],size*.12);
++    block.rotation.x=tiltDegrees*Math.PI/180;
++    for (const [d,r,h,tint] of [[.33,.435,.18,black],[.438,.39,.066,alloy],[.52,.378,.15,black],
++      [.60,.302,.044,mat(0x4a5062,.21,.6)],[.628,.259,.042,0x080c14],[.653,.212,.028,mat(0x28345c,.12,.33)]]) {
++      const p=start.clone().addScaledVector(dir,size*d);
++      const ring=cyl(tint,p.toArray(),size*r,size*h,size*r,24);
++      ring.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),dir);
++    }
++    const glint=start.clone().addScaledVector(dir,.67*size).add(new T.Vector3(-size*.08,size*.08,0));
++    mesh(0xb7eaff,new T.SphereGeometry(.041*size,8,5),glint.toArray());
++  }
++  function motor([x,y,z],diameter,h,paint) {
++    const r=diameter*.5, copper=mat(0xbd5020,.38,.48);
++    cyl(black,[x,y-h*.39,z],r*.95,h*.22,r*.76);
++    cyl(copper,[x,y-h*.18,z],r*.89,h*.20);
++    cyl(paint,[x,y+h*.109,z],r,h*.43,r*.99,24);
++    cyl(black,[x,y+h*.332,z],r*.97,h*.06,r*.99,24);
++    cyl(paint,[x,y+h*.42,z],r*.30,h*.23,r*.36);
++    for(let j=0;j<8;j++){
++      const a=j*tau/8, radial=f=>[x+Math.sin(a)*r*f,y+h*.402,z+Math.cos(a)*r*f];
++      bar(paint,radial(.23),radial(.96),r*.12,h*.116);
++      const p=radial(.66);
++      cyl(copper,[p[0],y+h*.342,p[2]],r*.19,h*.057,r*.17,8);
++    }
++    cyl(alloy,[x,y+h*.59,z],r*.145,h*.19);
++    cyl(black,[x,y-h*.54,z],r*.23,h*.09,r*.195,8);
++  }
++  function rotor(at,r,color,count=3,opacity=.90) {
++    const i=blades.length, hand=[1,-1,-1,1][i];
++    const rotor=new T.Group();
++    rotor.name='Rotor-'+(i+1);
++    rotor.position.set(...at);
++    rotor.rotation.y=[.23,.84,.42,1.53][i];
++    const tint=new T.MeshStandardMaterial({color,roughness:.31,metalness:.09,transparent:opacity<1,
++      opacity,side:T.DoubleSide});
++    const geo=bladeGeometry(r,hand);
++    for(let j=0;j<count;j++){
++      const foil=new T.Mesh(geo,tint);
++      foil.rotation.y=j*tau/count;
++      foil.castShadow=true;
++      rotor.add(foil);
++    }
++    body.add(rotor);
++    blades.push(rotor);
++    const [x,y,z]=at;
++    cyl(color,[x,y,z],r*.096,r*.068,r*.11);
++    cyl(alloy,[x,y+r*.057,z],r*.057,r*.052,r*.062,6);
++    cyl(black,[x,y+r*.087,z],r*.028,r*.013,r*.03,8);
++    const disc=new T.Mesh(new T.CircleGeometry(r,40),new T.MeshBasicMaterial({
++      color,map:textures?.propDisc ?? null,opacity:.50,transparent:true,side:T.DoubleSide,depthWrite:false,
++    }));
++    disc.rotation.x=-Math.PI/2;
++    disc.position.set(...at);
++    disc.name='Blur-'+(i+1);
++    disc.visible=false;
++    body.add(disc);
++    props.push(disc);
++  }
++  build({mat,mesh,box,cyl,bar,tube,led,camera,motor,rotor});
++  const lamps=bake(parts,body);
++  body.updateMatrixWorld(true);
++  return {body,lamps,props,blades};
++}
+diff --git a/src/fleet/open.js b/src/fleet/open.js
+new file mode 100644
+index 0000000..c38e05d
+--- /dev/null
++++ b/src/fleet/open.js
+@@ -0,0 +1,123 @@
++import * as T from 'three';
++
++// Two open-frame silhouettes. Profiles and proportions are drawn from the
++// catalogue views. They describe visual shapes for the game only.
++function plate(g,paint,points,y,h,holes=[]) {
++  const shape=new T.Shape(points.map(([x,z])=>new T.Vector2(x,-z)));
++  for(const [x,z,r] of holes) {
++    const cut=new T.Path();
++    cut.absarc(x,-z,r,0,Math.PI*2,false);
++    shape.holes.push(cut);
++  }
++  const geo=new T.ExtrudeGeometry(shape,{depth:h,bevelSize:.32,bevelThickness:.3,bevelSegments:1,curveSegments:6});
++  return g.mesh(paint,geo.rotateX(-Math.PI/2),[0,y,0]);
++}
++
++function fairing(g,paint,slim) {
++  // A loft through elliptical sections is smoother than a triangular wedge.
++  const xyz=[],faces=[],sections=slim
++    ? [[17,-22,8,11],[24,-21,6,9],[39,-12,4,6],[59,2,2.7,4.2],[62,3,2,2.7],[62.6,3,.1,.1]]
++    : [[16,-24,8,9],[25,-22,5.7,8],[42,-14,4.5,6],[58,-6,3.8,4],[62,-4,2,2.6],[63,-4,.2,.2]];
++  const n=14;
++  for(const [i,[y,z,rx,rz]] of sections.entries())for(let j=0;j<n;j++){
++    const a=2*Math.PI*j/n;
++    xyz.push(rx*Math.sin(a),y,z+rz*Math.cos(a));
++    const k=i*n+j, next=i*n+(j+1)%n;
++    if(i)faces.push(k-n,next-n,k,next-n,next,k);
++  }
++  const geo=new T.BufferGeometry();
++  geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
++  geo.setIndex(faces);geo.computeVertexNormals();
++  g.mesh(paint,geo);
++}
++
++function racingFrame(g,isVoid) {
++  const ink=g.mat(0x161922,.49,.3), carbon=g.mat(0x30333e,.41,.42);
++  const gold=g.mat(0xf6b02e,.24,.53), screw=g.mat(isVoid?0xeab142:0x9ca5af,.25,.64);
++  const color=g.mat(isVoid?0x8c29ac:0xff7605,.38,.16);
++  const paint=g.mat(isVoid?0x6736a5:0x26232a,.26,.54);
++  const maxX=isVoid?68.24:75, maxZ=isVoid?68.24:71;
++  const hinge=isVoid?23:26;
++  for(const sx of [-1,1]) {
++    if(!isVoid) g.bar(ink,[sx*maxX,-9,-maxZ],[sx*maxX,-9,maxZ],6,2.2);
++    for(const sz of [-1,1]){
++      const x=sx*maxX,z=sz*maxZ;
++      const arm=(t,y,offset=0)=>[sx*(10+(maxX-10)*t+offset*.66),y,sz*(14+(maxZ-14)*t-offset*.75)];
++      const axis=arm(1,-8);
++      g.bar(ink,arm(0,-8),axis,13,5,.9);
++      g.bar(carbon,arm(.02,-5.7),arm(.9,-5.7),12,1);
++      g.cyl(ink,[x,-8,z],12,5,11.8);
++      g.cyl(carbon,[x,-5,z],10.7,1);
++      for(const d of [-1.6,0,1.6]) g.tube(0x141418,[arm(0,0,d),arm(.18,-2.8,d),arm(.65,-3.6,d),arm(.9,-3.1,d)],.83);
++      g.bar(0x272831,arm(.24,-3.2),arm(.43,-3.2),11,3.6,.7);
++      g.bar(ink,arm(.16,-4.1,-6),arm(.59,-4.1,-6),4,2);
++      const n=isVoid?10:7;
++      for(let j=0;j<n;j++){
++        const point=arm(.18+.384*j/(n-1),-2.9,-6);
++        const tile=g.led(point,[2.8,1.55,2.88],isVoid?0xd4b0fe:0xffe6bf);
++        tile.rotation.y=sx*sz*.79;
++      }
++      g.motor([x,4.3,z],isVoid?27:26,18,paint);
++      g.rotor([x,16.3,z],isVoid?63:64.7,isVoid?0x9b85bd:0xff8a08,3,isVoid?.43:.87);
++      if(isVoid) g.cyl(paint,[x,20.1,z],3.9,3.4,4,6);
++      for(let i=0;i<4;i++){
++        const theta=Math.PI*.5*i+.785;
++        g.cyl(screw,[x+8*Math.sin(theta),-11,z+8*Math.cos(theta)],1.9,1,1.95,6);
++      }
++    }
++  }
++  const base=[[-18,-28],[18,-28],[19,-22],[14,-10],[14,11],[18,23],[16,28],[-16,28],[-18,23],[-14,11],[-14,-10],[-19,-22]];
++  plate(g,ink,base,-12,3);
++  g.box(0x24242c,[0,-13,1],[25,3,48],1.3);
++  // Edge contacts and ribbons visible in the open centre.
++  for(const [i,y] of [-4,3.5,10].entries()){
++    g.box(i===2?0x1c2531:0x343632,[0,y,2],[32,1.8,32],.6);
++    for(const s of [-1,1]){
++      for(let j=-4;j<=4;j++)g.box(gold,[s*15.65,y+.3,2+j*3],[1,.95,1.45]);
++      g.box(0x101419,[s*6,y+1.6,0],[7,2,9]);
++      g.cyl(gold,[s*12,y+1.5,14],1.7,1.5);
++    }
++  }
++  for(const s of [-1,1]){
++    g.tube(s===1?0xbf151c:ink,[[s*6,-4,14],[s*6,-6,28],[s*3,-7,42],[s*3,-4,isVoid?44:57]],2.25);
++    for(const front of [-1,1]){
++      const x=s*13.4,z=front*hinge;
++      g.cyl(g.mat(isVoid?0x32313c:0x922670,.32,.5),[x,4,z],2.42,25);
++      g.cyl(color,[x,-4.5,z],4,5);
++      g.cyl(color,[x,15,z],4,6);
++      g.cyl(screw,[x,20,z],2.62,1.8,2.6,10);
++      g.cyl(ink,[x,21,z],1.13,.3,1.13,6);
++    }
++  }
++  const silhouette=isVoid
++    ? [[-17,-26],[17,-26],[15,26],[-15,26]]
++    : [[-17,-28],[17,-28],[17,-23],[7,-12],[7,13],[17,24],[17,28],[-17,28],[-17,24],[-7,13],[-7,-12],[-17,-23]];
++  plate(g,carbon,silhouette,16,2.6,isVoid?[[0,8,6],[0,-7,6]]:[[0,15,4]]);
++  const front=-hinge;
++  g.box(color,[0,3.6,front],[19,24,14],3);
++  for(const y of [-5,15])g.box(color,[0,y,front],[33,4.3,9],1.5);
++  g.camera([0,5,front-3],16.8,color,23);
++  fairing(g,color,isVoid);
++  const end=isVoid?47:61;
++  g.box(0x2b2b30,[0,-4,end-2],[14,8,7],1.2);
++  g.box(0xffbf22,[0,-4,end+4],[14,8,9],1.2);
++  for(const d of [-3,3])g.cyl(gold,[d,-4,end+8.7],1.6,.7).rotation.x=Math.PI/2;
++  for(const s of [-1,1])g.led([s*7,9,hinge+1],[6,2.3,2.3],isVoid?0xc078ff:0xff4711);
++  if(isVoid) {
++    g.bar(color,[0,18,22],[0,26,34],10,5,1.5);
++    g.box(color,[0,25.5,35],[16,13,10],2).rotation.x=-.48;
++    g.box(0xd0c7bf,[0,27,37.5],[12,10,7],1.8).rotation.x=-.48;
++    g.box(ink,[0,20,1],[12,4,8],1);
++    g.tube(ink,[[-32,21,0],[32,21,0]],.95);
++    g.box(ink,[0,-17,0],[41,4,15],1.4);
++    g.tube(screw,[[-18,-16,-7],[-24,-16,-7],[-24,-16,7],[-18,-16,7]],.93);
++  } else {
++    g.box(color,[0,15,30],[14,12,17],2.8);
++    g.cyl(ink,[0,15,38],4.6,5).rotation.x=Math.PI/2;
++    g.tube(ink,[[0,14,39],[0,15,47]],2.1);
++    g.cyl(color,[0,15,48],6,8,5.9).rotation.x=Math.PI/2;
++    for(const s of [-1,1]) g.box(0xe9e5d7,[s*13,12,2],[4,4,10],.8);
++  }
++}
++export const typeR = g => racingFrame(g,false);
++export const voidRacer = g => racingFrame(g,true);
+diff --git a/src/fleet/sport.js b/src/fleet/sport.js
+new file mode 100644
+index 0000000..4209af6
+--- /dev/null
++++ b/src/fleet/sport.js
+@@ -0,0 +1,184 @@
++import * as T from 'three';
++
++const sides = [-1, 1];
++
++// Profile coordinates follow the fuselage from nose to tail. Slots are
++// actual cut-outs, so the trim behind a vent stays visible from either side.
++function panel(outline, thickness, slots = [], flat = false, bevel = .2) {
++  const shape = new T.Shape(outline.map(([x, y]) => new T.Vector2(x, y)));
++  for (const [x, y, length, width] of slots) {
++    const hole = new T.Path(), r = width / 2, dx = length / 2 - r;
++    hole.absarc(x + dx, y, r, -Math.PI / 2, Math.PI / 2, false);
++    hole.absarc(x - dx, y, r, Math.PI / 2, 1.5 * Math.PI, false);
++    hole.closePath();
++    shape.holes.push(hole);
++  }
++  const geo = new T.ExtrudeGeometry(shape, {
++    depth: thickness, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, curveSegments: 2,
++  }).translate(0, 0, -thickness / 2);
++  // Side plates use (Z,Y). Roof and foot plates use (Z,X).
++  return flat ? geo.rotateX(-Math.PI / 2).rotateY(-Math.PI / 2) : geo.rotateY(-Math.PI / 2);
++}
++
++function arms(x, z, draw) {
++  const d = Math.hypot(x, z);
++  for (const sx of sides) for (const sz of sides) {
++    const a = sx * x / d, b = sz * z / d;
++    const pos = (r, y, side = 0) => [a * r + b * side, y, b * r - a * side];
++    draw(pos, Math.atan2(a, b), d, sx * sz);
++  }
++}
++
++function screw(g, pos, radius, across = false) {
++  const bolt = g.cyl(0x484952, pos, radius, .7, radius, 10);
++  const recess = g.cyl(0x101117, pos, radius * .55, .81, radius * .55, 6);
++  if (across) bolt.rotation.z = recess.rotation.z = Math.PI / 2;
++}
++
++export function pyro(g) {
++  const lemon = g.mat(0xe4f800, .65, .02), teal = g.mat(0x0bb8b4, .32, .36);
++  const carbon = g.mat(0x313035, .6), black = 0x15151c;
++  arms(47, 45, (p, angle, d) => {
++    g.bar(carbon, p(2,-3), p(d,-3), 9, 3);
++    g.bar(lemon, p(21,.3), p(54,.3), 8.6, 4.3, 1.9);
++    for (const x of [-2,0,2]) g.bar(lemon,p(25,2.4,x),p(50,2.4,x),1.25,.4);
++    g.bar(black, p(21,-5), p(54,-5), 7, 1);
++    for (const r of [24,51]) {
++      g.box(black, p(r,-1.7), [10.5,9.3,1.9]).rotation.y = angle;
++      g.box(black, p(r,-6.5,3.8), [2.8,2,2.4]).rotation.y = angle;
++    }
++    for (let i=0; i<5; i++) {
++      g.led(p(27+i*5,-5.7), [4,1,3.4], 0xffffb0).rotation.y = angle;
++    }
++    const shoe = [[-8,-5],[-5,-10],[7,-10],[12,-5],[12,5],[7,10],[-5,10],[-8,5]];
++    g.mesh(lemon, panel(shoe,4,[],true,.55), p(d,-4)).rotation.y = angle;
++    for (const dx of [-5,-2,1,4]) {
++      g.box(lemon, p(d+12.6,-4,dx), [1.8,4.6,2.1]).rotation.y = angle;
++    }
++    g.cyl(carbon, p(d,-1.5), 9.5, 2.8);
++    g.motor(p(d,5.1), 16.8, 10.4, teal);
++    g.cyl(0xb90a67, p(d,8.5), 8.45, .68);
++    g.cyl(black, p(d,12), 3.6, 2.8);
++    g.rotor(p(d,13), 34, 0x7d838b, 3, .53);
++  });
++
++  // Exposed diamond-shaped electronics, light pack and dark fabric band.
++  g.box(0xdce1ea, [0,-15,0], [24,16,40], 2);
++  for (const y of [-20,-15,-10]) g.box(0xb6bbc7, [0,y,0], [24.2,.65,39]);
++  g.box(black, [0,-15,0], [26,19,11], 1.8);
++  for (const s of sides) g.box(carbon,[s*13,-15,0],[1.8,5.3,12],.8);
++  for (const y of [2,8]) {
++    g.box(0xc9a14d, [0,y,0], [25,1.2,25]).rotation.y = Math.PI / 4;
++    g.box(black, [0,y+.6,0], [24.6,1,24.6]).rotation.y = Math.PI / 4;
++    for (const s of sides) {
++      g.cyl(0xbb2822, [s*15.3,y-1.6,0], 1.6, 4);
++      screw(g, [s*15.3,y+1.4,0], 1.5);
++      for (let i=0; i<5; i++) g.box(0xd4c9a7, [s*(10+i*.83),y+1.25,4-i*1.5], [1,.5,.75]);
++    }
++  }
++  const side = panel([[-31,22],[-29,26],[-16,26],[-12,21],[29,21],[35,17],[35,-3],[31,-7],
++    [20,-7],[16,-3],[13,11],[-12,11],[-15,-3],[-25,-3],[-30,1]],
++    1.5, [[-23,5,8,2],[-23,10,9,2],[-23,15,7,2],[24,3,11,2],[24,8,12,2],[25,13,9,2]]);
++  for (const s of sides) {
++    g.mesh(carbon, side.clone(), [s*8.6,0,0]);
++    for (const [z,y] of [[-28,22],[-17,22],[-26,1],[32,15],[31,-3]]) screw(g,[s*9.9,y,z],1.3,true);
++    g.tube(0xedbc43, [[s*4,11,-19],[s*7,8,-11],[s*9,8,-8],[s*10,8,-4]], .55);
++  }
++  g.camera([0,13,-24], 13.7, black, 27);
++  g.box(black,[0,9,-14],[14,13,6],1.2);
++  g.box(lemon, [0,16.3,10], [15.4,7.7,46.6], .9);
++  g.box(lemon, [0,6,30], [15.4,21,7], .8);
++  for (const x of [-5.7,-1.9,1.9,5.7]) {
++    g.box(lemon,[x,20.5,10.4],[2.5,2.9,47.6]);
++    g.box(lemon,[x,7.2,34.3],[2.5,27.7,2.4]);
++    g.bar(lemon,[x,23,-17],[x,29,-32],2.7,3.9);
++    g.bar(lemon,[x,23,-17],[x,20.5,-11],2.5,2.9);
++  }
++  g.box(lemon,[0,23,-24],[15,4,12],.8);
++  g.tube(lemon,[[0,2,32],[0,2,42]],4,12);
++  g.tube(black,[[0,2,41],[0,2,44]],3.8,12);
++  g.tube(0x999ba1,[[0,2,44],[0,2,44.3]],2.6,12);
++  g.tube(carbon,[[0,2,44.3],[0,2,44.6]],2.1,12);
++  g.tube(0xeb4320,[[10,-3,8],[14,-3,14],[13,-5,18]],.85);
++  g.tube(black,[[9,-3,8],[12,-3,14],[11,-5,18]],.85);
++  g.box(0xd58b23,[13,-6,19],[7,5,6]);
++}
++
++// A chamfered section loft keeps the nose, roof and rear deck continuous.
++function shell() {
++  const vertices = [], faces = [];
++  for (const [z, w, low, high] of [[-71,16,-12,1],[-46,21,-18,24],[38,21,-18,24],[64,17,-14,10]]) {
++    const index = vertices.length / 3;
++    for (const [x,y] of [[-w+4,low],[w-4,low],[w,low+4],[w,high-4],
++      [w-4,high],[-w+4,high],[-w,high-4],[-w,low+4]]) vertices.push(x,y,z);
++    if (index) for (let j=0; j<8; j++) {
++      const a = index+j, b = index+(j+1)%8;
++      faces.push(a-8,b-8,b, a-8,b,a);
++    }
++  }
++  for (let j=1; j<7; j++) faces.push(0,j+1,j,24,j+24,j+25);
++  const geo = new T.BufferGeometry();
++  geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
++  geo.setIndex(faces);
++  const result = geo.toNonIndexed();
++  result.computeVertexNormals();
++  return result;
++}
++
++export function vader(g) {
++  const black = g.mat(0x181b23,.66), carbon = g.mat(0x2d303a,.53,.2);
++  const trim = g.mat(0x383c46,.45,.16), smoke = g.mat(0x232933,.3,.34);
++  arms(116,117,(p, angle, d, edge) => {
++    g.bar(black, p(5,-3),p(d,-3), 21,19,1);
++    g.bar(carbon,p(12,-11),p(d,-11), 24,4);
++    g.bar(carbon,p(18,6),p(149,6), 13,3);
++    for (const r of [38,87,139]) {
++      g.box(0x0d1016,p(r,6),[21.5,5,3.2]).rotation.y = angle;
++      g.box(black,p(r,7,9),[5,5,4]).rotation.y = angle;
++    }
++    // Individual luminous squares on the side and underside of each beam.
++    g.tube(0xea4834,[p(20,-3,edge*8),p(28,-2,edge*12),p(35,-2,edge*10.4)],.6);
++    g.tube(0xfac851,[p(20,-6,edge*8),p(28,-5,edge*12),p(35,-4,edge*10.4)],.6);
++    for (let i=0; i<15; i++) {
++      g.led(p(35+7.25*i,-2,edge*10.6),[1.2,5.8,5.8],0xffedcd).rotation.y = angle;
++    }
++    for (let i=0; i<12; i++) {
++      g.led(p(38+8.8*i,-13.1,-edge*9),[6,1.6,6],0xffedcd).rotation.y = angle;
++    }
++    const shoe = [[-24,-10],[-13,-20],[7,-20],[29,-5],[29,5],[7,20],[-13,20],[-24,10]];
++    g.mesh(black,panel(shoe,14,[],true,1.4),p(d,-5)).rotation.y = angle;
++    g.cyl(carbon,p(d,2),18,2);
++    g.motor(p(d,11),32,18,smoke);
++    g.rotor(p(d,25),89,0x454954,3,.88);
++  });
++  g.mesh(black,shell());
++  // Black-on-black vented armour with a central dorsal fin.
++  const vents = [];
++  for (const x of [-12,12]) for (const z of [-35,-14]) vents.push([z,x,15,5]);
++  for (const x of [-10,0,10]) for (const z of [11,28]) vents.push([z,x,12,5]);
++  g.mesh(carbon, panel([[-45,-16],[36,-16],[36,16],[-45,16]],2.6,vents,true,.35),[0,26,-1]);
++  g.mesh(trim, panel([[-12,-14],[12,-12],[12,12],[-12,14]],2,
++    [-8,0,8].map(x=>[0,x,17,4.6]),true),[0,18.9,51]).rotation.x=.494;
++  g.box(0x111217,[0,27,-20],[14,3,35],.8);
++  g.mesh(carbon,panel([[-38,27],[-7,70],[-5,70],[-3,27]],3.2,[],false,.65));
++  g.box(carbon,[0,11,-61],[22,31,3],1.4).rotation.x=.74;
++  g.camera([0,6,-58],20,black,40);
++  for (const s of sides) {
++    g.tube(0x0e1014,[[s*12,4,-66],[s*12,5.6,-68]],1.8,10);
++    g.tube(trim,[[s*12,5.6,-68],[s*12,5.85,-68.3]],1,6);
++    for (const z of [-29,0,29]) {
++      g.box(trim,[s*21,2,z],[2.6,24,3.5]);
++      screw(g,[s*22.6,11,z],1.7,true);
++    }
++    g.cyl(0x4b515d,[s*5,28,-7],1.6,2);
++    g.tube(0x101116,[[s*6,0,56],[s*22,0,62],[s*32,0,62]],1.8);
++  }
++  g.box(black,[0,-22,0],[32,12,46],2);
++  g.box(0x101219,[0,-23,0],[33,13,21],1);
++  g.tube(black,[[0,2,60],[0,2,75]],6,16);
++  g.tube(0x090b0e,[[0,2,73],[0,2,78]],8,16);
++  g.tube(0xe63c19,[[3,-9,59],[3,-12,67],[3,-16,72]],2);
++  g.tube(black,[[-3,-9,59],[-3,-12,67],[-3,-16,72]],2);
++  g.box(0x424653,[0,-16,71],[16,8,11],1).rotation.x=.48;
++  g.box(0xf5ae13,[0,-20,79],[16,8,11],1).rotation.x=.48;
++}
+diff --git a/src/fleet/turntable.js b/src/fleet/turntable.js
+new file mode 100644
+index 0000000..1ca5ce0
+--- /dev/null
++++ b/src/fleet/turntable.js
+@@ -0,0 +1,108 @@
++import * as T from 'three';
++import { DroneModel } from '../drone/DroneModel.js';
++
++// A single on-demand WebGL context, independent of the simulator. No game
++// input listeners, sounds, physics steps or perpetual render loop here.
++export function turntable(canvas) {
++  const renderer = new T.WebGLRenderer({canvas,antialias:true,alpha:true});
++  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,2));
++  const scene = new T.Scene();
++  const camera = new T.OrthographicCamera(-1,1,1,-1,.1,20);
++  const pivot = new T.Group();
++  scene.add(pivot,new T.HemisphereLight(0xfffcf8,0xb6c4df,1.52));
++  function light(color,power,x,y,z) {
++    const lamp = new T.DirectionalLight(color,power);
++    lamp.position.set(x,y,z);
++    scene.add(lamp);
++  }
++  light(0xfff8eb,2.4,-3,6,-5);
++  light(0xe4eeff,1.16,4,1,-3);
++  light(0xf5faff,2.0,1,2,4);
++  const shade = new T.Mesh(new T.PlaneGeometry(2.2,1.25),new T.ShaderMaterial({
++    transparent:true,depthWrite:false,
++    vertexShader:'varying vec2 p;void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
++    fragmentShader:'varying vec2 p;void main(){gl_FragColor=vec4(.04,.08,.14,.23*pow(max(0.,1.-dot(p,p)),3.));}',
++  }));
++  shade.position.set(0,-.44,-2);
++  scene.add(shade);
++  let current, yaw, elevation, drag, disposed=false;
++  camera.position.z=5;
++
++  function draw() {
++    if (disposed || !current || canvas.hidden) return;
++    const w=canvas.clientWidth, h=canvas.clientHeight;
++    if (!w || !h) return;
++    const scale=renderer.getPixelRatio();
++    if (canvas.width!==Math.floor(w*scale) || canvas.height!==Math.floor(h*scale)) renderer.setSize(w,h,false);
++    const half=Math.max(1.09*h/w,.68);
++    camera.top=half;camera.bottom=-half;camera.right=half*w/h;camera.left=-camera.right;
++    camera.updateProjectionMatrix();
++    pivot.rotation.set(elevation,yaw,0,'XYZ');
++    // Keep silhouettes inside the frame even when inspecting the underside.
++    pivot.scale.setScalar(1);
++    pivot.position.set(0,0,0);
++    const bounds=new T.Box3().setFromObject(pivot,true);
++    const size=bounds.getSize(new T.Vector3()), center=bounds.getCenter(new T.Vector3());
++    const fit=Math.min(1.32,1.79*camera.right/size.x,1.82*half/size.y);
++    pivot.scale.setScalar(fit);
++    pivot.position.copy(center).multiplyScalar(-fit);
++    pivot.position.y+=.035;
++    shade.position.y=-size.y*fit/2+.055;
++    shade.scale.set(size.x*fit*.63,.36,1);
++    renderer.render(scene,camera);
++  }
++  function home() { yaw=Math.PI-.57; elevation=.56; draw(); }
++  function release() {
++    if (!current) return;
++    const geometries=new Set(),materials=new Set();
++    current.group.traverse(o=>{ if(o.isMesh){ geometries.add(o.geometry); materials.add(o.material); } });
++    geometries.forEach(o=>o.dispose());
++    materials.forEach(o=>o.dispose());
++    pivot.clear();
++    current=null;
++  }
++  function show(id) {
++    if (current?.id===id) { draw(); return; }
++    release();
++    current=new DroneModel({},id);
++    const box=new T.Box3().setFromObject(current.group,true);
++    const span=box.getSize(new T.Vector3());
++    const zoom=1.97/Math.max(span.x,span.z);
++    current.group.scale.setScalar(zoom);
++    current.group.position.copy(box.getCenter(new T.Vector3())).multiplyScalar(-zoom);
++    pivot.add(current.group);
++    canvas.dataset.model=current.id;
++    home();
++  }
++  const life = new AbortController();
++  const listen = (event,fn)=>canvas.addEventListener(event,fn,{signal:life.signal});
++  listen('pointerdown', e=>{
++    if(e.button!==0 || !e.isPrimary) return;
++    canvas.setPointerCapture(e.pointerId);
++    drag={x:e.clientX,y:e.clientY,yaw,elevation,id:e.pointerId};
++  });
++  listen('pointermove', e=>{
++    if (!drag || drag.id!==e.pointerId) return;
++    yaw=drag.yaw+(e.clientX-drag.x)*.014;
++    elevation=drag.elevation+(e.clientY-drag.y)*.014;
++    draw();
++  });
++  listen('lostpointercapture',()=>{drag=null;});
++  listen('dblclick',home);
++  listen('keydown',e=>{
++    if (e.key==='Home') home();
++    else if (e.key==='ArrowRight') yaw+=.23;
++    else if (e.key==='ArrowLeft') yaw-=.23;
++    else if (e.key==='ArrowUp') elevation+=.20;
++    else if (e.key==='ArrowDown') elevation-=.20;
++    else return;
++    e.preventDefault();draw();
++  });
++  const observer=new ResizeObserver(draw);
++  observer.observe(canvas);
++  return {show,dispose(){
++    disposed=true;observer.disconnect();life.abort();release();
++    shade.geometry.dispose();shade.material.dispose();
++    renderer.dispose();
++  }};
++}
+diff --git a/src/flight/picker.js b/src/flight/picker.js
+index ef24fa1..efb6b4f 100644
+--- a/src/flight/picker.js
++++ b/src/flight/picker.js
+@@ -1,4 +1,5 @@
+ import './picker.css';
++import { installGarage } from '../fleet/garage.js';
+ import { t } from '../i18n/index.js';
+ 
+ const copy = {
+@@ -71,6 +72,7 @@ export function installPicker(cfg, launch) {
+       </section>
+     </div>`;
+   document.getElementById('start-overlay').append(root);
++  const garage = installGarage(root);
+   const opener = document.getElementById('btn-start');
+   opener.setAttribute('aria-controls', root.id);
+   opener.setAttribute('aria-haspopup','dialog');
+@@ -132,7 +134,7 @@ export function installPicker(cfg, launch) {
+   };
+   for (const id of ['stock','sprint']) $(id).onclick = () => select(id);
+   for (const id of ['free','race']) $(id).onclick = () => { race=id==='race'; paint(); };
+-  $('back').onclick = () => root.close();
++  $('back').onclick = () => { if (!garage.collapseViewer()) root.close(); };
+   root.onclose = () => {
+     root.classList.remove('qf-over');
+     if (pending) select('stock');
+@@ -140,7 +142,7 @@ export function installPicker(cfg, launch) {
+   $('start').onclick = () => {
+     if (!root.open || pending || fault) return;
+     root.close();
+-    launch({doc:choice.doc,race});
++    launch({doc:choice.doc,race,drone:garage.selected()});
+   };
+   function localize() {
+     root.querySelectorAll('[data-qf]').forEach(n => n.textContent = text(n.dataset.qf));
+@@ -154,6 +156,7 @@ export function installPicker(cfg, launch) {
+   function open(issue='') {
+     fault = issue || fault;
+     paint();
++    garage.open(!!issue);
+     root.showModal();
+     root.scrollTop=0;
+   }
+diff --git a/src/main.js b/src/main.js
+index c454158..a694504 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -4,6 +4,7 @@ import { config } from './config.js';
+ import { World } from './world/World.js';
+ import { Quad } from './physics/Quad.js';
+ import { InputManager } from './input/InputManager.js';
++import { keepDrone } from './fleet/catalog.js';
+ import { DroneModel } from './drone/DroneModel.js';
+ import { CameraRig } from './cameras/CameraRig.js';
+ import { Rendering } from './render/Renderer.js';
+@@ -12,7 +13,7 @@ import { Menu } from './ui/Menu.js';
+ 
+ // Imported only by the explicit flight action. No game objects exist on the title screen.
+ 
+-export function startFlight(audio, session = null) {
++export function startFlight(audio, session = null, droneId) {
+   const canvas = document.getElementById('view');
+   const scene = new THREE.Scene();
+   const rendering = new Rendering(canvas, scene, config);
+@@ -22,9 +23,10 @@ export function startFlight(audio, session = null) {
+   const quad = new Quad(config, world.terrain, world.colliders);
+   quad.mode = config.defaultMode || 'angle';
+   const input = new InputManager(config, quad);
+-  const model = new DroneModel(world.textures);
++  const pad = session?.world?.doc?.list?.find(obj => obj.type === 'pad' && !obj.hidden);
++  const model = new DroneModel(world.textures, droneId, pad);
+   scene.add(model.group);
+-  const rig = new CameraRig(config, model.group, world.terrain);
++  const rig = new CameraRig(config, model.group, world.terrain, model.chaseScale);
+   rendering.setCamera(rig.active);
+   const hud = new HUD();
+   const PDT = config.physics.dt;
+@@ -161,5 +163,6 @@ export function startFlight(audio, session = null) {
+   }
+ 
+   // dev/debug hook (used by automated tests too)
+-  window.__sim = { quad, input, config, world, rig, rendering, resetDrone, timer };
++  keepDrone(model.id);
++  window.__sim = { model, quad, input, config, world, rig, rendering, resetDrone, timer };
+ }
+diff --git a/src/start.js b/src/start.js
+index 4575508..9f23e7c 100644
+--- a/src/start.js
++++ b/src/start.js
+@@ -23,7 +23,7 @@ mountMainMenu(config, async choice => {
+       }
+     }
+     const { startFlight } = await import('./main.js');
+-    startFlight(audio, session);
++    startFlight(audio, session, choice.drone);
+   } catch (error) {
+     await audio.ctx?.close().catch(() => {});
+     throw error;
+diff --git a/tests/browser/fleet.spec.js b/tests/browser/fleet.spec.js
+new file mode 100644
+index 0000000..f810e36
+--- /dev/null
++++ b/tests/browser/fleet.spec.js
+@@ -0,0 +1,108 @@
++import { test, expect } from '@playwright/test';
++
++const key = 'quadro.fleet.v1';
++const drone = (page, id) => page.locator('#fleet [data-drone="' + id + '"]');
++
++test('Ангар · шесть фотографий, 3D и выход без запуска', async ({ page }) => {
++  const errors = [];
++  page.on('pageerror', e => errors.push(e.message));
++  await page.goto('/');
++  await page.locator('#btn-start').click();
++  await expect(drone(page, 'type-r')).toHaveAttribute('aria-pressed', 'true');
++  await expect(page.locator('#fleet [data-drone]')).toHaveCount(6);
++  const images = new Set(), names = new Set();
++  const photo = page.locator('#fleet-photo');
++  for (const id of ['void', 'solovey', 'type-r', 'moth26', 'pyro', 'vader']) {
++    await drone(page, id).click();
++    await expect(drone(page, id)).toHaveAttribute('aria-pressed', 'true');
++    await expect(page.locator('#fleet [data-drone][aria-pressed=true]')).toHaveCount(1);
++    await expect(page.locator('#fleet-name')).toHaveText(/\S/);
++    names.add(await page.locator('#fleet-name').innerText());
++    await expect(photo).toBeVisible();
++    images.add(await photo.evaluate(async img => {
++      await img.decode();
++      return img.currentSrc;
++    }));
++  }
++  expect(images.size).toBe(6);
++  expect(names.size).toBe(6);
++  for (const url of images) expect(new URL(url).origin).toBe(new URL(page.url()).origin);
++  await expect(page.locator('#fleet-canvas')).toBeHidden();
++  await page.locator('#fleet-3d').click();
++  const canvas = page.locator('#fleet-canvas');
++  await expect(canvas).toBeVisible();
++  await expect(canvas).toHaveAttribute('data-model','vader');
++  await page.setViewportSize({width:820, height:710});
++  await page.locator('#fleet-zoom').click();
++  await expect(page.locator('#qf-start')).toBeHidden();
++  for (const id of ['void','solovey','moth26','type-r','pyro']) {
++    await drone(page,id).click();
++    await expect(canvas).toHaveAttribute('data-model', id);
++  }
++  await canvas.press('ArrowLeft');
++  await canvas.press('Home');
++  await page.keyboard.press('Escape');
++  await expect(page.locator('#qf-start')).toBeVisible();
++  await page.locator('#fleet-zoom').click();
++  await page.locator('#qf-back').click();
++  await expect(drone(page,'pyro')).toHaveAttribute('aria-pressed','true');
++  await expect(page.locator('#qf-start')).toBeVisible();
++  await page.locator('#fleet-photo-toggle').click();
++  await expect(photo).toBeVisible();
++  await page.keyboard.press('Escape');
++  await expect(page.locator('#qf-dialog')).toBeHidden();
++  expect(await page.evaluate(k => [typeof window.__sim, localStorage.getItem(k)], key)).toEqual(['undefined', null]);
++  expect(errors).toEqual([]);
++});
++
++test('Узкий экран · неизвестная модель и переключение языка', async ({ page }) => {
++  await page.setViewportSize({ width: 360, height: 680 });
++  await page.addInitScript(k => localStorage.setItem(k, 'unknown-drone'), key);
++  await page.goto('/');
++  const labels = [];
++  for (const lang of ['be', 'en']) {
++    await page.locator('#qm-options-btn').click();
++    await page.locator('#qm-language-' + lang).check();
++    await page.locator('#qm-done').click();
++    await page.locator('#btn-start').click();
++    await expect(drone(page, 'type-r')).toHaveAttribute('aria-pressed', 'true');
++    labels.push(await page.locator('#fleet').innerText());
++    expect(await page.locator('#qf-dialog').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
++    await page.locator('#qf-start').click({ trial: true });
++    await page.locator('#qf-back').click();
++  }
++  expect(labels[0]).not.toEqual(labels[1]);
++});
++
++for (const [id, race] of [['moth26', false], ['pyro', true]]) {
++  test('Выбранная модель в полёте · ' + (race ? 'гонка' : 'свободный полёт'), async ({ page }) => {
++    await page.setViewportSize({ width: 840, height: 540 });
++    await page.addInitScript(() => localStorage.setItem('fpvsim.settings.v1', JSON.stringify({ quality: 'low' })));
++    await page.goto('/');
++    await page.locator('#btn-start').click();
++    if (race) {
++      await page.locator('#qf-sprint').click();
++      await page.locator('#qf-race').click();
++    }
++    await drone(page, id).click();
++    await expect(page.locator(race ? '#qf-sprint' : '#qf-stock')).toHaveAttribute('aria-pressed', 'true');
++    await expect(page.locator(race ? '#qf-race' : '#qf-free')).toHaveAttribute('aria-pressed', 'true');
++    await page.locator('#qf-start').click();
++    await page.waitForFunction(() => window.__sim?.quad.time > 0, undefined, { timeout: 60_000 });
++    expect(await page.evaluate(k => {
++      const { model, rendering, timer } = window.__sim;
++      return [model.id, model.group.parent === rendering.scene, model.blades.length, model.props.length,
++        Boolean(timer), localStorage.getItem(k)];
++    }, key)).toEqual([id, true, 4, 4, race, id]);
++    for (const mode of ['fpv', 'chase', 'los']) {
++      if (mode !== 'fpv') await page.keyboard.press('c');
++      await expect.poll(() => page.evaluate(() => {
++        const { rig, model } = window.__sim;
++        return [rig.mode, model.group.visible];
++      })).toEqual([mode, mode !== 'fpv']);
++    }
++    await page.reload();
++    await page.locator('#btn-start').click();
++    await expect(drone(page, id)).toHaveAttribute('aria-pressed', 'true');
++  });
++}
+diff --git a/tests/unit/fleet.test.js b/tests/unit/fleet.test.js
+new file mode 100644
+index 0000000..3135b0c
+--- /dev/null
++++ b/tests/unit/fleet.test.js
+@@ -0,0 +1,118 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { Box3, Vector3, Quaternion } from 'three';
++import { config } from '../../src/config.js';
++import { CameraRig } from '../../src/cameras/CameraRig.js';
++import { DroneModel } from '../../src/drone/DroneModel.js';
++import { defaultId, findDrone, fleet, keepDrone, savedDrone, slot } from '../../src/fleet/catalog.js';
++
++test('Каталог · все шесть моделей однозначно связаны с карточками магазина', () => {
++  const products = { 'type-r': 212, void: 425, pyro: 426, moth26: 440, solovey: 305, vader: 428 };
++  assert.equal(fleet.length, 6);
++  assert.deepEqual(Object.fromEntries(fleet.map(d => [d.id, d.product])), products);
++  for (const d of fleet) assert.equal(findDrone(d.id), d);
++  assert.equal(defaultId, 'type-r');
++  assert.equal(new DroneModel({}, '__proto__').id, defaultId);
++});
++
++test('Выбор · отсутствующая запись, неизвестный ID и недоступное хранилище', t => {
++  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
++  t.after(() => {
++    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
++    else delete globalThis.localStorage;
++  });
++  const values = new Map();
++  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
++    getItem: k => values.get(k) ?? null,
++    setItem: (k, v) => values.set(k, v),
++  } });
++  assert.equal(savedDrone().id, defaultId);
++  values.set(slot, 'unknown');
++  assert.equal(savedDrone().id, defaultId);
++  keepDrone('pyro');
++  assert.deepEqual([...values], [[slot, 'pyro']]);
++  assert.equal(savedDrone().id, 'pyro');
++  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw Error('Denied'); } });
++  assert.doesNotThrow(() => keepDrone('void'));
++  assert.equal(savedDrone().id, defaultId);
++});
++
++test('Разметка площадки · маленький корпус виден над буквой H без сдвига камеры', () => {
++  const pad = { x: 4, z: 7, k: 1.5 };
++  const model = new DroneModel({}, 'moth26', pad);
++  const quad = { pos: new Vector3(4, .16, 7), quat: new Quaternion(),
++    armed: false, motor: 0, crashed: false, onGround: true, cfg: config };
++  model.update(quad, 1 / 60);
++  assert.ok(new Box3().setFromObject(model.group).min.y >= .02 * pad.k);
++  assert.equal(model.group.position.y, .16);
++  quad.pos.z = 20;
++  model.update(quad, 1 / 60);
++  assert.ok(Math.abs(new Box3().setFromObject(model.group).min.y) < 1e-6);
++});
++
++for (const drone of fleet) test(drone.name + ' · геометрия, камера, винты и подсветка', () => {
++  const model = new DroneModel({}, drone.id);
++  const { group, body, props, blades, lamps } = model;
++  assert.equal(model.id, drone.id);
++  assert.equal(group.name, drone.name);
++  assert.equal(body.parent, group);
++  assert.equal(props.length, 4);
++  assert.equal(blades.length, 4);
++  assert.ok(lamps.length > 0);
++  group.traverse(mesh => {
++    if (!mesh.isMesh) return;
++    assert.ok(mesh.geometry.attributes.position.count > 0);
++    for (const attr of Object.values(mesh.geometry.attributes)) {
++      assert.ok(attr.array.every(Number.isFinite), mesh.name);
++    }
++  });
++  const size = new Box3().setFromObject(body, true).getSize(new Vector3());
++  assert.ok(size.x > .07 && size.x < .6 && size.z > .07 && size.z < .6);
++  assert.ok(size.y > .01 && size.y < .25);
++  const centers = props.map(p => p.getWorldPosition(new Vector3()));
++  assert.equal(new Set(centers.map(c => c.toArray().join(','))).size, 4);
++  for (const [i, rotor] of blades.entries()) {
++    assert.ok(rotor.getWorldPosition(new Vector3()).distanceTo(centers[i]) < 1e-8);
++  }
++  const rig = new CameraRig(config, group, { getHeight: () => 0 }, model.chaseScale);
++  const quad = { pos: new Vector3(3, .16, 1), quat: new Quaternion(),
++    armed: false, motor: 0, crashed: false, onGround: true, cfg: config };
++  model.update(quad, 1 / 60);
++  group.updateMatrixWorld(true);
++  assert.ok(Math.abs(new Box3().setFromObject(body).min.y) < 1e-6);
++  assert.deepEqual(rig.active.getWorldScale(new Vector3()).toArray(), [1, 1, 1]);
++  assert.ok(rig.active.getWorldPosition(new Vector3()).equals(quad.pos));
++  assert.ok(model.chaseScale >= .25 && model.chaseScale <= 1);
++  rig.cycle();
++  quad.vel = new Vector3();
++  rig.update(1 / 60, quad);
++  const distance = () => rig.ext.position.z - quad.pos.z;
++  assert.ok(Math.abs(distance() - config.camera.chaseDistance * model.chaseScale) < 1e-6);
++  if (drone.id === 'moth26') assert.ok(distance() < 1);
++  rig.setLosPosition(6, 4, 8);
++  rig.cycle();
++  rig.update(1 / 60, quad);
++  assert.deepEqual(rig.ext.position.toArray(), [6, 4, 8]);
++  rig.cycle();
++  rig.cycle();
++  quad.vel.z = -18;
++  rig.update(1 / 60, quad);
++  assert.ok(Math.abs(distance() - config.camera.chaseDistance) < 1e-6);
++  assert.ok(blades.every(b => b.visible) && props.every(p => !p.visible));
++  const levels = lamps.map(m => m.emissiveIntensity);
++  const angles = props.map(p => p.rotation.z);
++  Object.assign(quad, { armed: true, motor: .7, onGround: false });
++  quad.pos.y = 5;
++  quad.quat.setFromAxisAngle(new Vector3(0, 1, 0), .5);
++  model.update(quad, 1 / 60);
++  assert.ok(group.quaternion.equals(quad.quat) && group.position.equals(quad.pos));
++  assert.ok(props.every((p, i) => p.visible && p.rotation.z !== angles[i] && !blades[i].visible));
++  assert.ok(lamps.every((m, i) => m.emissiveIntensity > levels[i]));
++  Object.assign(quad, { armed: false, crashed: true, motor: 0 });
++  model.update(quad, 1 / 60);
++  assert.ok(props.every((p, i) => !p.visible && blades[i].visible));
++  assert.ok(lamps.every(m => m.emissive.getHex() === 0xff2020));
++  quad.crashed = false;
++  model.update(quad, 1 / 60);
++  assert.ok(lamps.every((m, i) => m.emissive.getHex() === m.userData.color && m.emissiveIntensity === levels[i]));
++});

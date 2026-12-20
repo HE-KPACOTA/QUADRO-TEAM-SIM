@@ -1,0 +1,151 @@
+import { spawn } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { once } from 'node:events';
+import grpc from '@grpc/grpc-js';
+import loader from '@grpc/proto-loader';
+import { videoProfile } from '../../src/betaflight/videoProfile.js';
+import { ensureHd, videoStorage } from './hd-profile.mjs';
+import { nativeEnv } from './paths.mjs';
+import { prepareQuad, profileInfo, workshopStem } from './profiles.mjs';
+import { prepareWorld } from './world.mjs';
+import { modelId, mspPort, neutral } from './contract.mjs';
+
+// One owned OFS server. The renderer never chooses executable paths or gRPC methods.
+export class Engine {
+  constructor(paths) {
+    this.paths = paths;
+    this.streams = new Set();
+    this.calls = new Set();
+  }
+
+  async connect() {
+    const { data, sim, proto } = this.paths;
+    await mkdir(data, { recursive:true, mode:0o700 });
+    this.work = await mkdtemp(join(data, 'run-'));
+    const portFile = join(this.work, 'port');
+    const child = this.child = spawn(sim, [
+      '--listen', '127.0.0.1:0', '--port-file', portFile, '--data-dir', data,
+    ], { cwd:this.work, env:nativeEnv(this.paths), stdio:['ignore','ignore','pipe'] });
+    this.onExit = () => { if (child.exitCode == null) child.kill('SIGTERM'); };
+    process.once('exit', this.onExit);
+    child.stderr.on('data', chunk => { this.lastLog = ((this.lastLog || '') + chunk).slice(-2000); });
+    child.on('error', e => { this.error = e; });
+    child.once('exit', code => {
+      this.error ??= new Error('ofs-sim closed (' + code + ') ' + (this.lastLog || ''));
+    });
+    let port;
+    for (let i=0; i<200; i++) {
+      if (this.cancelled) throw new Error('Pilot left');
+      if (this.error) throw this.error;
+      port = Number(await readFile(portFile, 'utf8').catch(() => ''));
+      if (port) break;
+      await sleep(50);
+    }
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('ofs-sim port timeout');
+    const { Sim } = grpc.loadPackageDefinition(loader.loadSync(proto, {
+      defaults:true, longs:Number, enums:Number, keepCase:false,
+    })).ofs.v1;
+    this.client = new Sim('127.0.0.1:' + port, grpc.credentials.createInsecure(), { 'grpc.enable_http_proxy':0 });
+    const hello = await this.call('handshake', {protocolVersion:18});
+    if (hello.protocolVersion !== 18) throw new Error('Expected OFS protocol 18');
+    return hello;
+  }
+
+  call(name, message = {}, ms = 10000) {
+    if (this.cancelled && name !== 'unload') return Promise.reject(new Error('Pilot left'));
+    return new Promise((resolve, reject) => {
+      const rpc = this.client[name](message, {deadline:Date.now()+ms}, (err, result) => {
+        this.calls.delete(rpc);
+        if (err) reject(err);
+        else resolve(result);
+      });
+      this.calls.add(rpc);
+    });
+  }
+
+  cancel() {
+    this.cancelled = true;
+    for (const rpc of this.calls) rpc.cancel();
+    this.stopStreams();
+  }
+
+  async load(id, data, realtime = true, build) {
+    this.stopStreams();
+    const droneId = modelId(id);
+    const video = this.video = videoProfile(droneId, build?.hd);
+    const { dir, palSeed } = build
+      ? {dir:join(this.paths.data, 'models', 'workshop', workshopStem(droneId, build)), palSeed:false}
+      : await videoStorage(this.paths.data, droneId);
+    await mkdir(dir, {recursive:true, mode:0o700});
+    const worldPath = await prepareWorld({dir, data});
+    const quadPath = await prepareQuad({dir, palSeed, build, ofs:this.paths.ofs, droneId, groundOffset:data.groundOffset});
+    const reply = await this.call('load', {
+      quadPath, worldPath, seed:42, mode:realtime ? 2 : 1, overrunPolicy:1,
+      openLoopFc:false, stabilize:false, keepAlive:true,
+    }, 75000);
+    this.loaded = true;
+    const port = mspPort(reply.configuratorAddress); // no serial endpoint means no SITL
+    await this.call('setSticks', neutral());
+    // Start the sim clock disarmed. Do not spend race countdown time booting the FC.
+    let state;
+    const advance = async seconds => (state = await this.call('run', {seconds}, 45000));
+    if (video.hd) {
+      await advance(3.5);
+      const rebooted = await ensureHd({ id:droneId, port, advance, state, video });
+      // Keep ordinary lockstep runs exactly 4.5s, including MSP exchanges.
+      const rest = rebooted ? 3.5 : 4.5 - state.timeS;
+      if (rest > 0) await advance(rest);
+    } else await advance(4.5);
+    if (state.motorCmd.length !== 4 || !state.radio?.linkUp) throw new Error('FC or CRSF not ready');
+    return {port, state, hz:reply.baseHz, profile:profileInfo(droneId, build)};
+  }
+
+  stream(method, request, receive, failed) {
+    const stream = request ? this.client[method](request) : this.client[method]();
+    this.streams.add(stream);
+    stream.on('data', value => { if (this.streams.has(stream)) receive(value); });
+    stream.on('error', e => { if (this.streams.delete(stream)) failed(e); });
+    stream.on('end', () => { if (this.streams.delete(stream)) failed(new Error(method+' stream ended')); });
+    return stream;
+  }
+
+  listen(receive, failed) {
+    this.stream('watch', {}, e => {
+      if (e.kind === 3) failed(new Error(e.message));
+      else if ([2,4,5,13].includes(e.kind)) receive('event', e);
+    }, failed);
+    this.stream('streamOsd', {rateHz:this.video.hz}, frame => receive('osd', frame), failed);
+    this.pilot = this.stream('pilot', null, state => receive('state', state), failed);
+    this.pilot.write({sticks:neutral(), stateRateHz:120});
+  }
+
+  sticks(sticks) {
+    if (this.pilot && !this.pilot.destroyed && !this.pilot.writableNeedDrain) this.pilot.write({sticks});
+  }
+
+  stopStreams() {
+    for (const stream of this.streams) {
+      this.streams.delete(stream);
+      stream.cancel();
+    }
+    this.pilot = null;
+  }
+
+  async close() {
+    this.stopStreams();
+    if (this.loaded) await this.call('unload', {}, 4000).catch(() => {});
+    this.client?.close();
+    const child = this.child;
+    if (child?.pid && child.exitCode == null && !child.signalCode) {
+      const stopped = once(child, 'exit').catch(() => {});
+      child.kill('SIGTERM');
+      const timeout = setTimeout(() => child.kill('SIGKILL'), 5000);
+      await stopped;
+      clearTimeout(timeout);
+    }
+    if (this.onExit) process.off('exit', this.onExit);
+    if (this.work) await rm(this.work, {force:true, recursive:true});
+  }
+}

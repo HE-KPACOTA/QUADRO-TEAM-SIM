@@ -1,2 +1,31 @@
 node_modules/
 dist/
+
+# macOS
+.DS_Store
+._*
+
+# Electron builds
+/desktop-mac/release/
+*.dmg
+*.app/
+*.exe
+*.blockmap
+
+# Logs
+*.log
+
+# Private configuration
+.env
+.env.*
+!.env.example
+
+# Certificates and private keys
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Temporary files
+*.tmp
+*.bak

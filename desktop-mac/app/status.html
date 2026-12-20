@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QUADRO.TEAM SIM</title>
+  <link rel="stylesheet" href="status.css">
+  <script defer src="status.js"></script>
+</head>
+<body data-state="connecting">
+  <div class="art" aria-hidden="true"></div>
+  <header><img src="mark.svg" width="56" height="56" alt=""><b>QUADRO.TEAM <em>SIM</em></b></header>
+  <main>
+    <section aria-live="polite">
+      <div class="address"><i></i><span id="url">localhost:5173</span></div>
+      <h1 id="heading">Подключение</h1>
+      <p id="details">Проверяем, запущен ли симулятор.</p>
+    </section>
+    <div id="actions" hidden>
+      <button id="retry" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2 6.6"/></svg>
+        Повторить
+      </button>
+      <button id="reveal" type="button">Показать server.json</button>
+    </div>
+  </main>
+  <footer>
+    <span><kbd>⌃ ⌘ F</kbd> На весь экран</span>
+    <span><kbd>⌘ Q</kbd> Выйти</span>
+  </footer>
+</body>
+</html>

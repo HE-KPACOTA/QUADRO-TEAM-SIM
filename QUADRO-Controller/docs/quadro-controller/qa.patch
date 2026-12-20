@@ -1,0 +1,300 @@
+diff --git a/tests/browser/controller.spec.js b/tests/browser/controller.spec.js
+new file mode 100644
+index 0000000..5950702
+--- /dev/null
++++ b/tests/browser/controller.spec.js
+@@ -0,0 +1,92 @@
++import { test, expect } from '@playwright/test';
++
++test('TX16S · отмена, назначение оси, инверсия и сохранение управления в полёте', async ({ page }, info) => {
++  test.setTimeout(200_000);
++  const errors = [];
++  page.on('pageerror', err => errors.push(err.message));
++  page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); });
++
++  // The fake radio is connected on both visits. Keep the saved radio profile on reload.
++  await page.addInitScript(() => {
++    const key = 'fpvsim.settings.v1';
++    if (!localStorage.getItem(key)) {
++      localStorage.setItem(key, JSON.stringify({ language: 'ru', quality: 'low', audio: false }));
++    }
++    window.testPad = {
++      id: 'RadioMaster TX16S (simulated)', index: 1, connected: true, mapping: '',
++      axes: [0, 0, -1, 0, -1, -1, 0.8, 0], buttons: [],
++    };
++    Object.defineProperty(navigator, 'getGamepads', { value: () => [null, window.testPad] });
++  });
++
++  const pause = page.locator('#menu');
++  const dialog = page.locator('#rc-dialog');
++  const axis = page.locator('#rc-axis-roll');
++  const invert = page.locator('#rc-inv-roll');
++  const deadband = page.locator('#rc-deadband');
++  const time = () => page.evaluate(() => window.__sim?.quad.time ?? 0);
++  const roll = () => page.evaluate(() => window.__sim.input.sticks.roll);
++  const move = value => page.evaluate(v => { window.testPad.axes[6] = v; }, value);
++
++  async function fly() {
++    await page.locator('#btn-start').click();
++    await expect.poll(time, { timeout: 60_000 }).toBeGreaterThan(0);
++    await expect(page.locator('#input-device')).toContainText('TX16S');
++  }
++  async function configure() {
++    await page.locator('#open-controller').click();
++    await expect(dialog).toBeVisible();
++    await expect(page.locator('#rc-device')).toContainText('TX16S');
++  }
++
++  await page.setViewportSize({ width: 1280, height: 720 });
++  await page.goto('/');
++  await fly();
++  await expect.poll(roll).toBe(0);
++  await page.keyboard.press('Escape');
++  await expect(pause).toBeVisible();
++  const frozen = await time();
++  await configure();
++  await expect(axis).toHaveValue('a0');
++  await axis.selectOption('a7');
++  await page.keyboard.press('Escape');
++  await expect(dialog).toBeHidden();
++  await expect(pause).toBeVisible();
++  expect(await time()).toBe(frozen);
++
++  await configure();
++  await expect(axis).toHaveValue('a0');
++  await axis.selectOption('a6');
++  await invert.check();
++  await deadband.fill('10');
++  await expect(page.locator('#rc-signal-roll')).toHaveText(/^[-−][1-9]\d/);
++  const path = info.outputPath('controller-tx16s.png');
++  await page.screenshot({ path, animations: 'disabled' });
++  info.attachments.push({ name: 'controller-tx16s', path, contentType: 'image/png' });
++  await page.setViewportSize({ width: 1024, height: 600 });
++  await page.locator('#rc-save').click();
++  await expect(dialog).toBeHidden();
++  await expect(pause).toBeVisible();
++  expect(await time()).toBe(frozen);
++  await page.locator('#btn-resume').click();
++  await expect.poll(time).toBeGreaterThan(frozen);
++  await expect.poll(roll).toBeLessThan(-0.7);
++  await move(0.05);
++  await expect.poll(roll).toBe(0);
++  await move(-0.8);
++  await expect.poll(roll).toBeGreaterThan(0.7);
++
++  await page.reload();
++  await fly();
++  await expect.poll(roll).toBeLessThan(-0.7);
++  await page.keyboard.press('Escape');
++  await expect(pause).toBeVisible();
++  await configure();
++  await expect(axis).toHaveValue('a6');
++  await expect(invert).toBeChecked();
++  await expect(deadband).toHaveValue('10');
++  await page.locator('#rc-back').click();
++  await expect(dialog).toBeHidden();
++  await expect(pause).toBeVisible();
++  expect(errors).toEqual([]);
++});
+diff --git a/tests/browser/wizard.spec.js b/tests/browser/wizard.spec.js
+new file mode 100644
+index 0000000..b1a6ca1
+--- /dev/null
++++ b/tests/browser/wizard.spec.js
+@@ -0,0 +1,61 @@
++import { test, expect } from '@playwright/test';
++
++test('Пульт до полёта · выбор USB, авто, мастер, калибровка и потеря связи', async ({ page }) => {
++  await page.addInitScript(() => {
++    window.firstPad = { id: 'Xbox', index: 0, connected: true, mapping: 'standard',
++      axes: [0,0,0,0], buttons: [] };
++    window.tx = { id: 'TX16S', index: 2, connected: true, mapping: '',
++      axes: [0,0,-1,0,-1,-1,0,0], buttons: [{ pressed: false }] };
++    Object.defineProperty(navigator,'getGamepads',{ value: () => [window.firstPad,null,window.tx] });
++  });
++  await page.goto('/');
++  test.skip(!await page.locator('#qm-controls-btn').count(), 'В исходном симуляторе настройки доступны только через паузу');
++  const q = id => page.locator('#rc-' + id);
++  const move = (i,v) => page.evaluate(([i,v]) => { window.tx.axes[i]=v; }, [i,v]);
++  await page.locator('#qm-controls-btn').click();
++  await page.locator('#qm-open-controller').click();
++  await q('device').selectOption('1');
++  await expect(q('device').locator('option:checked')).toContainText('TX16S');
++  await page.locator('#rc-axis-reset').locator('xpath=../..').locator('button').click();
++  await page.evaluate(() => { window.tx.buttons[0].pressed = true; });
++  await expect(q('axis-reset')).toHaveValue('b0');
++  await page.evaluate(() => { window.tx.buttons[0].pressed = false; });
++  await q('wizard').click();
++  await q('next').click();
++  for (const [i,axis,value] of [[1,2,1],[2,1,.95],[3,0,-.96],[4,3,.94]]) {
++    await expect(q('helper-title')).toContainText(i+'/4');
++    await move(axis,value);
++  }
++  await expect(q('helper')).toBeHidden();
++  await expect(q('axis-roll')).toHaveValue('a1');
++  await expect(q('axis-pitch')).toHaveValue('a0');
++  await expect(q('inv-pitch')).toBeChecked();
++  const all = value => page.evaluate(v => window.tx.axes.fill(v, 0, 4), value);
++  await all(0);
++  await q('calibrate').click();
++  await q('next').click();
++  await expect(q('next')).toBeDisabled();
++  await all(-.80);
++  await expect(q('signal-roll')).toHaveText('-80');
++  await all(.76);
++  await expect(q('next')).toBeEnabled();
++  await q('next').click();
++  await expect(q('signal-roll')).toHaveText('100');
++  await page.evaluate(() => {window.tx.connected = false;});
++  await expect(q('save')).toBeDisabled();
++  await page.evaluate(() => {window.tx.connected = true;});
++  await expect(q('save')).toBeEnabled();
++  await q('mode').selectOption('1');
++  await q('mode').press('Enter');
++  await expect(q('dialog')).toBeHidden();
++  await expect(page.locator('#qm-device')).toContainText('TX16S');
++  expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
++  await page.locator('#qm-open-controller').click();
++  await expect(q('mode')).toHaveValue('1');
++  await expect(q('signal-roll')).toHaveText('100');
++  await q('defaults').click();
++  await expect(q('axis-roll')).toHaveValue('a0');
++  await q('back').click();
++  await page.locator('#qm-open-controller').click();
++  await expect(q('axis-roll')).toHaveValue('a1');
++});
+diff --git a/tests/unit/controller.test.js b/tests/unit/controller.test.js
+new file mode 100644
+index 0000000..1884c15
+--- /dev/null
++++ b/tests/unit/controller.test.js
+@@ -0,0 +1,129 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { config } from '../../src/config.js';
++import { rcText } from '../../src/ui/controllerText.js';
++import {
++  assign, binding, commitProfile, controls, detect, deviceKey, draftFor,
++  findPad, positions, profile, signal,
++} from '../../src/input/controller.js';
++import { InputManager } from '../../src/input/InputManager.js';
++
++const makePad = (id = 'RadioMaster TX16S', index = 0) => ({
++  id, index, connected: true, mapping: '', axes: [0, 0, -1, 0, -1, -1, .6, 0],
++  buttons: [{ pressed: false }, { pressed: false }],
++});
++
++test('Controller translations use the same keys', () => {
++  for (const dict of Object.values(rcText)) {
++    assert.deepEqual(Object.keys(dict).sort(), Object.keys(rcText.ru).sort());
++    assert.ok(Object.values(dict).every(s => s.trim()));
++  }
++});
++
++test('One axis per assignment, explicit release of conflicting switch', () => {
++  const d = draftFor(config.input, makePad());
++  assign(d, 'roll', 'a1');
++  assert.equal(d.pitchAxis, 0);
++  assert.equal(d.rollAxis, 1);
++  assert.deepEqual(assign(d, 'reset', 'a1'), { busy: 'roll' });
++  assert.equal(binding(d, 'reset'), '');
++  assert.deepEqual(assign(d, 'roll', 'a4'), { changed: 'arm' });
++  assert.equal(binding(d, 'arm'), '');
++  assign(d, 'arm', 'b1');
++  assert.equal(binding(d, 'arm'), 'b1');
++  assign(d, 'arm', '');
++  assert.equal(binding(d, 'arm'), '');
++});
++
++test('Profiles survive a slot change; unrelated controllers never take over', () => {
++  const input = structuredClone(config.input);
++  const a = makePad(), b = makePad('Xbox', 1);
++  const d = draftFor(input, a);
++  assign(d, 'roll', 'a6');
++  assert.equal(commitProfile(input, a, d, () => false), false);
++  assert.equal(input.controllers, undefined);
++  assert.equal(commitProfile(input, a, d, () => true), true);
++  const restored = JSON.parse(JSON.stringify(input));
++  const otherSlot = makePad(a.id, 3);
++  assert.equal(findPad([b, otherSlot], restored.controllers.selected), otherSlot);
++  assert.equal(findPad([b], restored.controllers.selected), undefined);
++  assert.equal(profile(restored, otherSlot).rollAxis, 6);
++  assert.equal(profile(restored, b).rollAxis, 0);
++  assert.notEqual(deviceKey(a), deviceKey(b));
++});
++
++test('Calibration, dead zone, inversion, spring throttle and all four stick layouts', () => {
++  const pad = makePad();
++  const p = draftFor(config.input, pad);
++  p.calibration.a0 = { min: -.7, center: .1, max: .72 };
++  p.deadband = .1;
++  pad.axes[0] = .15;
++  assert.equal(signal(pad, p, 'roll'), 0);
++  pad.axes[0] = .72;
++  p.rollInvert = true;
++  assert.equal(controls(pad, p).roll, -1);
++  pad.axes[2] = 0;
++  assert.equal(controls(pad, p).throttle, .5);
++  p.springThrottle = true;
++  assert.equal(controls(pad, p).throttle, 0);
++  pad.axes[2] = 1;
++  assert.equal(controls(pad, p).throttle, 1);
++  const v = { roll: .2, pitch: .4, yaw: .6, throttle: 1 };
++  assert.deepEqual(positions(v, 1), [[.6,.4],[.2,1]]);
++  assert.deepEqual(positions(v, 2), [[.6,1],[.2,.4]]);
++  assert.deepEqual(positions(v, 3), [[.2,.4],[.6,1]]);
++  assert.deepEqual(positions(v, 4), [[.2,1],[.6,.4]]);
++});
++
++test('Auto selection ignores noise, ambiguous and previously sampled channels', () => {
++  const p = makePad();
++  const base = { axes: [...p.axes], buttons: [false, false] };
++  p.axes[2] = -.92;
++  assert.equal(detect(p, base, false), null);
++  p.axes[0] = p.axes[1] = .8;
++  assert.equal(detect(p, base, false), null);
++  assert.equal(detect(p, base, false, ['a0']).code, 'a1');
++  p.buttons[1].pressed = true;
++  assert.equal(detect(p, base, true).code, 'b1');
++});
++
++test('Actions are suppressed in pause and trigger once per switch movement after release', t => {
++  const cfg = structuredClone(config);
++  const p = makePad();
++  for (const [k, v] of Object.entries({ navigator: { getGamepads: () => [p] }, window: new EventTarget() })) {
++    const old = Object.getOwnPropertyDescriptor(globalThis, k);
++    Object.defineProperty(globalThis, k, { value: v, configurable: true });
++    t.after(() => old ? Object.defineProperty(globalThis, k, old) : delete globalThis[k]);
++  }
++  const d = draftFor(cfg.input, p);
++  assign(d, 'arm', '');
++  assign(d, 'reset', 'a7');
++  assign(d, 'restart', 'b0');
++  assign(d, 'point', 'b1');
++  commitProfile(cfg.input, p, d, () => true);
++  const quad = { mode: 'hover' };
++  const input = new InputManager(cfg, quad);
++  const tick = paused => input.update(.02, paused);
++  p.buttons[0].pressed = true;
++  p.axes[7] = 1;
++  tick(true);
++  tick(false);
++  assert.equal(input.takeReset(), false);
++  assert.equal(input.takeTrainingAction(), null);
++  p.buttons[0].pressed = false;
++  p.axes[7] = -1;
++  tick(false);
++  p.axes[7] = 1;
++  p.axes[5] = 1;
++  p.buttons[1].pressed = true;
++  tick(false);
++  assert.equal(input.takeReset(), true);
++  assert.equal(input.takeTrainingAction(), 'point');
++  assert.equal(quad.mode, 'angle');
++  tick(false);
++  assert.equal(input.takeReset(), false);
++  assert.equal(input.takeTrainingAction(), null);
++  p.buttons[0].pressed = true;
++  tick(false);
++  assert.equal(input.takeTrainingAction(), 'restart');
++});

@@ -1,0 +1,426 @@
+{
+  "format": "quadro-workshop/4",
+  "files": [
+    {
+      "name": "src/betaflight/choice.js",
+      "before": "25dc869bb6d921d1fe1153e3ab87a09c08b2be73774965eb0c3f0050fa5f9bd3",
+      "after": "4897c57d73b9f1b5990e352a766ef47620683869cb861cb062a52f5e547bf487",
+      "mode": 420
+    },
+    {
+      "name": "src/betaflight/flight.js",
+      "before": "51befa14ed12a579e0d13a371d597bc4fe6e81f0d0fac57285bbd27519766273",
+      "after": "ab1bf79e2ae3de8b9fc0783ea41e6b8826784bf4f13d6c985d5a62bb8bbb18a6",
+      "mode": 420
+    },
+    {
+      "name": "src/betaflight/osd.js",
+      "before": "3edb4578004536673f1676731b73fc93ab59d2d93303b1c434103e697ccf950d",
+      "after": "212e8e8f8c294d26cf42a8a8b1cec28ec1a1b1a026d82bfaf664822887935a03",
+      "mode": 420
+    },
+    {
+      "name": "src/betaflight/videoProfile.js",
+      "before": "000d96584c32a433f96aca5498e867157fbfd43271a69d83e45e45162e261232",
+      "after": "1216eb53d985253e94dbb5aa4ba63eccf54c0510e167b4d12d1da89df68041d0",
+      "mode": 420
+    },
+    {
+      "name": "src/cameras/CameraRig.js",
+      "before": "0c097786425085567230aeb740ce4d04e57bdbcddbb37b66b84c4421d2ddb198",
+      "after": "c362d1049a8c4523dc02a8199ebddd734b43eee2f82d59cd897b190ec7d1c984",
+      "mode": 420
+    },
+    {
+      "name": "src/drone/DroneModel.js",
+      "before": "9b7ff07549d663ab3e90008d2e928ad66c82a36439efa84f405b3a2fd1e2ede1",
+      "after": "500d33b0f557991b9c81d2cf258e105b72a14f7adfc56cd2d600b60c2e6329ea",
+      "mode": 420
+    },
+    {
+      "name": "src/fleet/garage.css",
+      "before": "a695e811fd32ffc070208df3a5442d546ff538bd139d5d42b110d85c92bf1d4a",
+      "after": "7752d66088385f1482c9cbaebc38dab59dd4d5d2d2f4229db138eece9d81659a",
+      "mode": 420
+    },
+    {
+      "name": "src/fleet/garage.js",
+      "before": "89fe534fe82a1576e951940a241f3012cdd28f465f5e7b82e54dfeed59531ce5",
+      "after": "d885186280236a852193884072f5eefe49d510f0c12be3cb467a51e10b4fc38e",
+      "mode": 420
+    },
+    {
+      "name": "src/fleet/specs.js",
+      "before": "a92bcea4c9ef911830d1e45dc735d945318236b2107d809749dca3e48cd5e3b2",
+      "after": "38183902cd4fad9acade2c873e73d2b1d2cc0435d06d457302623745eb369a8b",
+      "mode": 420
+    },
+    {
+      "name": "src/fleet/turntable.js",
+      "before": "f5bfca93a29a512075b73d74edbf62375f7fdd71595c94d7d6775ba33c1f4c40",
+      "after": "256c6d17da9b2bb936e9414d191eee92aaa7b854618e46c5a0664b9e132d927d",
+      "mode": 420
+    },
+    {
+      "name": "src/flight/picker.js",
+      "before": "5a672ebb14b3640944e562717f463295869885f4ea7b55e0aef50123e4a7e1a9",
+      "after": "3063df74e04708ffb78e8a5a4a401ef28517fda068560a4e0383b7e424581073",
+      "mode": 420
+    },
+    {
+      "name": "src/flight/session.js",
+      "before": "ae1e142e8a5ceb083eb9e6fa3c289d10e2958684c23e5e1ad8e02e49d2f8f6c8",
+      "after": "0b3509fb23ea448c5f84e758e8b23e958fdbde298e3308c81c1e57bf04473634",
+      "mode": 420
+    },
+    {
+      "name": "src/main.js",
+      "before": "848a5a9099bdfad9e1a997f963789fd454feac190f2c51c8f373219aa3bbf04c",
+      "after": "10c63087d1872f3a3b75bc6f141885d8b05e30ec400f6e66bfce7e1b10ec7e8d",
+      "mode": 420
+    },
+    {
+      "name": "src/render/Renderer.js",
+      "before": "4026425c57de4b52a7662cbaf7e7a286f06fbf90a51bad5369ca8de2bbddb295",
+      "after": "6d34745550a0d68395ad14d3b4a45604fc389a01c51809421b5914eccf1be956",
+      "mode": 420
+    },
+    {
+      "name": "src/start.js",
+      "before": "d8dbff23d8a52f41df168e531b8db82c887d235e754a5fb2dc36bcca4b491325",
+      "after": "ffa719bc86692b370e7195a5c4bd116c8636e41f46e63977a3b2f980ed0c4ae6",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/accessory-view.js",
+      "before": null,
+      "after": "c85dd92f437f0968d8859faee5dc5ac80b9c1da2041c9ae0e9f7477a43dcb7e7",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/assembled.js",
+      "before": null,
+      "after": "8df48205e702cfb660205a7f857c5f843938f2e91633a1907f2b4208d9ec7012",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/aux-mesh.js",
+      "before": null,
+      "after": "c6de26a2d3a5e0d96dde5fabf2ca8a97cecf7c44434336c16670bc8500c5dac7",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/bill.js",
+      "before": null,
+      "after": "ba2e2147c5399c772ffaca8f9b163a9c0b97bd50f715b9830bdb552779e3c5d1",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/board.js",
+      "before": null,
+      "after": "90e78c2f8426fb4fc0bdeb7a6a9425d03f87a02858d4a5101cabd7c1e8ecd264",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/cards.css",
+      "before": null,
+      "after": "be545ef11beb9cd622e08fbc8ba423fab5ab442ed8f59213fe108376c31566ab",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/cards.js",
+      "before": null,
+      "after": "371f1078f3b98c7002b04dbcc9808ab6649c72b10c27f2fb4edbe41754704748",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/catalog-mesh.js",
+      "before": null,
+      "after": "304d9ebbd16c87c27a4368f8937d1fe3eacd1b8d113748314b0fec55042a9276",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/compare.js",
+      "before": null,
+      "after": "48a3a329d1946f5368a9935a3ac82a2a8be60a371bd6f9b4a04adcc94d9ff8a1",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/composition.js",
+      "before": null,
+      "after": "0b9fa856afc0f79e36e538ee701cd45f43de3282d6eaf7dae5e37f1fea53ac6b",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/contract.js",
+      "before": null,
+      "after": "a55c69072a600ce0a42862d9377786fe586e576497f74945520fda78faceef0f",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/data.js",
+      "before": null,
+      "after": "c506c6d840ee6f880352896efc9c2cdcbc8cd1f6de0a9e598a917aaa55cfd96d",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/diagnostics.js",
+      "before": null,
+      "after": "688669293e05302b586eb218ef607bf24adb951dacc4e81f9d04dfbcaac281ea",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/dom.js",
+      "before": null,
+      "after": "abc8bde75ad9c8fa535b32bab4300d6619f2f5a5f7120cb890b4e8ab7d9bcb77",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/engineering.js",
+      "before": null,
+      "after": "e2de1e628b4d666579185a02bd5da9686f8050127c36ad05d5ecdd29a111406e",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/exchange.js",
+      "before": null,
+      "after": "a54e2a5711540b57f36cc8cfa8fa7ac8c3819aeba6b9462dd2610ea2f8ce6d55",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/fc-mesh.js",
+      "before": null,
+      "after": "8098c5faa3d4ee323099f6dc57dd84ffc451a254d2d5cacc613e88b8da99278d",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/icons.js",
+      "before": null,
+      "after": "4e4bade7717b5ab4a9914c6668e50ae17f7d0bb9b2634130e01818e474be1716",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/lab.css",
+      "before": null,
+      "after": "6eab57334d87b1d1df2ce17f7edf94605d538a8cb624d6dcb15083756b2562b1",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/lab.js",
+      "before": null,
+      "after": "84fa69b93f0d5974cbb143db62b45a48456cf2911dbc7243593281898d4a4aa9",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/library.js",
+      "before": null,
+      "after": "48259966b6c1ea9fdeb62d8faeeabafbf4561be5759f801c2bc2689680384c96",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/loom-contacts.js",
+      "before": null,
+      "after": "2fc245946382f2f2962f890b1265941c40ebab182d629324b6c6e96648d112da",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/loom.js",
+      "before": null,
+      "after": "0920da2104abba1c8bad5fb19322d6d86d4b82bee24ad08254a5293bb75cb786",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/main.html",
+      "before": null,
+      "after": "0caf81e8d06acad4806bcc39cf522fc9f3c174a366418965662988f07a85dca2",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/media.json",
+      "before": null,
+      "after": "ba8fcbe44222f0d3fc1776154ca3fe4a8f4b66960485b177357f4159893dda20",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/miniatures.js",
+      "before": null,
+      "after": "94497d94d0be6d39fa517fae227dbe04c1077d51a68be8d6f122e1b3e723cb22",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/mount.js",
+      "before": null,
+      "after": "cfa09a50d5e41f2cf08675dee2ef36de51248b32c0da761167a599e88d56669f",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/net.js",
+      "before": null,
+      "after": "c5be0a94f926f6a110c57ccc3ab173d7e64cd577f1854f118149480a0752f705",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/padmap.js",
+      "before": null,
+      "after": "8f93714fa38d4e95aa9bd92b466f2b9f06a05845d9a614f2b7e41097076f3274",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/panels.js",
+      "before": null,
+      "after": "05e8d32ecca6e8ef01b77c09681a9b3777d66c027117011e2fcc588e247e0f70",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/parse.js",
+      "before": null,
+      "after": "b63b2b5411ad0fac6820262da4d34ac8987e331acf85a04c038351c876688e2a",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/parts/ducted.js",
+      "before": null,
+      "after": "6f1eccd56b0bce84d704ba2d7c03e64e1ab6a09fd5908e13f27e601d0e550d1d",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/parts/geometry.js",
+      "before": null,
+      "after": "7763f32abd183b700dc73c9ef4d29646f15a86f3dc80c8e91b49023587df74e5",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/parts/open.js",
+      "before": null,
+      "after": "d8ab0adc75c495dc47024963906982062571efe03ef7aa5571c2d0a4bb6d3fad",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/parts/parts.js",
+      "before": null,
+      "after": "0e7e6e1d5dc34ba1dd9a094507d9eb9c99c4bc7da1d7d2d005edc635344c2284",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/parts/sport.js",
+      "before": null,
+      "after": "f210d5624eb770a0e07d40285a140fdff64f15d8d6fadc0771f8cb366e0cd273",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/picker.js",
+      "before": null,
+      "after": "b1a9b44f1a20505483678311fe5b7151eaf0d709cf19c8fdc568981a1e14d0fd",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/print.js",
+      "before": null,
+      "after": "234e9619b18c2cf2946d754a30c6f292dec2dc5e49018292eeb2d8105520d8df",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/pro.css",
+      "before": null,
+      "after": "740f003cc92219796ae379228b620011470be6f1a240a37ae5b4c6dc109d0098",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/solder.css",
+      "before": null,
+      "after": "5da46fe6ad27aca3e85d951997e2e4571de20ec00be44fa5a92ee1a31f9bcc86",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/station.js",
+      "before": null,
+      "after": "7da544ce12fa441a8ffd76e288c2550ffe690aaedf172c7edbd7d8fdde61919d",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/studio.css",
+      "before": null,
+      "after": "1e98292b960f74f0202e0fb5dfdbcb634e39af36a61ed6e35fea872019712e2c",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/trim.js",
+      "before": null,
+      "after": "48475dd02e303a84e60b95a79217db353c8bd2f6aa524652840421eeec88184c",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/vault.js",
+      "before": null,
+      "after": "4d9cb74d9545e84fbe2c0b7e159768a6343e4730926fe3ceaf9cd9628ad2fa1d",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/verified.js",
+      "before": null,
+      "after": "8748eb4108ddbd8d5e6548942c18237a56375e451fa82791f2dbf6ccad9aca52",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/view.js",
+      "before": null,
+      "after": "00803e8129d02f7ae24ad88763e37b0fa0fa522d7b2ebefe5778463ace5095da",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/wiring.js",
+      "before": null,
+      "after": "a08935e734c8c8e38401db809b34f654a362a231d4ac63fec340474af6f0be73",
+      "mode": 420
+    },
+    {
+      "name": "tests/browser/workshop.spec.js",
+      "before": null,
+      "after": "9d21392cfb5c52e43cf4bb571e60d571b1f52085b5c8ab3382723f07bf3be9c9",
+      "mode": 420
+    },
+    {
+      "name": "tests/unit/workshop-sitl.test.js",
+      "before": null,
+      "after": "d46b8e562ecff00e1f54491c43084f7a29e6301d4cdf6144f967fea4e17f3b41",
+      "mode": 420
+    },
+    {
+      "name": "tests/unit/workshop.test.js",
+      "before": null,
+      "after": "942c7c7df7461a3ebf5956ad2927c629228eae2b04e6adac659375f7a5fcd1ec",
+      "mode": 420
+    },
+    {
+      "name": "tools/betaflight/bridge.mjs",
+      "before": "18fd475cbd45fe77922fca75bb47fa3c060fcf90f8c8ea255bd6339ffe59f32c",
+      "after": "55856d6592b44d7b6f038fa2c00bc2a4fe1b969b16c6880dcd090ebb9599e79f",
+      "mode": 420
+    },
+    {
+      "name": "tools/betaflight/engine.mjs",
+      "before": "30ecc7663885fd91f46d4ccd71b517753b780769201af0f72dbba184a1af3e1b",
+      "after": "9f0312874c5afba8e138f7cf5d99ab222cb4aab5f9ef64b75cd070f41f1fff23",
+      "mode": 420
+    },
+    {
+      "name": "tools/betaflight/hd-profile.mjs",
+      "before": "c21078daae643f2d3291f2fa3ce08f77ed61898e776bc96e7cfe1406cdfad847",
+      "after": "12be4194eb717871bafff8a917bc57df58b8accb09d3e748c4f1c6a8e59b7da7",
+      "mode": 420
+    },
+    {
+      "name": "tools/betaflight/profiles.mjs",
+      "before": "82936c473c6a6a92a91bb47a6332f526570272565cf586c414b583af0faa1104",
+      "after": "db5ccffb9cbb3c3253ae44c3ec0829d5a0de9e58150416d02bd2033e784445f7",
+      "mode": 420
+    },
+    {
+      "name": "tools/betaflight/workshop-load.mjs",
+      "before": null,
+      "after": "9b6328dceec0d6cbfc31d15ea6252caee46f50adb14ae143e05652b047ddf913",
+      "mode": 420
+    }
+  ],
+  "patch": "06554c35af20570f250d77bb2475925b5e16da2a9823e4ad9efd1e4e46fc6c0b"
+}

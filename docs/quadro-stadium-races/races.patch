@@ -1,0 +1,1511 @@
+diff --git a/src/fleet/garage.js b/src/fleet/garage.js
+index 692d95ea60c1c21097d81972e9cd88811970ee1d..4876f7c93a7f42e289765b160098d922190e5d0c 100644
+--- a/src/fleet/garage.js
++++ b/src/fleet/garage.js
+@@ -28,7 +28,7 @@ const labels={
+   endurance:['Гонка / спокойный полёт','Гонка / спакойны палёт','Race / cruise'],
+   minutes:['мин','хв','min'],
+   trainer:['Без класса','Без класа','Unclassified'],
+-  races:['Гонки на «Савке»','Гонкі на «Саўку»','Savok races'],
++  races:['Участие в гонках','Удзел у гонках','Race entry'],
+   loaded:['Масса с АКБ','Маса з АКБ','Takeoff mass'],
+   cruise:['Спокойный полёт','Спакойны палёт','Cruise'],
+ };
+diff --git a/src/flight/picker.css b/src/flight/picker.css
+index 736143a6b48e2e1fb98533f6a3e436b7e38a90db..78650097e2ff9e5913e039bdd1b3e15a0ecc6006 100644
+--- a/src/flight/picker.css
++++ b/src/flight/picker.css
+@@ -52,9 +52,15 @@
+   font:700 14px/1.2 system-ui,sans-serif; color:#262d37;
+ }
+ #qf-point, #qf-pad {
+-  flex:1; min-width:132px; border:1.5px solid var(--line); border-radius:8px;
++  flex:1 0 100%; width:100%; min-width:0; max-width:100%; text-overflow:ellipsis; border:1.5px solid var(--line); border-radius:8px;
+   padding:9px 5px; background:white; color:#14171c; font:650 14px system-ui,sans-serif;
+ }
++#qf-dialog #qf-card.qf-course div { padding:17px 15px 11px; }
++#qf-dialog #qf-card.qf-course b { font-size:clamp(16px,1.52vw,20px); }
++#qf-dialog #qf-card.qf-course small { margin-top:1px; }
++@media (max-width:1150px) {
++  #qf-point, #qf-pad { font-size:12px; padding-inline:4px; }
++}
+ #qf-point:focus-visible, #qf-pad:focus-visible { outline:3px solid #185bb1; outline-offset:2px; }
+ @media (max-width:380px) {
+   #qf-dialog .qf-picks { gap:3px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+diff --git a/src/flight/picker.js b/src/flight/picker.js
+index 757b11aa4fb7e1a52ae82e14a16b46572af3e2d4..9a7ab6216a6af1dcaab31ba1b8dbe079ef51bf54 100644
+--- a/src/flight/picker.js
++++ b/src/flight/picker.js
+@@ -1,4 +1,5 @@
+ import './picker.css';
++import './siteMap.css';
+ import { addControllerPicker } from '../betaflight/choice.js';
+ import { droneSpec } from '../fleet/specs.js';
+ import { installGarage } from '../fleet/garage.js';
+@@ -19,9 +20,14 @@ const copy = {
+   corner: ['Угловой флаг', 'Вуглавы сцяжок', 'Corner flag'],
+   balcony: ['Балкон ложи', 'Балкон ложы', 'Club balcony'],
+   plaza: ['У входа', 'Каля ўваходу', 'Entrance plaza'],
+-  over: ['Чтобы облететь стадион, поднимитесь через проём в крыше.',
+-    'Каб абляцець стадыён, падыміцеся праз праём у даху.',
+-    'Fly through the roof opening to explore the stadium exterior.'],
++  over: ['G — найти трассу, пробел у ворот — начать гонку. На соседние поля можно вылететь через проём в крыше.',
++    'G — знайсці трасу, прабел каля варот — пачаць гонку. Да суседніх палёў ляціце праз праём у даху.',
++    'G locates a course. Press Space near the gates to race. Fly through the roof opening to reach the other pitches.'],
++  atGate: ['После загрузки нажмите пробел, чтобы принять приглашение. После отсчёта опустите газ и нажмите P или включите CH5.',
++    'Пасля загрузкі націсніце прабел, каб прыняць запрашэнне. Пасля адліку апусціце газ і націсніце P або ўключыце CH5.',
++    'Press Space after loading to accept the invitation. After the countdown, lower throttle and arm with P or CH5.'],
++  invite: ['По приглашению у ворот · пробел', 'Па запрашэнні каля варот · прабел', 'Press Space at the gates to join'],
++  list: ['Точки гонок', 'Пункты гонак', 'Race starts'],
+   city: ['Савёловский район · Москва','Савёлаўскі раён · Масква','Savyolovsky District · Moscow'],
+   point: ['Место старта','Месца старту','Launch site'],
+   bash: ['Башиловская, 7','Башылаўская, 7','7 Bashilovskaya'],
+@@ -50,9 +56,9 @@ const copy = {
+   nearby: ['Выбор места старта — только для свободного полёта. G — найти трассу, пробел у ворот — начать гонку.',
+     'Выбар месца старту — толькі для свабоднага палёту. G — знайсці трасу, прабел каля варот — пачаць гонку.',
+     'Launch in free flight. G locates a course. Press Space near the gates to race.'],
+-  trainer: ['Учебная модель без гоночного класса. Выбери другой дрон для гонок на «Савке».',
++  trainer: ['Учебная модель без гоночного класса. Для гонок выберите другой дрон.',
+     'Вучэбная мадэль без гоначнага класа. Для гонак выберы іншы дрон.',
+-    'This trainer has no racing class. Choose another drone to race in Savok.'],
++    'This trainer has no racing class. Choose another drone to race.'],
+   ready: ['Чекпоинтов на трассе', 'Кантрольных пунктаў на трасе', 'Checkpoints on the course'],
+   source: ['Встроенная карта', 'Убудаваная карта', 'Built-in map'],
+   error: ['Выберите другую карту', 'Выберыце іншую карту', 'Choose another map'],
+@@ -94,8 +100,9 @@ export function installPicker(cfg, launch) {
+           <canvas width="840" height="400" id="qf-preview" aria-hidden="true" hidden></canvas>
+           <div><b id="qf-name"></b><small id="qf-source"></small></div>
+         </div>
+-        <label id="qf-city" hidden>
+-          <span data-qf="point"></span>
++        <div id="qf-city" hidden>
++          <label for="qf-point" data-qf="point"></label>
++          <button type="button" class="qf-race-count" aria-haspopup="dialog"></button>
+           <select id="qf-point">
+             <option value="bash" data-qf="bash"></option>
+             <option value="court" data-qf="court"></option>
+@@ -107,16 +114,17 @@ export function installPicker(cfg, launch) {
+             <option value="lane" data-qf="lane"></option>
+             <option value="north" data-qf="north"></option>
+           </select>
+-        </label>
+-        <label id="qf-stadium" hidden>
+-          <span data-qf="point"></span>
++        </div>
++        <div id="qf-stadium" hidden>
++          <label for="qf-pad" data-qf="point"></label>
++          <button type="button" class="qf-race-count" aria-haspopup="dialog"></button>
+           <select id="qf-pad">
+             <option value="field" data-qf="field"></option>
+             <option value="corner" data-qf="corner"></option>
+             <option value="balcony" data-qf="balcony"></option>
+             <option value="plaza" data-qf="plaza"></option>
+           </select>
+-        </label>
++        </div>
+         <input type="file" id="qf-file" hidden accept=".json,application/json">
+         <button id="qf-open" autofocus>${icon('folder')}<span><b data-qf="custom"></b><small data-qf="drop"></small></span></button>
+       </section>
+@@ -135,10 +143,34 @@ export function installPicker(cfg, launch) {
+   opener.setAttribute('aria-haspopup','dialog');
+ 
+   let choice = {type:'stock'}, ticket = 0, pending = false, fault = '';
+-  let race = false;
++  let race = false, racing;
++  function siteOptions(type) {
++    const select = $(type==='savok'?'point':'pad');
++    racing.fillSites(select,type);
++    const count = select.querySelectorAll('option[value^="race:"]').length;
++    const button = select.parentElement.querySelector('.qf-race-count');
++    button.textContent = text('list')+' · '+count;
++    button.onclick = () => {
++      if (!root.open || choice.type!==type || pending || fault) return;
++      racing.showSites(type, choice.site, droneSpec(garage.selected()).mm, text, value=>{
++        select.value = value;
++        select.dispatchEvent(new Event('change', {bubbles:true}));
++        select.focus({preventScroll:true});
++      });
++    };
++  }
++  function setSite() {
++    const city = choice.type==='savok';
++    const value = $(city?'point':'pad').value;
++    const site = racing.selection(choice.type, value);
++    const make = city ? savokChoice : stadiumChoice;
++    choice.doc = make(site?.pad ?? value);
++    choice.site = site;
++  }
++  const mismatch = () => choice.site && choice.site.mm!==droneSpec(garage.selected()).mm;
+   const fc = addControllerPicker(root, paint);
+   function paint() {
+-    const {type,doc,filename,course} = choice;
++    const {type,doc,filename,course,site} = choice;
+     const valid = !fault && !pending;
+     const spec = droneSpec(garage.selected());
+     const allowed = valid && course?.fits(spec.radius);
+@@ -149,24 +181,32 @@ export function installPicker(cfg, launch) {
+     }
+     $('race').disabled = !allowed;
+     $('free').disabled = !valid;
+-    $('start').disabled = !valid || fc.blocked();
++    $('start').disabled = !valid || !!mismatch() || fc.blocked();
+     $('start').querySelector('span').textContent = text(race?'go':'begin');
+     $('name').textContent = pending ? t('loading') : fault ? text('error') : type==='file' ? doc.name : text(type);
+     $('source').textContent = filename || (valid ? text('source') : '');
+     $('card').dataset.stock = String(type==='stock' && valid);
+     const city = type==='savok' && valid;
+     const stadium = type==='luzhniki' && valid;
++    $('race').querySelector('small').textContent = text((city || stadium) && spec.mm ? 'invite' : 'route');
+     $('city').hidden = !city;
+     $('stadium').hidden = !stadium;
+-    $('city-image').hidden = !(city || stadium);
+-    $('preview').hidden = city || stadium || !valid || !doc;
+-    if (city || stadium) {
++    $('city-image').hidden = !(city || stadium) || !!site;
++    $('preview').hidden = !valid || !doc || ((city || stadium) && !site);
++    $('card').classList.toggle('qf-course',!!site && valid);
++    if (site && valid) {
++      $('name').textContent = site.name;
++      $('source').textContent = text(type)+' · '+racing.locationName(site,text);
++      racing.drawSite($('preview'),site);
++    } else if (city || stadium) {
+       $('source').textContent = text(city ? 'city' : 'venue');
+       $('city-image').src = choice.images[doc.point];
+     }
+-    $('msg').classList.toggle('qf-error',!!fault);
++    $('msg').classList.toggle('qf-error',!!fault || !!mismatch());
+     $('msg').textContent = pending ? t('loading') : fault ? text(fault) :
+-      stadium ? text('over') : city ? text(spec.mm ? 'nearby' : 'trainer') : !allowed ? text('only') :
++      mismatch() ? racing.wrongClass(site) : site ? text('atGate') :
++      (stadium || city) && !spec.mm ? text('trainer') :
++      stadium ? text('over') : city ? text('nearby') : !allowed ? text('only') :
+       race ? text('clock') : text('ready')+' · '+doc.race.points.length;
+   }
+   async function select(type,file) {
+@@ -177,18 +217,16 @@ export function installPicker(cfg, launch) {
+     paint();
+     if (!pending) return;
+     try {
+-      if (type==='luzhniki') {
+-        const { images } = await import('../luzhniki/posters.js');
+-        if (mine!==ticket) return;
+-        choice = {type, images, doc:stadiumChoice($('pad').value)};
+-        pending=false;
+-        paint();
+-        return;
+-      }
+-      if (type==='savok') {
+-        const { images } = await import('../savok/posters.js');
++      if (type==='luzhniki' || type==='savok') {
++        const [menu,{images}] = await Promise.all([
++          import('./raceMenu.js'),
++          type==='luzhniki' ? import('../luzhniki/posters.js') : import('../savok/posters.js'),
++        ]);
+         if (mine!==ticket) return;
+-        choice = {type, images, doc:savokChoice($('point').value)};
++        racing = menu;
++        siteOptions(type);
++        choice = {type, images};
++        setSite();
+         pending=false;
+         paint();
+         return;
+@@ -221,12 +259,12 @@ export function installPicker(cfg, launch) {
+   };
+   $('point').onchange = () => {
+     if (choice.type!=='savok' || pending || fault) return;
+-    choice.doc = savokChoice($('point').value);
++    setSite();
+     paint();
+   };
+   $('pad').onchange = () => {
+     if (choice.type!=='luzhniki' || pending || fault) return;
+-    choice.doc = stadiumChoice($('pad').value);
++    setSite();
+     paint();
+   };
+   for (const id of ['stock','sprint','savok','luzhniki']) $(id).onclick = () => select(id);
+@@ -239,10 +277,10 @@ export function installPicker(cfg, launch) {
+     if (pending) select('stock');
+   };
+   $('start').onclick = async () => {
+-    if (!root.open || pending || fault || fc.blocked()) return;
++    if (!root.open || pending || fault || mismatch() || fc.blocked()) return;
+     // A previous status is not a reservation. Recheck and never launch a
+     // different course, pad, or drone if the pilot edits setup while waiting.
+-    const request = {doc:choice.doc, race, drone:garage.selected()};
++    const request = {doc:choice.doc, race, drone:garage.selected(), raceSiteId:choice.site?.id};
+     const selection = ticket;
+     if (!await fc.check() || !root.open || fc.blocked() || pending || fault) return;
+     if (selection !== ticket || request.doc !== choice.doc ||
+@@ -252,6 +290,7 @@ export function installPicker(cfg, launch) {
+   };
+   function localize() {
+     root.querySelectorAll('[data-qf]').forEach(n => n.textContent = text(n.dataset.qf));
++    if (racing && choice.images) siteOptions(choice.type);
+     $('back').setAttribute('aria-label', text('back'));
+     $('home').textContent = '← '+text('home');
+     paint();
+diff --git a/src/flight/raceMenu.js b/src/flight/raceMenu.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..4211d33d2ed782c19f371fd2d9830fefe3cdde83
+--- /dev/null
++++ b/src/flight/raceMenu.js
+@@ -0,0 +1,178 @@
++import { plan } from './siteMap.js';
++import { worldSteps } from '../../map-editor/src/race/course.js';
++import { fleet } from '../fleet/catalog.js';
++import { sitesFor } from './raceSites.js';
++
++const strings = {
++  site:['Точка гонки: ', 'Пункт гонкі: ', 'Race start: '],
++  mm:['мм','мм','mm'],
++  m:['м','м','m'],
++  gates:['КП','КП','CP'],
++  pick:['Выберите дрон', 'Выберыце дрон', 'Choose a drone'],
++  arena:['Большая арена', 'Вялікая арэна', 'Grand Arena'],
++  field:['Поле', 'Поле', 'Pitch'],
++};
++const local = k => strings[k][{ru:0,be:1,en:2}[document.documentElement.lang] ?? 0];
++const size = mm => mm+' '+local('mm');
++const compatible = mm => fleet.filter(d=>d.mm===mm).map(d=>d.name).join(' / ');
++
++export function fillSites(select, type) {
++  const saved = select.value;
++  for (const old of select.querySelectorAll('optgroup[data-races]')) old.remove();
++  const sites = sitesFor(type);
++  for (const mm of [...new Set(sites.map(s=>s.mm))].sort((a,b)=>a-b)) {
++    const group = document.createElement('optgroup');
++    group.dataset.races = String(mm);
++    group.label = size(mm)+' · '+compatible(mm);
++    for (const s of sites.filter(s=>s.mm===mm)) {
++      const label = local('site')+s.name+' · '+size(mm);
++      group.append(new Option(label, 'race:'+s.id));
++    }
++    select.append(group);
++  }
++  select.value = saved;
++}
++
++export function selection(type, value) {
++  if (!value.startsWith('race:')) return null;
++  const site = sitesFor(type).find(s=>'race:'+s.id===value);
++  if (!site) throw new RangeError('Bad launch site');
++  return site;
++}
++
++export const wrongClass = site => local('pick')+' '+size(site.mm)+' · '+compatible(site.mm);
++
++export function locationName(site, text) {
++  if (site.venue!=='luzhniki') return text(site.pad);
++  if (site.stadium) return local('arena');
++  return local('field')+' '+String(site.fieldNumber).padStart(2,'0');
++}
++
++// A route diagram uses the exact centres of the selected openings, including
++// the upper deck of a ladder. Total distance runs from timing gate to finish.
++export function drawSite(canvas, site) {
++  const c = canvas.getContext('2d');
++  const steps = worldSteps(site.doc, { getHeight:()=>0 });
++  const points = steps.map(s=>s.center);
++  const x = points.map(p=>p[0]), z = points.map(p=>p[2]);
++  const dx = Math.max(...x)-Math.min(...x), dz = Math.max(...z)-Math.min(...z);
++  const scale = Math.min(484/Math.max(1,dx),196/Math.max(1,dz));
++  const xy = p => [289+scale*(p[0]-Math.min(...x)-dx/2),137+scale*(p[2]-Math.min(...z)-dz/2)];
++  const length = points.slice(1).reduce((sum,p,i)=>sum+Math.hypot(...p.map((v,j)=>v-points[i][j])),0);
++  c.save();
++  c.scale(canvas.width/840,canvas.height/400);
++  const fade = c.createLinearGradient(0,0,840,400);
++  fade.addColorStop(0,'#1c343e');
++  fade.addColorStop(1,'#0e1828');
++  c.fillStyle=fade;
++  c.fillRect(0,0,840,400);
++  c.fillStyle='#92e8fa17';
++  for(let i=0;i<840;i+=32) {
++    c.fillRect(i,0,1.6,400);
++    c.fillRect(0,i,840,1.6);
++  }
++  c.lineWidth=6;
++  c.lineCap=c.lineJoin='round';
++  c.strokeStyle='#ff5261';
++  c.beginPath();
++  points.forEach((p,i)=>i ? c.lineTo(...xy(p)) : c.moveTo(...xy(p)));
++  c.stroke();
++  points.forEach((p,i)=>{
++    const [u,v] = xy(p);
++    c.fillStyle='#fff';
++    c.beginPath(); c.arc(u,v,6.6,0,Math.PI*2); c.fill();
++    if (i===0) return;
++    const [a,b]=xy(points[i-1]);
++    if (Math.hypot(u-a,v-b)<66) return;
++    c.save();
++    c.translate((u+a)/2,(v+b)/2);
++    c.rotate(Math.atan2(v-b,u-a));
++    c.beginPath(); c.moveTo(-7,-8); c.lineTo(9,0); c.lineTo(-7,8); c.fill();
++    c.restore();
++  });
++  const [u,v] = xy(points[0]);
++  c.beginPath(); c.arc(u,v,15,0,Math.PI*2);
++  c.fillStyle='#39ffd0'; c.fill();
++  c.strokeStyle='#10222c'; c.lineWidth=4; c.stroke();
++  const [a,b] = xy(points.at(-1));
++  c.fillStyle='#fff'; c.fillRect(a-16,b-16,32,32);
++  c.fillStyle='#10222c';
++  for (let i=0;i<4;i++) for (let j=i%2;j<4;j+=2) c.fillRect(a-16+i*8,b-16+j*8,8,8);
++  c.fillStyle='#ffffff38'; c.fillRect(584,36,2,200);
++  c.textAlign='left';
++  c.font='italic 900 48px system-ui,sans-serif';
++  c.fillStyle='#fff'; c.fillText(size(site.mm),621,90,201);
++  c.font='700 36px system-ui,sans-serif';
++  c.fillStyle='#60ffda'; c.fillText(Math.round(length)+' '+local('m'),621,155,199);
++  c.fillStyle='#d2e0eb'; c.fillText((steps.length-2)+' '+local('gates'),621,212,198);
++  c.restore();
++}
++
++export function showSites(type, selected, mm, text, choose) {
++  const sites = sitesFor(type);
++  const classes = [...new Set(sites.map(s=>s.mm))].sort((a,b)=>a-b);
++  const modal = document.createElement('dialog');
++  modal.id = 'qs-map';
++  modal.setAttribute('aria-labelledby','qs-heading');
++  modal.innerHTML = `
++    <header><h2 id="qs-heading"></h2><button type="button" class="qs-close">×</button></header>
++    <div class="qs-classes"></div>
++    <div class="qs-body">
++      <div class="qs-plot"><canvas aria-hidden="true" width="900" height="780"></canvas><div></div></div>
++      <div class="qs-list"></div>
++    </div>`;
++  modal.querySelector('h2').textContent = text('list')+' · '+text(type);
++  const close = modal.querySelector('.qs-close');
++  close.setAttribute('aria-label',text('back'));
++  close.onclick = () => modal.close();
++  const tabs = modal.querySelector('.qs-classes');
++  const pins = modal.querySelector('.qs-plot div');
++  const list = modal.querySelector('.qs-list');
++  function filter(mm) {
++    for (const b of tabs.children) b.setAttribute('aria-pressed',String(Number(b.dataset.mm)===mm));
++    const visible = sites.filter(s=>s.mm===mm);
++    const positions = plan(modal.querySelector('canvas'),type,visible);
++    list.replaceChildren();
++    pins.replaceChildren();
++    for (const [i,site] of visible.entries()) {
++      const pin = document.createElement('button');
++      const [x,y] = positions[i];
++      pin.style.left=x+'%';
++      pin.style.top=y+'%';
++      pin.textContent=String(i+1);
++      const row = document.createElement('button');
++      row.innerHTML='<i></i><span><b></b><small></small></span>';
++      row.firstChild.textContent=pin.textContent;
++      row.querySelector('b').textContent=site.name;
++      row.querySelector('small').textContent=locationName(site,text)+' · '+size(mm);
++      for (const button of [pin,row]) {
++        button.type='button';
++        button.dataset.site=site.id;
++        button.setAttribute('aria-label',local('site')+site.name+' · '+size(mm));
++        button.onclick=()=>{ modal.close(); choose('race:'+site.id); };
++        const toggle = on => {
++          pin.classList.toggle('qs-highlight',on);
++          row.classList.toggle('qs-highlight',on);
++        };
++        button.onfocus=button.onpointerenter=()=>toggle(true);
++        button.onblur=button.onpointerleave=()=>toggle(false);
++      }
++      pins.append(pin);
++      list.append(row);
++    }
++  }
++  for(const n of classes) {
++    const button=document.createElement('button');
++    button.type='button';
++    button.dataset.mm=String(n);
++    button.innerHTML='<b></b><small></small>';
++    button.firstChild.textContent=size(n);
++    button.lastChild.textContent=compatible(n);
++    button.onclick=()=>filter(n);
++    tabs.append(button);
++  }
++  filter(selected?.mm ?? (classes.includes(mm) ? mm : 200));
++  modal.addEventListener('close',()=>modal.remove(),{once:true});
++  document.body.append(modal);
++  modal.showModal();
++}
+diff --git a/src/flight/raceSites.js b/src/flight/raceSites.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..a96fef085e178f544040dc0a40be7f8a6cbedd93
+--- /dev/null
++++ b/src/flight/raceSites.js
+@@ -0,0 +1,30 @@
++import { courses } from '../savok/courses.js';
++import { arenaCourses } from '../luzhniki/arenaCourses.js';
++import { parkCourses } from '../luzhniki/parkCourses.js';
++
++// Both the picker and flight use the same editor routes. An external map
++// can never provide a launch transform, gate identifier or controller preset.
++const stadium = [...arenaCourses,...parkCourses].map(course => ({
++  ...course, venue:'luzhniki', stadium:arenaCourses.includes(course),
++}));
++export function sitesFor(type) {
++  if (type==='luzhniki') return stadium;
++  if (type==='savok') return courses;
++  throw new RangeError('Unknown race venue');
++}
++
++export function raceSite(type, id, mm) {
++  if (id == null) return null;
++  const site = sitesFor(type).find(s=>s.id===id);
++  if (!site || site.mm!==mm) throw new RangeError('Incompatible race site');
++  return site;
++}
++
++// Replace the launch marker as well as the physical spawn. R outside a
++// time trial must return to the selected site with the correct heading.
++export function positionAtStart(world, site) {
++  const marker = world.doc.list.find(item=>item.type==='pad' && !item.hidden);
++  const {x,z,yaw,ground} = site.spawn;
++  Object.assign(marker,{x,z,yaw,y:ground});
++  world.spawn = {x,z,yaw,ground};
++}
+diff --git a/src/flight/session.js b/src/flight/session.js
+index 0d9870aa4a7ca556c6957591d242de3645aa5a2c..e001ece952088f901cfcd0e9469c07e9b555345c 100644
+--- a/src/flight/session.js
++++ b/src/flight/session.js
+@@ -5,28 +5,36 @@ import { prepareMap } from './map.js';
+ import { worldSteps, issue } from '../../map-editor/src/race/course.js';
+ import { RaceTimer } from '../../map-editor/src/race/timer.js';
+ import { guides } from '../../map-editor/src/race/guides.js';
++import { positionAtStart, raceSite, sitesFor } from './raceSites.js';
+ 
+-export async function prepareSession({doc, race, drone, sitl}, cfg) {
+-  const spec = configureDrone(cfg, drone);
+-  if (isStadium(doc)) {
+-    const point = stadiumPoint(doc, race);
++async function openVenue(type, point, siteId, spec, cfg) {
++  const site = raceSite(type, siteId, spec.mm);
++  if (site && site.pad!==point) throw new RangeError('Unexpected launch site');
++  let session;
++  if (type==='luzhniki') {
+     const { makeStadium } = await import('../luzhniki/world.js');
+-    return { world:makeStadium(point, cfg) };
+-  }
+-  if (isSavok(doc)) {
+-    const point = cityPoint(doc,race);
++    session = { world:makeStadium(point, cfg) };
++  } else {
+     const { loadCity } = await import('../savok/load.js');
+-    const session = loadCity(point, cfg);
+-    if (!spec.mm) return session;
+-    const { addRaceGates } = await import('../savok/raceGates.js');
+-    const { Trials } = await import('../savok/trials.js');
+-    const { cityView } = await import('../savok/trialHud.js');
+-    const tracks = await addRaceGates(session.world, spec.mm, spec.radius);
+-    for (const track of tracks) track.sitl = true;
+-    session.trials = new Trials(tracks, spec);
+-    session.draw = cityView(session.trials);
+-    return session;
++    session = loadCity(point, cfg);
+   }
++  if (!spec.mm) return session;
++  const [{ addRaceGates }, { Trials }, { cityView }] = await Promise.all([
++    import('../savok/raceGates.js'), import('../savok/trials.js'), import('../savok/trialHud.js'),
++  ]);
++  const tracks = await addRaceGates(session.world, spec.mm, spec.radius, sitesFor(type));
++  for (const track of tracks) track.sitl = true;
++  if (site) positionAtStart(session.world, site);
++  session.trials = new Trials(tracks, spec);
++  session.draw = cityView(session.trials);
++  return session;
++}
++
++export async function prepareSession({doc, race, drone, raceSiteId}, cfg) {
++  const spec = configureDrone(cfg, drone);
++  if (isStadium(doc)) return openVenue('luzhniki', stadiumPoint(doc,race), raceSiteId, spec, cfg);
++  if (isSavok(doc)) return openVenue('savok', cityPoint(doc,race), raceSiteId, spec, cfg);
++  if (raceSiteId != null) throw new RangeError('Race sites require a built-in venue');
+   const world = await prepareMap(doc, cfg);
+   if (!race) return { world };
+   const steps = worldSteps(doc, world.terrain);
+diff --git a/src/flight/siteMap.css b/src/flight/siteMap.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..5d809b41fdc19ea3eada3ea044607f1d33dea064
+--- /dev/null
++++ b/src/flight/siteMap.css
+@@ -0,0 +1,54 @@
++#qf-dialog button.qf-race-count {
++  min-height:24px; padding:2px 6px; margin:-3px 0 -3px auto;
++  color:#be001b; border:0; font:750 13px/1.2 system-ui,sans-serif;
++}
++#qf-dialog button.qf-race-count::after {
++  content:""; width:6px; height:6px; border:solid currentColor;
++  border-width:2px 2px 0 0; transform:rotate(45deg); flex:none;
++}
++#qs-map {
++  --line:#d6dbe0; --red:#dc001b; --ink:#101319;
++  margin:auto; width:min(836px,95vw); max-width:96vw; max-height:94dvh;
++  border:0; border-radius:17px; padding:clamp(16px,2.4vw,27px);
++  background:white; color:var(--ink); font:650 16px/1.2 system-ui,sans-serif;
++  box-shadow:0 12px 64px #0e162654; overscroll-behavior:contain;
++}
++#qs-map::backdrop { background:#08162888; backdrop-filter:blur(7px); }
++#qs-map header { display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; }
++#qs-map h2 { font:900 italic clamp(18px,3vw,26px)/1.1 system-ui,sans-serif; text-transform:uppercase; letter-spacing:-.04em; }
++#qs-map h2::before { content:'//'; color:var(--red); margin-right:9px; }
++#qs-map button {
++  min-width:0; border:1.5px solid var(--line); color:inherit; border-radius:9px;
++  background:#fff; cursor:pointer; padding:10px 6px; font:inherit; transition:background .12s,border-color .12s;
++}
++#qs-map button:focus-visible { outline:3px solid #185bb1; outline-offset:2px; }
++#qs-map .qs-close { font-size:26px; padding:0; width:34px; min-height:34px; flex:none; }
++#qs-map .qs-classes { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; margin-bottom:16px; }
++#qs-map small { display:block; font-size:12px; font-weight:550; margin-top:4px; color:#4c5664; }
++#qs-map button:is([aria-pressed=true],:hover,.qs-highlight) { background:#fff4f5; color:var(--red); border-color:var(--red); }
++#qs-map .qs-classes [aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--red); }
++#qs-map .qs-body { display:grid; grid-template-columns:1.46fr 1fr; gap:16px; align-items:center; }
++#qs-map .qs-plot { position:relative; }
++#qs-map canvas { display:block; width:100%; height:auto; border-radius:12px; }
++#qs-map .qs-plot button, #qs-map .qs-list i {
++  display:grid; place-items:center; width:35px; height:35px; padding:0; flex:none;
++  color:white; background:var(--red); border-radius:50%; font:900 italic 17px/1 system-ui,sans-serif;
++}
++#qs-map .qs-plot button {
++  position:absolute; transform:translate(-50%,-50%); border:2px solid white; box-shadow:0 3px 9px #0007;
++}
++#qs-map .qs-plot button.qs-highlight { background:white; color:var(--red); border-color:var(--red); }
++#qs-map .qs-list { display:grid; gap:9px; }
++#qs-map .qs-list button { display:flex; gap:12px; align-items:center; padding:17px 12px; text-align:left; }
++#qs-map .qs-list b { font-size:17px; letter-spacing:-.025em; }
++@media (max-width:660px) {
++  #qs-map .qs-body { grid-template-columns:1fr; gap:10px; }
++  #qs-map .qs-classes { gap:4px; margin-bottom:10px; }
++  #qs-map .qs-classes button { font-size:13px; padding:10px 0; }
++  #qs-map .qs-classes small { font-size:10px; }
++  #qs-map .qs-plot { width:min(100%,388px); margin:auto; }
++  #qs-map .qs-list { gap:5px; }
++  #qs-map .qs-list button { padding:8px; }
++  #qs-map .qs-list b { font-size:15px; }
++  #qs-map header { margin-bottom:10px; }
++}
+diff --git a/src/flight/siteMap.js b/src/flight/siteMap.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..9163022c9f3039f26085f7f9dfb08c58e66809b4
+--- /dev/null
++++ b/src/flight/siteMap.js
+@@ -0,0 +1,95 @@
++import { buildings, roads } from '../savok/plan.js';
++import { courts } from '../luzhniki/courts.js';
++import { worldSteps } from '../../map-editor/src/race/course.js';
++
++// Coordinates are the same X / Z metres used for spawn and collision. The
++// active class has three distinct sites. Nothing is stacked under another pin.
++export function plan(canvas, type, sites) {
++  const c = canvas.getContext('2d');
++  const w = canvas.width, h = canvas.height;
++  const stadium = type==='luzhniki';
++  const lines = sites.map(site => [
++    [site.spawn.x,site.spawn.z],
++    ...worldSteps(site.doc, {getHeight:()=>0}).map(({center:[x,,z]})=>[x,z]),
++  ]);
++  const points = lines.flat();
++  const axis = i => points.map(p=>p[i]);
++  const centre = i => (Math.max(...axis(i))+Math.min(...axis(i)))/2;
++  const span = i => Math.max(...axis(i))-Math.min(...axis(i));
++  const ox = stadium ? 0 : centre(0), oz = stadium ? 0 : centre(1);
++  const k = stadium ? Math.min(w/746,h/648) :
++    Math.min((w-212)/Math.max(300,span(0)),(h-195)/Math.max(260,span(1)));
++  const xy = ([x,z]) => [w/2+(x-ox)*k,h/2+(z-oz)*k];
++  c.fillStyle='#13242c';
++  c.fillRect(0,0,w,h);
++  c.save();
++  c.translate(...xy([0,0]));
++  c.scale(k,k);
++  function rect(x,z,a,b,colour) {
++    c.fillStyle = colour;
++    c.fillRect(x-a/2,z-b/2,a,b);
++  }
++  function oval(x,z,a,b,colour) {
++    c.beginPath();
++    c.ellipse(x,z,a,b,0,0,Math.PI*2);
++    c.fillStyle=colour;
++    c.fill();
++  }
++  function pitch(x,z,a,b) {
++    rect(x,z,a,b,'#245858');
++    c.strokeStyle='#76a9a7';
++    c.lineWidth=1.5/k;
++    c.strokeRect(x-a*.45,z-b*.45,a*.9,b*.9);
++    c.beginPath(); c.moveTo(x,z-b*.45); c.lineTo(x,z+b*.45);
++    c.moveTo(x+b*.12,z); c.arc(x,z,b*.12,0,Math.PI*2); c.stroke();
++  }
++  if (stadium) {
++    for (const s of [-1,1]) {
++      rect(190*s,0,7,800,'#293c45');
++      rect(0,185*s,900,8,'#293c45');
++      rect(0,119*s,900,5,'#293c45');
++      rect(142*s,0,5,800,'#233a42');
++    }
++    rect(0,0,25,800,'#2d444b');
++    rect(0,0,900,28,'#2d444b');
++    for (const [x,z] of courts) {
++      rect(x,z,94,67,'#314450');
++      rect(x,z-30,55,5,'#798e98');
++      pitch(x,z,80,54);
++    }
++    for (const [a,b,tint] of [[184,160,'#334c58'],[177,153,'#192e33'],[146,122,'#627987'],
++      [139,115,'#304250'],[121,97,'#5b373f'],[101,77,'#875055'],[95,71,'#56323c'],[80,55,'#1b3338']]) {
++      oval(0,0,a,b,tint);
++    }
++    for (let i=0;i<48;i++) {
++      const t=i*Math.PI/24;
++      c.beginPath(); c.moveTo(81*Math.cos(t),56*Math.sin(t)); c.lineTo(140*Math.cos(t),116*Math.sin(t));
++      c.strokeStyle='#9caabc77'; c.lineWidth=1.6; c.stroke();
++    }
++    pitch(0,0,111,72);
++  } else {
++    for (const {axis,c:at,from,to,w:width,main} of roads) {
++      const mid = (from+to)/2, len=Math.abs(to-from);
++      const dim = axis==='x' ? [mid,at,len,width] : [at,mid,width,len];
++      rect(...dim,main ? '#455a66' : '#2c4651');
++    }
++    for (const b of buildings) rect(b.x,b.z,b.w,b.d,'#2a404b');
++    oval(56,-83,51,74,'#45666a');
++    pitch(56,-83,78,126);
++    pitch(-134,-42,18,36);
++  }
++  c.restore();
++  c.fillStyle='#cefff810';
++  for(let i=0;i<w;i+=46) { c.fillRect(i,0,1.3,h); c.fillRect(0,i,w,1.3); }
++  c.lineJoin=c.lineCap='round';
++  for (const points of lines) {
++    c.beginPath();
++    points.forEach((p,i)=> i ? c.lineTo(...xy(p)) : c.moveTo(...xy(p)));
++    c.strokeStyle='#0c192c'; c.lineWidth=9; c.stroke();
++    c.strokeStyle='#64ffda'; c.lineWidth=5; c.stroke();
++  }
++  return lines.map(points=>{
++    const [x,y]=xy(points[0]);
++    return [100*x/w,100*y/h];
++  });
++}
+diff --git a/src/luzhniki/arenaCourses.js b/src/luzhniki/arenaCourses.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..5376ae4225fca7b83734ec0dd844c271791bfc00
+--- /dev/null
++++ b/src/luzhniki/arenaCourses.js
+@@ -0,0 +1,46 @@
++import { layout } from '../savok/courses.js';
++
++const pitch = () => 0;
++
++export const arenaCourses = [
++  // Four tight petals around midfield. Cross the incoming straight in the
++  // air, then drop back through the small timing frame on the centre circle.
++  layout(75, 'luz-main-75', 'Клевер', 'field', 'Большая арена · центральный круг', pitch, [-17,0], [
++    [-13,0],[-8,0,28],[-4,-3],[-6,-8,28],[-2,-13],[2,-13,28],
++    [5,-8,29,0,1,1.3],[4,-5,28],[7,-4],[13,-3,28],[13,3],
++    [8,5,28,0,1,1.7],[5,4],[4,7,28],[3,13],[-3,13,28],
++    [-5,8],[-4,5,28],[-7,4],[-13,3,28,0,1,1.5],[-13,-3,29,0,1,1.5],
++    [-9,-5,28],[-5,0],[0,4],[5,0,28],[9,0],
++  ]),
++
++  // Bank behind both dugouts above their canopies. The low gate between
++  // them forces an immediate descent and a second climb before the slalom.
++  layout(130, 'luz-main-130', 'Две скамейки', 'field', 'Большая арена · техническая зона', pitch, [-44,-13], [
++    [-44,-20],[-39,-29,32],[-30,-33],[-21,-37,32,0,1,3.8],
++    [-12,-39,31,0,1,4.4],[0,-32,32],[12,-39,31,0,1,4.4],[21,-37,32,0,1,3.8],
++    [31,-31],[41,-33,32],[48,-24],[41,-16,32],[31,-21],
++    [21,-11,32],[12,-18],[1,-10,32],[-8,-18],[-18,-9,32],
++    [-27,-15],[-34,-7,32],[-28,2],[-16,4,32,0,1,2.4],[-6,0],[5,5],
++  ]),
++
++  // Read the same ladder from bottom to top to middle. The east-side
++  // launch, skyline gate and dive make a vertical dogleg between passes.
++  layout(200, 'luz-main-200', 'Тройной каскад', 'field', 'Большая арена · ось поля', pitch, [-32,0], [
++    [-20,0],[0,0,11],[17,8,9],[31,17,15],[46,12],[44,-6,9],
++    [38,-18],[34,-18,14],[31.5,-18,11,2,1.22],[29,-18,13],[26.5,-18],
++    [15,-29,10,1],[4,-23,15],[12,-10,9],[0,0,11,2],
++    [-14,12,10,1],[-29,26,15],[-44,19,9],[-46,3],
++    [-39,-16,11,2],[-21,-28],[-13,-13,9],[0,0,11,1],
++    [14,19,15],[4,29],[-12,26],
++  ]),
++
++  // Opposite banking turns above the lower stands. The crossing passes
++  // over both football goals before returning to ground-level Mega gates.
++  layout(330, 'luz-main-330', 'Виражи трибун', 'field', 'Большая арена · южная бровка', pitch, [-40,28], [
++    [-27,28],[-7,21,36],[11,29],[30,21,36],[46,17],
++    [53,0,34,0,1,5],[68,-18,36,0,1,11],[48,-32,34,0,1,6],
++    [24,-26],[4,-32,36],[-18,-24],[-40,-29,36],[-53,-16],
++    [-54,0,34,0,1,5],[-68,18,36,0,1,11],[-47,31,34,0,1,6],
++    [-27,13],[-9,-5,36],[10,5],[28,-11,36],[43,-6],[30,9,36],[9,14],
++  ]),
++];
+diff --git a/src/luzhniki/courts.js b/src/luzhniki/courts.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..c2d39fb9e84be5734b770beb6712a1ef76739b28
+--- /dev/null
++++ b/src/luzhniki/courts.js
+@@ -0,0 +1,12 @@
++// Auxiliary pitches, numbered clockwise from the north-west. The field
++// markings, stands and flight paths share one centre in local metres.
++export const courts = [
++  [-252, -60, 0x34ddd9],
++  [ -87,-229, 0xff9358],
++  [  87,-229, 0x779cff],
++  [ 252, -60, 0xff6888],
++  [ 252,  60, 0x8feb68],
++  [  87, 229, 0xc18eff],
++  [ -87, 229, 0xffd05b],
++  [-252,  60, 0x48bcff],
++];
+diff --git a/src/luzhniki/park.js b/src/luzhniki/park.js
+index 1cc6e732f1c5e3348ac7f436c84b9792fd5df5ab..04d905d0240ad593b4b897bd15b55ca6388dad85 100644
+--- a/src/luzhniki/park.js
++++ b/src/luzhniki/park.js
+@@ -1,4 +1,5 @@
+ import * as THREE from 'three';
++import { courts } from './courts.js';
+ 
+ const TAU = Math.PI * 2;
+ const sides = [-1, 1];
+@@ -101,7 +102,7 @@ export function glowBatch(ctx) {
+   return { add, finish };
+ }
+ 
+-function grounds(ctx, trees, lamps, courts) {
++function grounds(ctx, trees, lamps) {
+   // The atlas only bakes diffuse bounce, foliage shadows and paving. The
+   // colonnade can therefore be flown up to without any shadow cascades.
+   const extent = 352;
+@@ -159,7 +160,7 @@ function grounds(ctx, trees, lamps, courts) {
+       for (let j = -4; j <= 4; j++) rect(j,0,.5,11,'#444a52');
+       c.restore();
+     }
+-    for (const [x,z] of courts) {
++    for (const [x,z,accent] of courts) {
+       rect(x,z,88,60,'#4e5862');
+       rect(x,z,87,59,'#254553');
+       rect(x,z,80,54,'#31604f');
+@@ -174,6 +175,11 @@ function grounds(ctx, trees, lamps, courts) {
+       for (const s of sides) {
+         c.strokeRect(x+37*s,z-11,-10*s,22);
+         c.strokeRect(x+37*s,z-5,-4*s,10);
++        const out = Math.sign(z);
++        rect(x+16*s,z+out*29,21.5,5.6,'#101827a8');
++        rect(x+13*s,z-out*28.5,10,3.8,'#10182799');
++        pool(c,x+16*s,z+out*26,8,'#c7e4ff55');
++        pool(c,x+13*s,z-out*27,5,'#'+accent.toString(16)+'50');
+       }
+     }
+     for (const [x,z,r] of trees) {
+@@ -297,8 +303,79 @@ function groves(ctx, trees) {
+   crowns.finish();
+ }
+ 
++// Two grandstands on the outer touchline. The 10 m passage under the
++// scoreboard and the approaches from the short sides stay open for FPV.
++function clubStands(ctx, glow) {
++  const atlas = paint(512,512,c => {
++    c.font = 'bold 42px sans-serif';
++    c.textAlign = 'center';
++    c.textBaseline = 'middle';
++    courts.forEach(([,,accent],i) => {
++      const y = 64*i;
++      c.fillStyle = '#0b1325';
++      c.fillRect(0,y,512,64);
++      c.fillStyle = '#'+accent.toString(16);
++      c.fillRect(307,y+4,200,56);
++      for (let j = 0; j < 3; j++) c.fillRect(8+j*10,y+13,5,38);
++      c.fillStyle = '#ffffff';
++      c.fillText('ЛУЖНИКИ',170,y+34,250);
++      c.fillStyle = '#0b1325';
++      c.fillText('ПОЛЕ '+String(i+1).padStart(2,'0'),407,y+34,174);
++    });
++  });
++  const signs = mesh(ctx,'Номера малых стадионов',atlas);
++  courts.forEach(([x,z,accent],i) => {
++    // Positive local depth always points away from the main arena.
++    const out = Math.sign(z);
++    const shell = new THREE.Color(accent).multiplyScalar(.67);
++    function part(u,y,v,w,h,d,color,solid=true) {
++      ctx.box(x+u,y,z+out*v,w,h,d,color);
++      if (solid) ctx.solid(x+u,y,z+out*v,w,h,d);
++    }
++    part(0,4.23,26.35,11.44,1.56,.36,0x243044);
++    for (const sign of sides) {
++      const face = (a,b) => [x+out*sign*a,b,z+out*(26.35+sign*.185)];
++      signs.quad(face(-5.6,3.53), face(5.6,3.53), face(5.6,4.93), face(-5.6,4.93),
++        0xffffff,0,1-(i+1)/8,1,1-i/8);
++      part(5.35*sign,1.725,26.35,.24,3.45,.29,0x3e4c61);
++      const a = 16*sign;
++      for (let row=0; row<4; row++) {
++        const v = 26.95+row*.91, top = .39*(row+1);
++        part(a,top/2,v,20,top,.91,0x586579);
++        for (const end of sides) {
++          const cx = a+end*4.98;
++          part(cx,top+.135,v+.12,8.64,.27,.54,0x263344);
++          // One collision strip per row spans the 4 cm joints between seats.
++          for (let seat=0; seat<16; seat++) {
++            const pale = (seat+row+i)%8 < 2;
++            part(cx+(seat-7.5)*.54,top+.40,v+.30,.5,.26,.18,pale ? 0xe2edff : shell,false);
++          }
++          ctx.solid(x+cx,top+.40,z+out*(v+.30),8.64,.26,.18);
++        }
++      }
++      part(a,1.21,30.23,20,2.42,.18,0x3b4558);
++      for (const dx of [-9.8,0,9.8]) part(a+dx,2.05,30.48,.24,4.1,.3,0x8595a3);
++      part(a,4.24,28.27,20.55,.28,4.9,0x4d607d);
++      part(a,4.24,25.79,20.55,.25,.07,accent,false);
++      for (let j=-4; j<=4; j++) part(a+j*2.35,4.4,28.27,.09,.04,4.8,0x8394ae,false);
++      for (const dx of [-7,0,7]) {
++        part(a+dx,4.07,26.34,4.9,.06,.24,0xf2fbff,false);
++        glow.add(x+a+dx,4,z+out*26.34,5,0xc0e4ff,.85);
++      }
++      // Lower team shelters leave the view towards the large arena open.
++      const b = 13*sign;
++      part(b,1.1,-28.93,9,2.2,.15,0x254058);
++      part(b,.24,-28.45,8.8,.48,.56,accent);
++      part(b,2.29,-28.04,9.36,.18,2.2,0x65768e);
++      part(b,2.29,-26.91,9.36,.15,.07,accent,false);
++      for (const dx of [-4.42,4.42]) part(b+dx,1.1,-27.1,.14,2.2,.14,0x94a2b3);
++    }
++  });
++  signs.finish();
++}
++
+ function parkDetails(ctx, glow) {
+-  const lamps = [], trees = [], courts = [];
++  const lamps = [], trees = [];
+   function lamp(x,z,h = 6,white = false) {
+     lamps.push([x,z,h,white]);
+     ctx.pole(x,0,z,x,h,z,.112,0x444854);
+@@ -324,9 +401,6 @@ function parkDetails(ctx, glow) {
+     for (let i = 0; i < 7; i++) {
+       for (const k of sides) lamp(18*s,(171+i*21)*k,5.5);
+     }
+-    for (const d of sides) {
+-      courts.push([s*252,d*60],[s*87,d*229]);
+-    }
+   }
+   for (const [x,z] of courts) {
+     for (const s of sides) {
+@@ -362,7 +436,8 @@ function parkDetails(ctx, glow) {
+       }
+     }
+   }
+-  grounds(ctx,trees,lamps,courts);
++  clubStands(ctx, glow);
++  grounds(ctx,trees,lamps);
+   groves(ctx,trees);
+ }
+ 
+diff --git a/src/luzhniki/parkCourses.js b/src/luzhniki/parkCourses.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..36eda2278901357365ec2b65cbb2a332097151db
+--- /dev/null
++++ b/src/luzhniki/parkCourses.js
+@@ -0,0 +1,80 @@
++import { layout } from '../savok/courses.js';
++import { courts } from './courts.js';
++
++// Gate coordinates are local to the painted pitch. The stand numbering runs
++// clockwise from the western pair. No free-floating gates: even the high
++// checkpoints use one of the editor's supported towers or ladders.
++const ground = () => 0;
++function field(number, mm, name, start, route) {
++  const [x,z] = courts[number - 1];
++  const zone = Math.abs(x) > Math.abs(z) ? (x<0 ? 'запад' : 'восток') : (z<0 ? 'север' : 'юг');
++  const move = ([u,v,...gate]) => [x+u,z+v,...gate];
++  const track = layout(mm, 'luz-park-'+number+'-'+mm, name, 'plaza', 'Поле 0'+number+' · '+zone,
++    ground, move(start), route.map(move));
++  return { ...track, fieldNumber:number };
++}
++
++export const parkCourses = [
++  // Outbound under the centre ladder, return through its highest opening.
++  field(1, 75, 'Шпулька', [-28,0], [
++    [-23,0],[-16,0,28],[-9,0,37],[0,0,3,0,.45],[7,0,28],
++    [13,-4,4,0,.45],[15,-10],[10,-14],[4,-13,28],[4,-8],
++    [11,-7,37],[17,-4],[17,2,28],[11,5,4,0,.45],[6,2,4,0,.45],
++    [0,0,3,2,.45],[-7,1,4,0,.45],[-12,4,28],[-17,9],[-22,13,37],
++    [-27,13],[-29,7],
++  ]),
++  // A fast outside lap folds into a climbing chicane along the long axis.
++  field(2, 330, 'Вираж', [-30,-12], [
++    [-20,-12],[-5,-18,36],[13,-16],[27,-10,9,0,1.72],
++    [30,5,11,2,1.72],[20,17,9,0,1.72],[4,19,36],[-11,13],[-24,18,36],
++    [-30,9,9,0,1.72],[-20,1],[-8,6,9,0,1.72],[4,-4,11,2,1.72],
++    [15,5,10,1,1.72],[22,0],
++  ]),
++  // A vertical launch through #14, a high turn and a pitched dive through #13.
++  field(3, 200, 'Пике', [-30,-12], [
++    [-22,-12],[-15,-12],[-9,-12,14],[-5,-12,11,2,1.22],
++    [5,-17,9],[17,-15,11,2,1.22],[20,-15,13],[23,-15],
++    [30,-8,15],[24,1,9],[29,12],[18,18,10,1],[9,9,15],
++    [0,16,9],[-9,10],[-18,18,15],[-29,13,9],[-27,3],[-16,-3,10,1],
++    [-6,3],[6,0],
++  ]),
++  // Three alternating arches feed a slower spiral through the central double.
++  field(4, 130, 'Три дуги', [-31,10], [
++    [-25,10],[-22,1,32],[-27,-8],[-21,-16,4,0,.75],[-13,-11,32],
++    [-12,-2],[-5,3,4,0,.75],[3,-3],[4,-12,32],[12,-17,4,0,.75],
++    [20,-10],[19,0,32],[26,8],[21,16,4,0,.75],[11,15],
++    [7,7,32],[-2,10,2,0,.75],[-12,14],[-18,10,4,0,.75],
++    [-13,5,32],[-2,10,2,1,.75],[6,14],
++  ]),
++  // Cut across the centre of a figure eight twice, with a six-metre climb.
++  field(5, 330, 'Перехлёст', [-31,6], [
++    [-23,11],[-12,4,36],[0,0,11,0,1.72],[13,-5,36],
++    [25,-15],[31,-4,9,0,1.72],[26,11],[15,17,36],[7,10,9,0,1.72],
++    [0,0,11,2,1.72],[-9,-12,9,0,1.72],[-22,-16,36],[-29,-7],
++    [-19,0,9,0,1.72],[-10,-4],
++  ]),
++  // Short-radius pinwheel. Each petal ends in a descending precision gate.
++  field(6, 75, 'Лепестки', [-22,7], [
++    [-17,7],[-12,2,28],[-15,-4,4,0,.45],[-10,-9,28],[-5,-6,37],
++    [-3,0],[3,0,28],[5,-7,4,0,.45],[11,-10],[15,-6,37,0,1.15],
++    [12,1,28],[8,4],[12,9,4,0,.45],[10,15],[4,15,37,0,1.12],
++    [0,10,28],[-6,8],[-11,12,4,0,.45],[-14,17,28],[-20,15,37],
++    [-25,10],
++  ]),
++  // Parallel hairpins get progressively tighter. Alternate low and high exits.
++  field(7, 130, 'Гребёнка', [-29,17], [
++    [-23,17],[-14,12,32],[-5,17],[4,12,4,0,.75],[13,17,32],
++    [24,14],[29,5,3,2,.75],[22,-3,4,0,.75],[21,-13,32],[13,-17],
++    [9,-9,2,1,.75],[11,0],[5,5,32],[-2,0],[-1,-10,4,0,.75],
++    [-8,-16,32],[-14,-10],[-12,0,2,1,.75],[-20,5,32],[-27,-2],
++    [-25,-12],
++  ]),
++  // The two crossovers share physical ladders. The first is low on entry,
++  // the second high. Both change level in the opposite direction on return.
++  field(8, 200, 'Двойной замок', [-30,0], [
++    [-22,0],[-12,0,11,0],[-3,-4,9],[5,-7,11,2],[13,-1,9],
++    [23,1,11,2],[30,-7,15],[24,-16,9],[14,-14],[5,-7,11,0],
++    [-2,-1,15],[-10,9,9],[-19,15],[-29,11,15],[-30,-5,9],
++    [-23,-17],[-18,-9,9],[-12,0,11,2],[-3,14,9],[6,17],[18,11,15],
++  ]),
++];
+diff --git a/src/savok/courses.js b/src/savok/courses.js
+index 37cb19d8882ca7c5de94ec040c0a0bf4c8ad0d53..cdf8568d64aa6a6c015526ef6668b8f34e07becb 100644
+--- a/src/savok/courses.js
++++ b/src/savok/courses.js
+@@ -1,6 +1,6 @@
+ // Fixed courses, in the same local metres as plan.js. One physical GLB may
+ // serve two different checkpoints, e.g. the high return through the ladder.
+-// Row: x, z, editor part number, zero-based opening, scale; first/last rows
++// Row: x, z, editor part number, zero-based opening, scale, lift (m). First/last rows
+ // always get the class timing gate. Drafting a turn on the angular bisector
+ // keeps both the entry and the exit on the correct side of the timing plane.
+ import { parts } from '../../map-editor/src/race/parts.js';
+@@ -14,10 +14,10 @@ function direction([a,b], [x,z]) {
+ }
+ const heading = ([x,z]) => Math.atan2(-x,-z)*180/Math.PI;
+ 
+-function layout(mm, id, name, pad, place, floor, start, rows) {
++export function layout(mm, id, name, pad, place, floor, start, rows) {
+   const [timing, gate] = kits[mm];
+   const list = [];
+-  const refs = rows.map(([x,z,n=gate,slot=0,k=1], i) => {
++  const refs = rows.map(([x,z,n=gate,slot=0,k=1,lift=0], i) => {
+     const incoming = direction(i ? rows[i-1] : start, rows[i]);
+     const outgoing = i+1 < rows.length ? direction(rows[i], rows[i+1]) : incoming;
+     const axis = [incoming[0]+outgoing[0], incoming[1]+outgoing[1]];
+@@ -27,7 +27,7 @@ function layout(mm, id, name, pad, place, floor, start, rows) {
+       return {id:existing.id, slot, reverse:Math.cos((yaw-existing.yaw)*Math.PI/180)<0};
+     }
+     const type = types.get(i===0 || i===rows.length-1 ? timing : n);
+-    const obj = {id:id+'-'+i, x, z, y:floor(x,z), yaw, type, k};
++    const obj = {id:id+'-'+i, x, z, y:floor(x,z)+lift, yaw, type, k};
+     list.push(obj);
+     return {id:obj.id, slot, reverse:false};
+   });
+diff --git a/src/savok/raceGates.js b/src/savok/raceGates.js
+index 38a720d6fa52423ed95487f228e26a82f77199ac..013656d2c53b02cbf595eeb7caeb707bc42790f6 100644
+--- a/src/savok/raceGates.js
++++ b/src/savok/raceGates.js
+@@ -30,8 +30,8 @@ function installModels(track, terrain, boxes) {
+   }
+ }
+ 
+-export async function addRaceGates(world, mm, radius) {
+-  const tracks = prepareTracks(world.terrain, mm, radius);
++export async function addRaceGates(world, mm, radius, sites) {
++  const tracks = prepareTracks(world.terrain, mm, radius, sites);
+   if (!tracks.length) return [];
+   await prepareModels();
+   const boxes = [];
+diff --git a/src/savok/raceMarks.js b/src/savok/raceMarks.js
+index 164de5d352d5acda42762a99c8d83e601e40a89b..7e1c234fc75a29c5c0a8ba21e6f5cd2ebbbbe1be 100644
+--- a/src/savok/raceMarks.js
++++ b/src/savok/raceMarks.js
+@@ -29,12 +29,12 @@ function marking(name, draw) {
+   return mesh;
+ }
+ 
+-function startMarks(group, step, { x, z, ground }) {
++function startMarks(group, step, { x, z, ground }, venue) {
+   const [gx, gy, gz] = step.center;
+   const yaw = Math.atan2(x - gx, z - gz);
+   const w = step.w;
+   const length = Math.hypot(gx - x, gz - z);
+-  const stripe = marking('Савок / линия старта', line => {
++  const stripe = marking(venue+' / линия старта', line => {
+     const cell = w / 12;
+     for (let i=0; i<12; i++) for (let j=0; j<2; j++) {
+       const px = (i - 6)*cell, py = (j - 1)*cell;
+@@ -57,7 +57,30 @@ function startMarks(group, step, { x, z, ground }) {
+   stripe.rotation.set(-Math.PI/2, yaw, 0, 'YXZ');
+   group.add(stripe);
+ 
+-  const beacon = marking('Савок / стартовый флаг', line => {
++  // The launch square is paint only. Break the corners towards gate 1, so
++  // a pilot approaching from above can see where to line up for a retry.
++  const pad = marking(venue+' / стартовая зона', line => {
++    const r = Math.min(1.45, Math.max(.56, w*.5));
++    const t = r*.095;
++    for (const side of [-1,1]) {
++      const px = side*r;
++      for (const end of [-1,1]) {
++        const py = end*r;
++        const tint = end>0 ? mint : white;
++        line(px,py,px*.4,py,-end*t,tint);
++        line(px,py,px-side*t,py,-end*r*.48,tint);
++      }
++      line(0,.60*r,side*.4*r,.32*r,t,mint);
++    }
++  });
++  pad.position.set(x,ground+.012,z);
++  pad.rotation.copy(stripe.rotation);
++  pad.material.polygonOffset = true;
++  pad.material.polygonOffsetFactor = -1;
++  pad.material.polygonOffsetUnits = -5;
++  group.add(pad);
++
++  const beacon = marking(venue+' / стартовый флаг', line => {
+     const c = 1/8;
+     for (let i=0; i<8; i++) for (let j=0; j<3; j++) {
+       const px = (i - 4)*c, py = .225+j*c;
+@@ -74,8 +97,8 @@ function startMarks(group, step, { x, z, ground }) {
+ 
+ // Brackets are on the fabric, leaving the gate aperture unobstructed.
+ // Orient in the timing plane, including dive gates and individual ladder slots.
+-function brackets() {
+-  return marking('Савок / цель', line => {
++function brackets(venue) {
++  return marking(venue+' / цель', line => {
+     for (const face of [-1,1]) for (const side of [-1,1]) {
+       const z = face*.032;
+       line(.51*side,-.5,.58*side,-.5,1.07,ink,z);
+@@ -93,9 +116,10 @@ function trackMarks(course, terrain, radius) {
+   const problem = issue(course.doc, steps, radius);
+   if (problem) throw new Error(course.name+' — '+problem);
+   const group = new Group();
+-  group.name = 'Савок / '+course.name;
+-  const flag = startMarks(group,steps[0],course.spawn);
+-  const focus = brackets();
++  const venue = course.venue==='luzhniki' ? 'Лужники' : 'Савок';
++  group.name = venue+' / '+course.name;
++  const flag = startMarks(group,steps[0],course.spawn,venue);
++  const focus = brackets(venue);
+   focus.visible = false;
+   group.add(focus);
+   let current = null;
+@@ -119,6 +143,6 @@ function trackMarks(course, terrain, radius) {
+   return { ...course, steps, group, highlight };
+ }
+ 
+-export function prepareTracks(terrain, mm, radius) {
+-  return courses.filter(course => course.mm === mm).map(course => trackMarks(course, terrain, radius));
++export function prepareTracks(terrain, mm, radius, sites = courses) {
++  return sites.filter(course => course.mm === mm).map(course => trackMarks(course, terrain, radius));
+ }
+diff --git a/src/savok/trials.js b/src/savok/trials.js
+index 3e7403cdb9ae98bea77ecbea88ec9eaf1d24702a..f5e802b5faec4e074570ffca5e558a5c72385f6d 100644
+--- a/src/savok/trials.js
++++ b/src/savok/trials.js
+@@ -25,7 +25,8 @@ export function approach(tracks, mm, pos) {
+ }
+ 
+ export function recordKey(track) {
+-  return (track.sitl ? 'quadro.savok.sitl.tt.v1.' : 'quadro.savok.tt.v1.') + track.mm + '.' + track.id;
++  const venue = track.venue==='luzhniki' ? 'luzhniki' : 'savok';
++  return 'quadro.' + venue + (track.sitl ? '.sitl' : '') + '.tt.v1.' + track.mm + '.' + track.id;
+ }
+ 
+ export function bestTime(track) {
+diff --git a/tests/browser/savok.spec.js b/tests/browser/savok.spec.js
+index 85cd2d891a9dbcac736d01f96ba8643a0afe264e..8e826fe546000205def8fa060ac2c071ed803dbd 100644
+--- a/tests/browser/savok.spec.js
++++ b/tests/browser/savok.spec.js
+@@ -139,7 +139,8 @@ for(const pad of pads) test('Савок · свободный полёт со с
+     await expect.poll(()=>page.evaluate(()=>window.__sim.rig.mode)).toBe('chase');
+     await page.keyboard.press('Escape');
+     await expect(page.locator('#menu')).toBeVisible();
+-    await page.waitForTimeout(600); // drain states queued before the pause request
++    // Read the final paused SITL state before recording the time, even on a slow GPU.
++    await page.waitForFunction(() => window.__sim.quad.fc?.running === false, null, {timeout:10000});
+     const paused=await page.evaluate(()=>window.__sim.quad.time);
+     await page.locator('#set-quality').selectOption('medium');
+     expect(await page.evaluate(()=>window.__sim.quad.time)).toBe(paused);
+diff --git a/tests/browser/stadium-races.spec.js b/tests/browser/stadium-races.spec.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..f9c275b395a0c1ebf71cb4f744b4aab400132b81
+--- /dev/null
++++ b/tests/browser/stadium-races.spec.js
+@@ -0,0 +1,170 @@
++import { test, expect } from '@playwright/test';
++import { waitForFc } from './waitForFc.js';
++import { courses } from '../../src/savok/courses.js';
++import { arenaCourses } from '../../src/luzhniki/arenaCourses.js';
++import { parkCourses } from '../../src/luzhniki/parkCourses.js';
++
++const venues = [
++  {map:'luzhniki', select:'#qf-pad', normal:'field', tracks:[...arenaCourses,...parkCourses]},
++  {map:'savok', select:'#qf-point', normal:'bash', tracks:courses},
++];
++const models = {75:'moth26',130:'pyro',200:'void',330:'vader'};
++const drone = (page,id) => page.locator('#fleet [data-drone="'+id+'"]').click();
++
++async function setup(page,width) {
++  const errors = [];
++  page.on('pageerror', e => errors.push(e.message));
++  await page.setViewportSize({width,height:width===375 ? 812 : 768});
++  await page.addInitScript(() => localStorage.setItem('fpvsim.settings.v1',
++    JSON.stringify({language:'ru',quality:'low',audio:false,mode:'angle'})));
++  await page.goto('/');
++  await page.locator('#btn-start').click();
++  await expect(page.locator('#qf-controller')).toHaveAttribute('data-state','ready');
++  return errors;
++}
++
++test('Подготовка к полёту · все 24 точки гонок и смена класса', async ({page},info) => {
++  const errors = await setup(page,1366);
++  const start = page.locator('#qf-start');
++  for (const {map,select,normal,tracks} of venues) {
++    await page.locator('#qf-'+map).click();
++    const pad = page.locator(select);
++    await expect(pad.locator('option[value^="race:"]')).toHaveCount(12);
++    for (const {id,name,mm} of tracks) {
++      await pad.selectOption('race:'+id);
++      await expect(pad.locator('option:checked')).toHaveText('Точка гонки: '+name+' · '+mm+' мм');
++      await expect(page.locator('#qf-name')).toHaveText(name);
++      await expect(page.locator('#qf-preview')).toBeVisible();
++      await expect(page.locator('#qf-city-image')).toBeHidden();
++      await drone(page,mm===200 ? 'pyro' : 'void');
++      await expect(start).toBeDisabled();
++      await expect(page.locator('#qf-msg')).toContainText(models[mm].toUpperCase());
++      await drone(page,models[mm]);
++      await expect(start).toBeEnabled();
++      await expect(pad).toHaveValue('race:'+id);
++      await expect(page.locator('#qf-free')).toHaveAttribute('aria-pressed','true');
++    }
++    await pad.selectOption('race:'+tracks.find(t=>t.mm===200).id);
++    await drone(page,'solovey');
++    await expect(start).toBeDisabled();
++    await drone(page,'type-r');
++    await expect(start).toBeEnabled();
++    for (const width of [375,1366]) {
++      await page.setViewportSize({width,height:width===375 ? 812 : 768});
++      await pad.scrollIntoViewIfNeeded();
++      expect(await page.locator('#qf-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
++      await expect(pad).toBeInViewport({ratio:.99});
++      await page.screenshot({path:info.outputPath(map+'-race-'+width+'.png')});
++    }
++    const open = page.locator('#qf-dialog .qf-race-count:visible');
++    const chart = page.locator('#qs-map');
++    const original = await pad.inputValue();
++    await open.click();
++    await chart.locator('[data-mm="75"]').click();
++    await page.keyboard.press('Escape');
++    await expect(chart).toBeHidden();
++    await expect(pad).toHaveValue(original);
++    await expect(page.locator('#qf-dialog')).toBeVisible();
++    for (const [i,t] of tracks.entries()) {
++      await open.click();
++      await chart.locator('[data-mm="'+t.mm+'"]').click();
++      const pins = chart.locator('.qs-plot button');
++      await expect(pins).toHaveCount(3);
++      const side = i%2 ? '.qs-list' : '.qs-plot';
++      await chart.locator(side+' [data-site="'+t.id+'"]').click();
++      await expect(chart).toBeHidden();
++      await expect(pad).toHaveValue('race:'+t.id);
++      await expect(page.locator('#qf-name')).toHaveText(t.name);
++    }
++    await pad.selectOption(normal);
++    await expect(page.locator('#qf-city-image')).toBeVisible();
++    await expect(page.locator('#qf-preview')).toBeHidden();
++  }
++  expect(errors).toEqual([]);
++});
++
++for (const {map,select,tracks} of venues) {
++  const track = map==='savok' ? tracks.find(t=>t.id==='factory') : parkCourses.find(t=>t.mm===200);
++  test(map+' · SITL у старта «'+track.name+'»', async ({page},info) => {
++    test.setTimeout(240000);
++    const errors = await setup(page,1100);
++    await page.locator('#qf-'+map).click();
++    await page.locator(select).selectOption('race:'+track.id);
++    await drone(page,'void');
++    await page.locator('#qf-start').click();
++    await waitForFc(page);
++    const badge = page.locator('#savok-trial');
++    await expect(badge).toBeVisible();
++    await expect(badge).toHaveAttribute('data-mode','join');
++    await expect(badge).toContainText(track.name);
++    await expect(badge).toContainText('200 мм');
++    const start = await page.evaluate(()=>{
++      const {quad,timer,trials} = window.__sim;
++      return {x:quad.pos.x,z:quad.pos.z,reset:quad.osdReset,crash:quad.crashed,
++        timed:!!timer,ids:trials.tracks.map(t=>t.id).sort()};
++    });
++    expect(start.x).toBeCloseTo(track.spawn.x,2);
++    expect(start.z).toBeCloseTo(track.spawn.z,2);
++    expect(start).toMatchObject({crash:false,timed:false,ids:tracks.filter(t=>t.mm===200).map(t=>t.id).sort()});
++    await page.screenshot({path:info.outputPath(map+'-race-join.png')});
++    if (map==='luzhniki') {
++      // Observe a visible countdown even on a renderer slower than the FC clock.
++      await page.evaluate(()=>{
++        const node = document.getElementById('raceCountdown');
++        const watch = new MutationObserver(()=>{
++          if (!node.hidden && node.getClientRects().length && /^[123]$/.test(node.textContent)) {
++            window.sawRaceCountdown = true;
++            watch.disconnect();
++          }
++        });
++        watch.observe(node,{attributes:true,childList:true});
++      });
++      await page.keyboard.press('Space');
++      await waitForFc(page,start.reset);
++      await page.waitForFunction(()=>window.sawRaceCountdown);
++      await expect(page.locator('#raceCountdown')).toBeHidden();
++      const race = await page.evaluate(()=>{
++        const {trials,timer,quad} = window.__sim;
++        return {id:trials.active.id,index:timer.index,time:timer.elapsed,reset:quad.osdReset};
++      });
++      expect(race).toMatchObject({id:track.id,index:0});
++      expect(race.time).toBeGreaterThan(0);
++      await page.keyboard.press('r');
++      await waitForFc(page,race.reset);
++      expect(await page.evaluate(()=>window.__sim.trials.active.id)).toBe(track.id);
++      await page.keyboard.press('x');
++      await expect(badge).toHaveAttribute('data-mode','join');
++      await expect(badge).toContainText(track.name);
++      expect(await page.evaluate(()=>[window.__sim.timer,window.__sim.quad.battery.racing])).toEqual([null,false]);
++    }
++    expect(errors).toEqual([]);
++  });
++}
++
++test('Лужники · метка внутри арены, приглашение и ARM на MOTH26', async ({page},info) => {
++  test.setTimeout(220000);
++  const errors = await setup(page,960);
++  const clover = arenaCourses.find(t=>t.mm===75);
++  await page.locator('#qf-luzhniki').click();
++  await drone(page,'moth26');
++  await page.locator('#qf-stadium .qf-race-count').click();
++  const map = page.locator('#qs-map');
++  await expect(map.locator('[data-mm="75"]')).toHaveAttribute('aria-pressed','true');
++  await map.locator('.qs-plot button[data-site="'+clover.id+'"]').click();
++  await expect(page.locator('#qf-pad')).toHaveValue('race:'+clover.id);
++  await page.locator('#qf-start').click();
++  await waitForFc(page);
++  const badge = page.locator('#savok-trial');
++  await expect(badge).toHaveAttribute('data-mode','join');
++  await expect(badge).toContainText('Клевер');
++  await expect(badge).toContainText('75 мм');
++  await page.screenshot({path:info.outputPath('luzhniki-clover-join.png')});
++  const reset = await page.evaluate(()=>window.__sim.quad.osdReset);
++  await page.keyboard.press('Space');
++  await waitForFc(page,reset);
++  await page.waitForFunction(()=>window.__sim.timer?.elapsed>0);
++  expect(await page.evaluate(()=>window.__sim.trials.active.id)).toBe(clover.id);
++  await page.keyboard.press('KeyP');
++  await page.waitForFunction(()=>window.__sim.quad.armed && window.__sim.quad.fc.motorCmd.every(m=>m>0));
++  expect(errors).toEqual([]);
++});
+diff --git a/tests/unit/stadium-races.test.js b/tests/unit/stadium-races.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..ca837f96e45fe2fb46684293d60e4f0e91364d28
+--- /dev/null
++++ b/tests/unit/stadium-races.test.js
+@@ -0,0 +1,182 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { worldBoxes } from '../../map-editor/src/model.js';
++import { boxes } from '../../map-editor/src/race/shapes.js';
++import { RaceTimer } from '../../map-editor/src/race/timer.js';
++import { worldSteps, issue } from '../../map-editor/src/race/course.js';
++import { config } from '../../src/config.js';
++import { makeStadium } from '../../src/luzhniki/world.js';
++import { pads } from '../../src/luzhniki/entry.js';
++import { droneSpec } from '../../src/fleet/specs.js';
++import { prepareTracks } from '../../src/savok/raceMarks.js';
++import { Trials, recordKey } from '../../src/savok/trials.js';
++import { raceSite, sitesFor, positionAtStart } from '../../src/flight/raceSites.js';
++import { selection } from '../../src/flight/raceMenu.js';
++import { courts } from '../../src/luzhniki/courts.js';
++import { encodeWorld } from '../../src/betaflight/world.js';
++
++// Geometry tests do not need rasterized pixels. Keep the actual Three geometry,
++// transforms and collision code, substituting only the Canvas2D paint surface.
++function arena(point) {
++  const prior = globalThis.document;
++  try {
++    globalThis.document = {
++      createElement(tag) {
++        assert.equal(tag,'canvas');
++        const canvas = {};
++        const gradient = () => ({addColorStop(){}});
++        const data = () => ({data:new Uint8ClampedArray(0)});
++        const ctx = new Proxy({
++          canvas, createLinearGradient:gradient, createRadialGradient:gradient,
++          getImageData:data, createImageData:data,
++        },{get:(obj,key)=>obj[key] ?? (()=>{})});
++        canvas.getContext = () => ctx;
++        return canvas;
++      },
++    };
++    return makeStadium(point,config);
++  } finally {
++    if (prior===undefined) delete globalThis.document;
++    else globalThis.document=prior;
++  }
++}
++
++// Separating axes of two boxes with yaw only. Touching ground is allowed.
++function separate(a,b) {
++  const dx = a.x-b.x, dz = a.z-b.z;
++  const c = Math.abs(a.c*b.c+a.s*b.s), s = Math.abs(a.s*b.c-a.c*b.s);
++  return Math.abs(a.y-b.y)+1e-6 >= a.hy+b.hy ||
++    Math.abs(dx*a.c-dz*a.s) >= a.hx+c*b.hx+s*b.hz ||
++    Math.abs(dx*a.s+dz*a.c) >= a.hz+c*b.hz+s*b.hx ||
++    Math.abs(dx*b.c-dz*b.s) >= b.hx+c*a.hx+s*a.hz ||
++    Math.abs(dx*b.s+dz*b.c) >= b.hz+c*a.hz+s*a.hx;
++}
++
++// Parametric segment vs expanded box. Conservative at corners and continuous
++// along the entire racing line, so even thin GLB panels cannot be skipped.
++function hits(a,b,box,r) {
++  let lo=0, hi=1;
++  function slab(start,delta,h) {
++    if (Math.abs(delta)<1e-9) return Math.abs(start)<=h;
++    const u=(-h-start)/delta, v=(h-start)/delta;
++    lo = Math.max(lo,Math.min(u,v));
++    hi = Math.min(hi,Math.max(u,v));
++    return lo<=hi;
++  }
++  const dx=a[0]-box.x, dz=a[2]-box.z, vx=b[0]-a[0], vz=b[2]-a[2];
++  return slab(dx*box.c-dz*box.s,vx*box.c-vz*box.s,box.hx+r) &&
++    slab(dx*box.s+dz*box.c,vx*box.s+vz*box.c,box.hz+r) &&
++    slab(a[1]-box.y,b[1]-a[1],box.hy+r);
++}
++
++const specs = ['moth26','pyro','void','vader'].map(droneSpec);
++const frames = doc => doc.list.flatMap(o=>worldBoxes(o,o.y,boxes(o.type)));
++const position = ([x,y,z]) => ({x,y,z});
++const label = b => b.id ?? [b.x,b.y,b.z].join(',');
++
++const world = arena('field');
++const courses = sitesFor('luzhniki');
++test('Стадионы · три трассы на класс и отдельные площадки на восьми полях', () => {
++  assert.equal(courses.length,12);
++  for (const {mm} of specs) {
++    const group = courses.filter(c=>c.mm===mm);
++    assert.equal(group.length,3);
++    assert.equal(group.filter(c=>c.stadium).length,1);
++  }
++  assert.equal(courts.length,8);
++  for (const [x,z] of courts) {
++    const tracks = courses.filter(c=>Math.abs(c.spawn.x-x)<35 && Math.abs(c.spawn.z-z)<24);
++    assert.equal(tracks.length,1);
++    assert.ok(!tracks[0].stadium);
++    for (const gate of tracks[0].doc.list) {
++      assert.ok(Math.abs(gate.x-x)<=34 && Math.abs(gate.z-z)<=23);
++    }
++  }
++});
++
++test('Все 24 старта · точка, направление, класс, приглашение и независимые рекорды', () => {
++  const keys = new Set();
++  for (const type of ['luzhniki','savok']) {
++    const sites = sitesFor(type);
++    assert.equal(sites.length,12);
++    for (const spec of [...specs,droneSpec('type-r'),droneSpec('solovey')]) {
++      const tracks = prepareTracks(world.terrain,spec.mm,spec.radius,sites);
++      assert.equal(tracks.length,spec.mm ? 3 : 0);
++      const trials = new Trials(tracks,spec);
++      for (const site of sites) {
++        assert.equal(selection(type,'race:'+site.id),site);
++        if (site.mm!==spec.mm) {
++          assert.throws(()=>raceSite(type,site.id,spec.mm),RangeError);
++          continue;
++        }
++        const start = raceSite(type,site.id,spec.mm);
++        const sample = {doc:{list:[{type:'pad'}]},colliders:[],terrain:world.terrain};
++        positionAtStart(sample,start);
++        assert.deepEqual(sample.spawn,site.spawn);
++        const {x,z,ground,yaw} = start.spawn;
++        assert.deepEqual(sample.doc.list[0],{type:'pad',x,z,y:ground,yaw});
++        assert.deepEqual(encodeWorld(sample,sample.spawn).spawn,[x,ground,z,yaw]);
++        const quad = {pos:{x,y:ground+spec.radius,z},crashed:false,battery:{empty:false}};
++        const track = trials.invitation(quad);
++        assert.equal(track.id,site.id);
++        const [gx,,gz] = track.steps[0].center;
++        const a = yaw*Math.PI/180;
++        assert.ok(Math.abs((gx-x)*Math.cos(a)-(gz-z)*Math.sin(a))<1e-6);
++        assert.ok((gx-x)*Math.sin(a)+(gz-z)*Math.cos(a)<0);
++        const key = recordKey({...track,sitl:true});
++        assert.ok(key.startsWith('quadro.'+type+'.sitl.tt.v1.'));
++        keys.add(key);
++        assert.ok(trials.join(quad));
++        assert.equal(trials.active.id,site.id);
++        assert.equal(trials.timer.countdown,3);
++        trials.leave();
++        quad.pos.y+=90;
++        assert.ok(!trials.join(quad));
++      }
++    }
++  }
++  assert.equal(keys.size,24);
++  assert.throws(()=>raceSite('savok','luz-main-200',200));
++  assert.throws(()=>raceSite('luzhniki','factory',200));
++  assert.throws(()=>raceSite('file','factory',200));
++});
++
++for (const {id,doc,mm,spawn,pad} of courses) {
++  test('Лужники · '+id+' · проходимость, створы и финиш', () => {
++    const {radius} = specs.find(spec => spec.mm===mm);
++    const steps = worldSteps(doc,world.terrain);
++    assert.equal(issue(doc,steps,radius),'');
++    assert.ok(Object.hasOwn(pads,pad));
++    assert.ok(steps.length>=15);
++    const local = courses.filter(c=>c.mm===mm).flatMap(c=>frames(c.doc));
++    const walls = [...world.colliders,...local];
++    assert.ok(walls.length*12<=400000,'SITL triangle budget');
++    const conflicts = new Set();
++    for (const frame of frames(doc)) {
++      for (const wall of walls) {
++        if (wall.id!==frame.id && !separate(wall,frame)) conflicts.add(frame.id+' intersects '+label(wall));
++      }
++      for (const p of Object.values(pads)) {
++        if (hits([p.x,p.ground,p.z],[p.x,p.ground+4,p.z],frame,radius)) conflicts.add(frame.id+' blocks '+p.id);
++      }
++    }
++    const timer = new RaceTimer(steps,radius,{countdown:3});
++    let a = [spawn.x,spawn.ground+radius+.002,spawn.z];
++    timer.sample(position(a),3);
++    const finish = steps.at(-1);
++    const runout = finish.center.map((v,i)=>v+finish.normal[i]*Math.min(7,3*finish.w));
++    for (const [i,b] of [...steps.map(s=>s.center),runout].entries()) {
++      const length = Math.hypot(...b.map((v,j)=>v-a[j]));
++      assert.ok(length>1.5 && !world.outside(position(b)));
++      for (const wall of walls) {
++        if (hits(a,b,wall,radius+.08)) conflicts.add('leg '+i+' hits '+label(wall));
++      }
++      timer.sample(position(b),length/6);
++      if (timer.index!==Math.min(i+1,steps.length)) conflicts.add('leg '+i+' missed');
++      a=b;
++    }
++    assert.deepEqual([...conflicts],[]);
++    assert.equal(timer.message,'finish');
++    assert.equal(timer.splits.length,steps.length);
++  });
++}

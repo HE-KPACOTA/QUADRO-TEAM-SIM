@@ -1,0 +1,62 @@
+diff --git a/map-editor/src/native.js b/map-editor/src/native.js
+index 939f7b6..12b877b 100644
+--- a/map-editor/src/native.js
++++ b/map-editor/src/native.js
+@@ -7,6 +7,7 @@ import { InputManager } from '../../src/input/InputManager.js';
+ import { KeyboardInput } from '../../src/input/keyboard.js';
+ import { GamepadInput } from '../../src/input/gamepad.js';
+ import { loadSettings } from '../../src/ui/Menu.js';
++import { mountMapOSD } from '../../src/osd/flight.js';
+ 
+ export const hint = 'F моторы · W/S газ · A/D поворот · Стрелки наклон · M режим · R на старт';
+ 
+@@ -80,6 +81,7 @@ export function startFlight({ camera, ground, boxes, spawn, water, timer }) {
+   const { input, clearInput } = sessionInput(cfg, quad, signal);
+   const { dt: tick, maxSubsteps, colliderRadius } = cfg.physics;
+   let elapsed = 0, paused = false, boundary = '';
++  let osd = null;
+ 
+   function sync() {
+     camera.position.copy(quad.pos);
+@@ -91,6 +93,7 @@ export function startFlight({ camera, ground, boxes, spawn, water, timer }) {
+     input.gamepad.poll();
+     clearInput();
+     boundary = '';
++    quad.osdReset = (quad.osdReset ?? 0) + 1;
+     elapsed = 0;
+     quad.mode = cfg.defaultMode || 'angle';
+     const surface = Math.max(spawn.y, ground.getHeight(spawn.x, spawn.z));
+@@ -149,15 +152,25 @@ export function startFlight({ camera, ground, boxes, spawn, water, timer }) {
+       }
+       sync();
+     }
++    osd?.update(dt, quad, input, 'fpv');
+     return { speed: quad.speed * 3.6, altitude: quad.altitude, status: status() };
+   }
+ 
+-  reset();
+-  return {
+-    update, reset,
+-    stop() {
+-      controller.abort();
+-      clearInput();
+-    },
+-  };
++  function stop() {
++    controller.abort();
++    clearInput();
++    osd?.destroy();
++    osd = null;
++  }
++
++  try {
++    reset();
++    const host = globalThis.document?.getElementById?.('flying');
++    if (host) osd = mountMapOSD(host);
++    osd?.update(0, quad, input, 'fpv');
++  } catch (error) {
++    stop();
++    throw error;
++  }
++  return { update, reset, stop };
+ }

@@ -1,0 +1,69 @@
+/* QUADRO OSD. Narrow square glyphs and tabular digits, hosted by the game. */
+@font-face {
+  font-family: 'QUADRO OSD';
+  src: url('./quadro-osd.woff') format('woff');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* The original HUD is used until the player saves a custom OSD. Keep
+   translated text and telemetry in the DOM. Only symbols are generated. */
+#hud :is(#osd-top, #osd-left, #osd-right, #osd-bottom, #crosshair),
+#flying :is(.measure, #state, #reticle),
+.qosd-layer[data-font=fpv] .qosd-item {
+  font-family: 'QUADRO OSD', monospace;
+  font-style: normal;
+  font-weight: 400;
+  font-synthesis: none;
+  font-kerning: none;
+  letter-spacing: 0;
+  line-height: 1;
+  -webkit-text-stroke: 0;
+  -webkit-font-smoothing: none;
+  --rim: max(1px, .054em);
+  --neg: calc(-1 * var(--rim));
+  text-shadow: var(--neg) 0 #090b0d, var(--rim) 0 #090b0d, 0 var(--neg) #090b0d, 0 var(--rim) #090b0d,
+               var(--neg) var(--neg) #090b0d, var(--rim) var(--neg) #090b0d,
+               var(--neg) var(--rim) #090b0d, var(--rim) var(--rim) #090b0d;
+}
+#hud :is(#osd-left, #osd-right, #osd-top, #osd-bottom, #crosshair) { color: #fff; }
+#hud #osd-top { font-size:clamp(16px,1.875vw,30px); gap:.3em 1em; }
+#hud #osd-bottom { font-size:clamp(16px,1.875vw,30px); gap:1em; }
+#hud :is(#osd-left, #osd-right) { font-size:clamp(21px,2.81vw,42px); white-space:nowrap; }
+#hud :is(#osd-left, #osd-right) small { font-size:.72em; opacity:1; margin-left:-.3em; }
+#hud #crosshair { font-size:clamp(30px,3.8vw,60px); opacity:1; transform:translate(-50%,-50%); }
+#hud #osd-batt::before { content:'\e004' / ''; margin-right:.15em; }
+#hud #osd-timer::before { content:'\e000' / ''; margin-right:.2em; }
+@media (max-width: 600px) {
+  #hud #osd-bottom { flex-direction:column; align-items:flex-end; gap:.5em; right:4%; left:auto; transform:none; }
+  #hud #osd-top { font-size:clamp(12px,4vw,16px); }
+  #hud #osd-left { left:3%; }
+  #hud #osd-right { right:3%; }
+}
+#flying #state { font-size:clamp(16px,1.6vw,24px); }
+#flying :is(.measure, #reticle) { font-size:clamp(21px,2.5vw,36px); }
+
+/* Same rules in the profile editor, free flight, races and map preview.
+   Other presets use their own vector icons and typography. */
+.qosd-layer[data-font=fpv] .qosd-item b { font-weight:400; }
+.qosd-layer[data-font=fpv] .qosd-item:not([data-field=horizon]) svg { display:none; }
+.qosd-layer[data-font=fpv] [data-field=horizon] svg { shape-rendering:crispEdges; }
+.qosd-layer[data-font=fpv] [data-field=timer1]::before { content:'\e000' / ''; }
+.qosd-layer[data-font=fpv] [data-field=speed]::before { content:'\e001' / ''; }
+.qosd-layer[data-font=fpv] [data-field=alt]::before { content:'\e002' / ''; }
+.qosd-layer[data-font=fpv] [data-field=home]::before { content:'\e003' / ''; }
+.qosd-layer[data-font=fpv] [data-field=voltage]::before { content:'\e004' / ''; }
+.qosd-layer[data-font=fpv] [data-field=throttle]::before { content:'\e005' / ''; }
+.qosd-layer[data-font=fpv] [data-field=distance]::before { content:'\e006' / ''; }
+.qosd-layer[data-font=fpv] [data-field=heading]::before { content:'\e007' / ''; }
+.qosd-layer[data-font=fpv] [data-field=vario]::before { content:'\e008' / ''; }
+.qosd-layer[data-font=fpv] [data-field=warning]::before { content:'\e009' / ''; }
+.qosd-layer[data-font=fpv] [data-field=cross]::before { content:'\e00a' / ''; font-size:1.13em; }
+.qosd-layer[data-font=fpv] [data-field=battery]::before { content:'\e010' / ''; }
+.qosd-layer[data-font=fpv] [data-field=battery][data-level="1"]::before { content:'\e011' / ''; }
+.qosd-layer[data-font=fpv] [data-field=battery][data-level="2"]::before { content:'\e012' / ''; }
+.qosd-layer[data-font=fpv] [data-field=battery][data-level="3"]::before { content:'\e013' / ''; }
+.qosd-layer[data-font=fpv] [data-field=battery][data-level="4"]::before { content:'\e014' / ''; }
+.qosd-layer[data-font=fpv] [data-field=battery][data-level="5"]::before { content:'\e015' / ''; }
+.qosd-layer[data-font=fpv] [data-field=battery][data-level="6"]::before { content:'\e016' / ''; }

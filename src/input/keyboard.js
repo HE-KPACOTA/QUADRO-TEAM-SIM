@@ -12,9 +12,13 @@ export class KeyboardInput {
     this.edges = { arm: false, mode: false, reset: false, camera: false };
 
     window.addEventListener('keydown', (e) => {
-      if (e.repeat) return;
+      if (e.repeat || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target?.isContentEditable || e.target?.closest?.('input, textarea, select, [role="textbox"]')) return;
+      if (window.document?.querySelector('dialog[open], #start-overlay:not(.hidden)')) return;
       switch (e.code) {
-        case 'KeyF': this.edges.arm = true; break;
+        // Physical keys work with both Latin and Cyrillic keyboard layouts.
+        case 'KeyF':
+        case 'KeyP': this.edges.arm = true; break;
         case 'KeyM': this.edges.mode = true; break;
         case 'KeyR': this.edges.reset = true; break;
         case 'KeyC': this.edges.camera = true; break;
@@ -23,7 +27,10 @@ export class KeyboardInput {
       this.keys.add(e.code);
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.edges.arm = false;
+    });
   }
 
   _ramp(value, dir, dt, attack, release) {

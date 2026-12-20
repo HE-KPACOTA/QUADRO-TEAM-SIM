@@ -1,0 +1,7 @@
+{
+  "name": "quadro-sim-local",
+  "productName": "QUADRO.TEAM SIM",
+  "version": "1.0.0",
+  "private": true,
+  "main": "main.cjs"
+}

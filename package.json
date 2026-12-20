@@ -4,14 +4,34 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "social:setup": "node tools/quadro-social-01/cli.mjs setup",
+    "social:start": "node tools/quadro-social-01/cli.mjs start",
+    "social:doctor": "node tools/quadro-social-01/cli.mjs doctor",
+    "social:migrate": "node tools/quadro-social-01/cli.mjs migrate",
+    "social:backup": "node tools/quadro-social-01/cli.mjs backup",
+    "social:restore-check": "node tools/quadro-social-01/cli.mjs restore-check",
+    "dev:all": "node tools/quadro-social-01/cli.mjs all",
+    "social:test": "node --test tools/quadro-social-01/backend/*.test.mjs tools/quadro-social-01/tests/*.test.mjs",
+    "bf:setup": "node tools/betaflight/setup.mjs && npm ci --prefix tools/betaflight --ignore-scripts --no-audit --no-fund",
+    "bf:doctor": "node tools/betaflight/setup.mjs --doctor && node tools/betaflight/smoke.mjs",
+    "bf:window": "node tools/betaflight/window.mjs",
+    "dev:offline": "vite --strictPort",
+    "profile:check": "node tools/quadro-pilot-fix/verify.mjs check",
+    "profile:verify": "node tools/quadro-pilot-fix/verify.mjs smoke",
+    "dev": "node tools/quadro-social-01/cli.mjs all",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test tests/unit/*.test.js",
+    "qa:install": "playwright install chromium --only-shell",
+    "test:browser": "npm run build && playwright test",
+    "qa": "npm test && npm run test:browser",
+    "qa:report": "playwright show-report --host 127.0.0.1 qa-artifacts/report"
   },
   "dependencies": {
     "three": "^0.178.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.62.1",
     "vite": "^6.3.5"
   }
 }

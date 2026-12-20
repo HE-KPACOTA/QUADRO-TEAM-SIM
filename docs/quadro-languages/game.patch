@@ -1,0 +1,1039 @@
+diff --git a/index.html b/index.html
+index fc34598..4e47145 100644
+--- a/index.html
++++ b/index.html
+@@ -9,31 +9,31 @@
+   <link rel="stylesheet" href="./src/ui/main-menu.css">
+ </head>
+ <body>
+-  <canvas id="view" class="hidden" tabindex="-1" aria-label="Полёт"></canvas>
++  <canvas id="view" class="hidden" tabindex="-1" data-i18n-aria="play"></canvas>
+ 
+   <!-- OSD / HUD -->
+   <div id="hud" class="hidden">
+     <div id="osd-top">
+-      <span id="osd-arm">DISARMED</span>
+-      <span id="osd-mode">ANGLE</span>
++      <span id="osd-arm"></span>
++      <span id="osd-mode"></span>
+       <span id="osd-warn"></span>
+     </div>
+-    <div id="osd-left"><span id="osd-speed">0</span><small> KM/H</small></div>
+-    <div id="osd-right"><span id="osd-alt">0.0</span><small> M</small></div>
++    <div id="osd-left"><span id="osd-speed">0</span> <small data-i18n="speedUnit"></small></div>
++    <div id="osd-right"><span id="osd-alt"></span> <small data-i18n="meter"></small></div>
+     <div id="osd-bottom">
+-      <span id="osd-batt">16.8V</span>
++      <span id="osd-batt"></span>
+       <span id="osd-timer">00:00</span>
+-      <span id="osd-cam">FPV</span>
++      <span id="osd-cam"></span>
+     </div>
+     <div id="crosshair">+</div>
+     <div id="input-debug">
+-      <div id="input-device">no gamepad — keyboard</div>
+-      <div id="input-raw">raw: —</div>
++      <div id="input-device"></div>
++      <div id="input-raw"></div>
+       <div id="input-mapped">
+-        <div class="chan"><label>R</label><div class="bar"><div id="bar-roll" class="fill mid"></div></div></div>
+-        <div class="chan"><label>P</label><div class="bar"><div id="bar-pitch" class="fill mid"></div></div></div>
+-        <div class="chan"><label>Y</label><div class="bar"><div id="bar-yaw" class="fill mid"></div></div></div>
+-        <div class="chan"><label>T</label><div class="bar"><div id="bar-thr" class="fill"></div></div></div>
++        <div class="chan"><span data-i18n="roll"></span><div class="bar"><div id="bar-roll" class="fill mid"></div></div></div>
++        <div class="chan"><span data-i18n="pitch"></span><div class="bar"><div id="bar-pitch" class="fill mid"></div></div></div>
++        <div class="chan"><span data-i18n="yaw"></span><div class="bar"><div id="bar-yaw" class="fill mid"></div></div></div>
++        <div class="chan"><span data-i18n="throttle"></span><div class="bar"><div id="bar-thr" class="fill"></div></div></div>
+       </div>
+     </div>
+   </div>
+@@ -42,10 +42,10 @@
+     <nav id="qm-board" aria-label="QUADRO.TEAM SIM">
+       <img id="qm-art" src="./src/assets/menu/quadro-team.webp" width="1672" height="941"
+            alt="" fetchpriority="high" draggable="false">
+-      <button type="button" class="qm-hit" id="btn-start" aria-label="Полёт"></button>
+-      <button type="button" class="qm-hit" id="qm-controls-btn" aria-label="Настройка управления"
++      <button type="button" class="qm-hit" id="btn-start" data-i18n-aria="play"></button>
++      <button type="button" class="qm-hit" id="qm-controls-btn" data-i18n-aria="controls"
+               aria-haspopup="dialog" aria-controls="qm-dialog"></button>
+-      <button type="button" class="qm-hit" id="qm-options-btn" aria-label="Настройки игры"
++      <button type="button" class="qm-hit" id="qm-options-btn" data-i18n-aria="settings"
+               aria-haspopup="dialog" aria-controls="qm-dialog"></button>
+     </nav>
+     <p id="qm-status" role="status" hidden></p>
+@@ -53,50 +53,55 @@
+   <dialog id="qm-dialog" aria-labelledby="qm-heading"></dialog>
+ 
+   <!-- Pause menu -->
+-  <div id="menu" class="hidden">
++  <div id="menu" class="hidden" role="dialog" aria-labelledby="pause-heading">
+     <div class="panel">
+-      <h2>SETTINGS</h2>
++      <h2 id="pause-heading" data-i18n="pause"></h2>
++      <fieldset class="language-field">
++        <legend data-i18n="language"></legend>
++        <div id="set-language" class="language-switch" data-languages="pause-save"></div>
++      </fieldset>
+       <div class="menu-grid">
+         <section>
+-          <h3>Flight</h3>
+-          <label>Mode
++          <h3 data-i18n="play"></h3>
++          <label><span data-i18n="flightMode"></span>
+             <select id="set-mode">
+-              <option value="acro">Acro</option>
+-              <option value="angle">Angle (self-level)</option>
+-              <option value="hover">Hover (angle + alt hold)</option>
++              <option value="angle" data-i18n="angle"></option>
++              <option value="acro" data-i18n="acro"></option>
++              <option value="hover" data-i18n="hover"></option>
+             </select>
+           </label>
+-          <label>RC rate <input type="range" id="set-rcrate" min="0.5" max="2.5" step="0.05"/><span></span></label>
+-          <label>Super rate <input type="range" id="set-super" min="0" max="0.95" step="0.05"/><span></span></label>
+-          <label>Expo <input type="range" id="set-expo" min="0" max="0.9" step="0.05"/><span></span></label>
+-          <label>Camera tilt <input type="range" id="set-tilt" min="0" max="50" step="1"/><span></span></label>
+-          <label>Camera FOV <input type="range" id="set-fov" min="80" max="140" step="1"/><span></span></label>
++          <label><span data-i18n="rate"></span> <input type="range" id="set-rcrate" min="0.5" max="2.5" step="0.05"/><output></output></label>
++          <label><span data-i18n="superRate"></span> <input type="range" id="set-super" min="0" max="0.95" step="0.05"/><output></output></label>
++          <label><span data-i18n="expo"></span> <input type="range" id="set-expo" min="0" max="0.9" step="0.05"/><output></output></label>
++          <label><span data-i18n="tilt"></span> <input type="range" id="set-tilt" min="0" max="50" step="1"/><output></output></label>
++          <label><span data-i18n="fov"></span> <input type="range" id="set-fov" min="80" max="140" step="1"/><output></output></label>
+         </section>
+         <section>
+-          <h3>Input</h3>
+-          <div id="set-device" class="dim">no gamepad detected</div>
+-          <label class="chk"><input type="checkbox" id="inv-roll"/> invert roll</label>
+-          <label class="chk"><input type="checkbox" id="inv-pitch"/> invert pitch</label>
+-          <label class="chk"><input type="checkbox" id="inv-yaw"/> invert yaw</label>
+-          <label class="chk"><input type="checkbox" id="inv-thr"/> invert throttle</label>
++          <h3 data-i18n="input"></h3>
++          <div id="set-device" class="dim"></div>
++          <label class="chk"><input type="checkbox" id="inv-roll"/> <span data-i18n="invRoll"></span></label>
++          <label class="chk"><input type="checkbox" id="inv-pitch"/> <span data-i18n="invPitch"></span></label>
++          <label class="chk"><input type="checkbox" id="inv-yaw"/> <span data-i18n="invYaw"></span></label>
++          <label class="chk"><input type="checkbox" id="inv-thr"/> <span data-i18n="invThrottle"></span></label>
+         </section>
+         <section>
+-          <h3>Graphics</h3>
+-          <label>Quality
++          <h3 data-i18n="graphics"></h3>
++          <label><span data-i18n="quality"></span>
+             <select id="set-quality">
+-              <option value="low">Low</option>
+-              <option value="medium">Medium</option>
+-              <option value="high">High</option>
+-              <option value="ultra">Ultra</option>
++              <option value="low" data-i18n="low"></option>
++              <option value="medium" data-i18n="medium"></option>
++              <option value="high" data-i18n="high"></option>
++              <option value="ultra" data-i18n="ultra"></option>
+             </select>
+           </label>
+-          <label class="chk"><input type="checkbox" id="set-audio" checked/> engine audio</label>
++          <label class="chk"><input type="checkbox" id="set-audio" checked/> <span data-i18n="sound"></span></label>
+         </section>
+       </div>
+       <div class="menu-buttons">
+-        <button id="btn-resume">RESUME (Esc)</button>
+-        <button id="btn-reset">RESET DRONE (R)</button>
++        <button id="btn-resume" data-i18n="resume"></button>
++        <button id="btn-reset" data-i18n="reset"></button>
+       </div>
++      <p id="pause-save" role="status" hidden></p>
+     </div>
+   </div>
+ 
+diff --git a/src/i18n/be.js b/src/i18n/be.js
+new file mode 100644
+index 0000000..5260511
+--- /dev/null
++++ b/src/i18n/be.js
+@@ -0,0 +1,68 @@
++export default {
++  play: 'Палёт',
++  controls: 'Налады кіравання',
++  settings: 'Налады гульні',
++  language: 'Мова гульні',
++  close: 'Закрыць',
++  done: 'Гатова',
++  saved: 'Налады захаваны',
++  autosave: 'Змены захоўваюцца аўтаматычна',
++  temporary: 'Сховішча недаступнае. Змены дзейнічаюць да перазагрузкі старонкі.',
++  loading: 'Загрузка трасы…',
++  failure: 'Не ўдалося пачаць палёт. Правер WebGL 2 і абнаві старонку.',
++  reload: 'Абнавіць',
++  channel: 'Канал',
++  value: 'Значэнне',
++  invert: 'Інверсія',
++  roll: 'Крэн',
++  pitch: 'Тангаж',
++  yaw: 'Паварот',
++  throttle: 'Газ',
++  invRoll: 'Інверсія крэну',
++  invPitch: 'Інверсія тангажу',
++  invYaw: 'Інверсія павароту',
++  invThrottle: 'Інверсія газу',
++  profileRC: 'Пульт RC',
++  profilePad: 'Геймпад',
++  blocked: 'Браўзер абмежаваў доступ да кантролера',
++  offline: 'Пульт не падключаны · профіль RC',
++  radioHint: 'Падключы пульт у рэжыме USB Joystick і паварушы стыкамі. Паказанні ўлічваюць інверсію ў выбраным профілі.',
++  keys: 'Кіраванне з клавіятуры',
++  keyAxes: 'W / S — газ, A / D — паварот, стрэлкі — тангаж і крэн.',
++  keyActions: 'F — запуск і спыненне, R — вяртанне на старт, M — рэжым, C — камера, Esc — паўза.',
++  flightMode: 'Рэжым палёту',
++  angle: 'Выраўноўванне',
++  acro: 'Акрабатыка',
++  hover: 'Завісанне',
++  quality: 'Якасць графікі',
++  low: 'Нізкая',
++  medium: 'Сярэдняя',
++  high: 'Высокая',
++  ultra: 'Найвышэйшая',
++  tilt: 'Нахіл FPV-камеры',
++  fov: 'Поле зроку',
++  sound: 'Гук рухавікоў',
++  modeHint: 'Пульт можа змяніць рэжым палёту. Каб адкрыць дадатковыя налады падчас палёту, націсні Esc.',
++  pause: 'Паўза',
++  input: 'Кіраванне',
++  graphics: 'Графіка і гук',
++  rate: 'Адчувальнасць',
++  superRate: 'Узмацненне на краі',
++  expo: 'Экспанента',
++  resume: 'Працягнуць (Esc)',
++  reset: 'На старт (R)',
++  armed: 'РУХАВІКІ ЎКЛ.',
++  disarmed: 'РУХАВІКІ ВЫКЛ.',
++  crashed: 'АВАРЫЯ — R НА СТАРТ',
++  highThrottle: 'ЗМЕНШЫ ГАЗ',
++  resetFirst: 'СПАЧАТКУ НАЦІСНІ R',
++  fpv: 'FPV',
++  chase: 'За дронам',
++  los: 'З зямлі',
++  keyboard: 'Клавіятура · пульт не падключаны',
++  raw: 'Восі',
++  keysShort: 'W/S — газ · A/D — паварот · стрэлкі',
++  speedUnit: 'км/г',
++  meter: 'м',
++  volt: 'В',
++};
+diff --git a/src/i18n/en.js b/src/i18n/en.js
+new file mode 100644
+index 0000000..549d664
+--- /dev/null
++++ b/src/i18n/en.js
+@@ -0,0 +1,68 @@
++export default {
++  play: 'Fly',
++  controls: 'Controls',
++  settings: 'Game settings',
++  language: 'Language',
++  close: 'Close',
++  done: 'Done',
++  saved: 'Settings saved',
++  autosave: 'Changes are saved automatically',
++  temporary: 'Storage is unavailable. Changes last until the page reloads.',
++  loading: 'Loading track…',
++  failure: 'Could not start the flight. Check WebGL 2 and reload the page.',
++  reload: 'Reload',
++  channel: 'Channel',
++  value: 'Value',
++  invert: 'Invert',
++  roll: 'Roll',
++  pitch: 'Pitch',
++  yaw: 'Yaw',
++  throttle: 'Throttle',
++  invRoll: 'Invert roll',
++  invPitch: 'Invert pitch',
++  invYaw: 'Invert yaw',
++  invThrottle: 'Invert throttle',
++  profileRC: 'RC transmitter',
++  profilePad: 'Gamepad',
++  blocked: 'The browser blocked access to the controller',
++  offline: 'No controller connected · RC profile',
++  radioHint: 'Connect your radio in USB Joystick mode and move the sticks. The values reflect the inversion settings of the selected profile.',
++  keys: 'Keyboard controls',
++  keyAxes: 'W / S for throttle, A / D for yaw, arrow keys for pitch and roll.',
++  keyActions: 'F to arm or disarm, R to reset, M to change mode, C to switch cameras, Esc to pause.',
++  flightMode: 'Flight mode',
++  angle: 'Angle',
++  acro: 'Acro',
++  hover: 'Hover',
++  quality: 'Graphics quality',
++  low: 'Low',
++  medium: 'Medium',
++  high: 'High',
++  ultra: 'Ultra',
++  tilt: 'FPV camera tilt',
++  fov: 'Field of view',
++  sound: 'Motor sound',
++  modeHint: 'Your radio can change the flight mode. Press Esc during flight for more settings.',
++  pause: 'Paused',
++  input: 'Controls',
++  graphics: 'Graphics and sound',
++  rate: 'RC rate',
++  superRate: 'Super rate',
++  expo: 'Expo',
++  resume: 'Resume (Esc)',
++  reset: 'Reset (R)',
++  armed: 'ARMED',
++  disarmed: 'DISARMED',
++  crashed: 'CRASHED — R TO RESET',
++  highThrottle: 'THROTTLE HIGH',
++  resetFirst: 'RESET FIRST (R)',
++  fpv: 'FPV',
++  chase: 'Chase',
++  los: 'LOS',
++  keyboard: 'Keyboard · no controller',
++  raw: 'Axes',
++  keysShort: 'W/S throttle · A/D yaw · arrows',
++  speedUnit: 'km/h',
++  meter: 'm',
++  volt: 'V',
++};
+diff --git a/src/i18n/index.js b/src/i18n/index.js
+new file mode 100644
+index 0000000..e8430d4
+--- /dev/null
++++ b/src/i18n/index.js
+@@ -0,0 +1,84 @@
++import ru from './ru.js';
++import be from './be.js';
++import en from './en.js';
++
++export const messages = { ru, be, en };
++const languageNames = { ru: 'Русский', be: 'Беларуская', en: 'English' };
++let current = 'ru';
++
++export function normalizeLanguage(code) {
++  return typeof code === 'string' && Object.hasOwn(messages, code) ? code : 'ru';
++}
++
++export function t(key) {
++  return messages[current][key] ?? ru[key] ?? key;
++}
++
++export function deviceName(pad) {
++  return pad.connected
++    ? pad.name + ' · ' + t(pad.presetName === 'gamepadRC' ? 'profileRC' : 'profilePad')
++    : t('offline');
++}
++
++// Keep simulator state and input comparisons independent of displayed warnings.
++export function warningText(warning) {
++  if (warning === 'THROTTLE HIGH') return t('highThrottle');
++  if (warning === 'RESET FIRST (R)') return t('resetFirst');
++  return warning;
++}
++
++export function decimal(value, digits) {
++  const text = value.toFixed(digits);
++  return current === 'en' ? text : text.replace('.', ',');
++}
++
++export function translate(root) {
++  for (const element of root.querySelectorAll('[data-i18n]')) {
++    element.textContent = t(element.dataset.i18n);
++  }
++  for (const element of root.querySelectorAll('[data-i18n-aria]')) {
++    element.setAttribute('aria-label', t(element.dataset.i18nAria));
++  }
++}
++
++// Install once after both menus have been added to the DOM. Keep their live
++// inputs in place so changing the language cannot reset focus or values.
++export function installLanguages(cfg, save) {
++  const groups = document.querySelectorAll('[data-languages]');
++  function apply(code) {
++    current = cfg.language = normalizeLanguage(code);
++    document.documentElement.lang = current;
++    translate(document);
++    for (const input of document.querySelectorAll('[data-languages] input')) {
++      input.checked = input.value === current;
++    }
++    document.dispatchEvent(new Event('quadro:language'));
++  }
++
++  for (const group of groups) {
++    for (const [code, name] of Object.entries(languageNames)) {
++      const label = document.createElement('label');
++      const radio = document.createElement('input');
++      radio.type = 'radio';
++      radio.name = group.id;
++      radio.value = code;
++      radio.id = group.id + '-' + code;
++      const text = document.createElement('span');
++      text.lang = code;
++      text.textContent = name;
++      label.append(radio, text);
++      group.append(label);
++      radio.addEventListener('change', () => {
++        if (!radio.checked || code === current) return;
++        apply(code);
++        const ok = save(code);
++        const note = document.getElementById(group.dataset.languages);
++        note.dataset.i18n = ok ? 'saved' : 'temporary';
++        note.textContent = t(note.dataset.i18n);
++        note.hidden = false;
++      });
++    }
++  }
++  apply(cfg.language);
++  document.documentElement.classList.add('i18n-ready');
++}
+diff --git a/src/i18n/ru.js b/src/i18n/ru.js
+new file mode 100644
+index 0000000..9fc5839
+--- /dev/null
++++ b/src/i18n/ru.js
+@@ -0,0 +1,68 @@
++export default {
++  play: 'Полёт',
++  controls: 'Настройка управления',
++  settings: 'Настройки игры',
++  language: 'Язык игры',
++  close: 'Закрыть',
++  done: 'Готово',
++  saved: 'Настройки сохранены',
++  autosave: 'Изменения сохраняются автоматически',
++  temporary: 'Хранилище недоступно. Изменения действуют до перезагрузки.',
++  loading: 'Загрузка трассы…',
++  failure: 'Не удалось запустить полёт. Проверь WebGL 2 и обнови страницу.',
++  reload: 'Обновить',
++  channel: 'Канал',
++  value: 'Значение',
++  invert: 'Инверсия',
++  roll: 'Крен',
++  pitch: 'Тангаж',
++  yaw: 'Рыскание',
++  throttle: 'Газ',
++  invRoll: 'Инверсия крена',
++  invPitch: 'Инверсия тангажа',
++  invYaw: 'Инверсия рыскания',
++  invThrottle: 'Инверсия газа',
++  profileRC: 'Пульт RC',
++  profilePad: 'Геймпад',
++  blocked: 'Доступ к контроллеру ограничен браузером',
++  offline: 'Пульт не подключён · профиль RC',
++  radioHint: 'Подключи пульт в режиме USB Joystick и пошевели стиками. Показания учитывают инверсию выбранного профиля.',
++  keys: 'Управление с клавиатуры',
++  keyAxes: 'W / S — газ, A / D — рыскание, стрелки — тангаж и крен.',
++  keyActions: 'F — запуск и остановка, R — сброс, M — режим, C — камера, Esc — пауза.',
++  flightMode: 'Режим полёта',
++  angle: 'Стабилизация',
++  acro: 'Акробатика',
++  hover: 'Зависание',
++  quality: 'Качество графики',
++  low: 'Низкое',
++  medium: 'Среднее',
++  high: 'Высокое',
++  ultra: 'Ультра',
++  tilt: 'Наклон FPV-камеры',
++  fov: 'Поле зрения',
++  sound: 'Звук двигателей',
++  modeHint: 'Пульт может переключить режим полёта. Чтобы открыть дополнительные настройки в полёте, нажми Esc.',
++  pause: 'Пауза',
++  input: 'Управление',
++  graphics: 'Графика и звук',
++  rate: 'Чувствительность',
++  superRate: 'Усиление у края',
++  expo: 'Экспонента',
++  resume: 'Продолжить (Esc)',
++  reset: 'На старт (R)',
++  armed: 'МОТОРЫ ВКЛ.',
++  disarmed: 'МОТОРЫ ВЫКЛ.',
++  crashed: 'АВАРИЯ — R ДЛЯ СБРОСА',
++  highThrottle: 'СБРОСЬ ГАЗ',
++  resetFirst: 'СНАЧАЛА НАЖМИ R',
++  fpv: 'FPV',
++  chase: 'За дроном',
++  los: 'С земли',
++  keyboard: 'Клавиатура · пульт не подключён',
++  raw: 'Оси',
++  keysShort: 'W/S — газ · A/D — рыскание · стрелки',
++  speedUnit: 'км/ч',
++  meter: 'м',
++  volt: 'В',
++};
+diff --git a/src/style.css b/src/style.css
+index 2884f78..bf0d415 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -17,8 +17,10 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+ 
+ #osd-top {
+   position: absolute; top: 4%; left: 50%; transform: translateX(-50%);
+-  display: flex; gap: 2em; font-size: 20px; letter-spacing: 2px;
++  display: flex; width: 96%; flex-wrap: wrap; justify-content: center; text-align: center;
++  gap: .4em 1.5em; font-size: clamp(14px, 1.85vw, 20px); letter-spacing: .06em;
+ }
++#osd-warn:empty { display: none; }
+ #osd-arm.armed { color: #7dff7d; }
+ #osd-arm.crashed { color: #ff5a5a; animation: blink 0.6s step-start infinite; }
+ #osd-warn { color: #ffd24a; }
+@@ -30,7 +32,8 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+ 
+ #osd-bottom {
+   position: absolute; bottom: 5%; left: 50%; transform: translateX(-50%);
+-  display: flex; gap: 2.5em; font-size: 18px; letter-spacing: 1px;
++  display: flex; gap: 1.5em; font-size: clamp(13px, 1.65vw, 18px);
++  letter-spacing: 1px; white-space: nowrap;
+ }
+ 
+ #crosshair {
+@@ -41,13 +44,21 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+ /* input debug readout (bottom-left, per readme) */
+ #input-debug {
+   position: absolute; left: 12px; bottom: 12px;
++  width: min(31vw, 340px); overflow-wrap: anywhere;
+   font-size: 12px; line-height: 1.5; opacity: 0.92;
+ }
+ #input-device { color: #9fd4ff; }
+ #input-raw { max-width: 340px; word-wrap: break-word; }
+ #input-mapped { margin-top: 3px; }
+ .chan { display: flex; align-items: center; gap: 6px; height: 13px; }
+-.chan label { width: 12px; }
++.chan > span { flex: 0 0 66px; }
++@media (max-width: 860px) {
++  #input-debug { width: min(44vw, 270px); }
++  #osd-bottom { left: auto; right: 4%; transform: none; gap: 1em; }
++}
++@media (max-width: 540px) {
++  #osd-bottom { flex-direction: column; align-items: flex-end; gap: .5em; }
++}
+ .bar {
+   width: 130px; height: 7px; background: rgba(0,0,0,0.55);
+   border: 1px solid rgba(232,255,232,0.5); position: relative;
+@@ -69,9 +80,10 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+   background: rgba(8, 18, 14, 0.92);
+   border: 1px solid rgba(125, 255, 125, 0.35);
+   box-shadow: 0 0 40px rgba(0,0,0,0.6);
+-  padding: 34px 44px; max-width: 720px; text-align: center;
++  padding: 24px clamp(16px, 3vw, 38px) 14px; width: min(800px, 96vw);
++  max-height: 94vh; max-height: 94dvh; overflow: auto; text-align: center;
+ }
+-.panel h2 { letter-spacing: 4px; color: #7dff7d; margin-bottom: 18px; }
++.panel h2 { text-transform: uppercase; letter-spacing: 4px; color: #7dff7d; margin-bottom: 16px; }
+ 
+ button {
+   font-family: inherit; font-size: 16px; letter-spacing: 3px;
+@@ -81,14 +93,21 @@ button {
+ button:hover { background: #a4ffa4; }
+ 
+ /* menu */
+-.menu-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; text-align: left; font-size: 13px; }
+-.menu-grid h3 { color: #9fd4ff; margin-bottom: 10px; letter-spacing: 2px; }
++.menu-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; text-align: left; font-size: 13px; }
++.menu-grid h3 { color: #9fd4ff; margin-bottom: 10px; letter-spacing: 1px; }
+ .menu-grid label { display: block; margin-bottom: 9px; }
+-.menu-grid label span { float: right; opacity: 0.8; }
+-.menu-grid input[type="range"] { width: 100%; accent-color: #7dff7d; }
++.menu-grid label:has(output) { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; }
++.menu-grid output { grid-area: 1 / 2; opacity: 0.85; }
++.menu-grid input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: #7dff7d; }
+ .menu-grid select { width: 100%; background: #0a1a12; color: #dfe; border: 1px solid #3a6; font-family: inherit; padding: 3px; }
+ .menu-grid .chk { display: flex; gap: 8px; align-items: center; }
+-.menu-grid .dim { opacity: 0.6; margin-bottom: 10px; font-size: 12px; }
+-.menu-buttons { margin-top: 26px; display: flex; gap: 14px; justify-content: center; }
+-.menu-buttons button { font-size: 13px; padding: 10px 20px; }
++.menu-grid .dim { opacity: 0.8; margin-bottom: 10px; font-size: 12px; overflow-wrap: anywhere; }
++.menu-buttons { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
++.menu-buttons button { font-size: 13px; padding: 10px 20px; letter-spacing: 1px; }
+ #btn-reset { background: #1d3a2c; color: #dfe; border: 1px solid #3a6; }
++#pause-save { font-size: 12px; color: #b4d6be; margin-top: 12px; min-height: 1.2em; }
++#pause-save[hidden] { display: block; visibility: hidden; }
++@media (max-width: 740px) {
++  .menu-grid { grid-template-columns: 1fr; }
++  .panel { max-width: 480px; }
++}
+diff --git a/src/ui/HUD.js b/src/ui/HUD.js
+index 4937080..9c7a008 100644
+--- a/src/ui/HUD.js
++++ b/src/ui/HUD.js
+@@ -1,6 +1,8 @@
+ // Betaflight-OSD-style overlay. Text fields update at ~12 Hz to avoid layout
+ // thrash; the input bars update every frame (they're transform-only).
+ 
++import { decimal, t, warningText } from '../i18n/index.js';
++
+ export class HUD {
+   constructor() {
+     const $ = (id) => document.getElementById(id);
+@@ -13,7 +15,10 @@ export class HUD {
+       barRoll: $('bar-roll'), barPitch: $('bar-pitch'),
+       barYaw: $('bar-yaw'), barThr: $('bar-thr'),
+     };
+-    this._acc = 0;
++    this._acc = 1;
++    document.addEventListener('quadro:language', () => {
++      if (this.quad) this.refresh(this.quad, this.input, this.camMode);
++    });
+   }
+ 
+   show() { this.el.hud.classList.remove('hidden'); }
+@@ -26,40 +31,47 @@ export class HUD {
+     this.el.barYaw.style.transform = `scaleX(${s.yaw.toFixed(3)})`;
+     this.el.barThr.style.transform = `scaleX(${s.throttle.toFixed(3)})`;
+ 
++    this.quad = quad;
++    this.input = input;
++    this.camMode = camMode;
+     this._acc += dt;
+     if (this._acc < 0.083) return;
+     this._acc = 0;
+ 
++    this.refresh(quad, input, camMode);
++  }
++
++  refresh(quad, input, camMode) {
+     const e = this.el;
+     if (quad.crashed) {
+-      e.arm.textContent = 'CRASHED — R TO RESET';
++      e.arm.textContent = t('crashed');
+       e.arm.className = 'crashed';
+     } else if (quad.armed) {
+-      e.arm.textContent = 'ARMED';
++      e.arm.textContent = t('armed');
+       e.arm.className = 'armed';
+     } else {
+-      e.arm.textContent = 'DISARMED';
++      e.arm.textContent = t('disarmed');
+       e.arm.className = '';
+     }
+-    e.mode.textContent = quad.mode.toUpperCase();
+-    e.warn.textContent = input.warn;
++    e.mode.textContent = t(quad.mode).toUpperCase();
++    e.warn.textContent = warningText(input.warn);
+ 
+     e.speed.textContent = Math.round(quad.speed * 3.6);
+-    e.alt.textContent = Math.max(0, quad.altitude).toFixed(1);
++    e.alt.textContent = decimal(Math.max(0, quad.altitude), 1);
+ 
+     // cosmetic 4S battery: droop over flight time + sag with throttle
+     const v = Math.max(13.6, 16.8 - (quad.flightTime / 240) * 2.2 - quad.motor * 0.9);
+-    e.batt.textContent = v.toFixed(1) + 'V';
++    e.batt.textContent = decimal(v, 1) + ' ' + t('volt');
+ 
+-    const t = Math.floor(quad.flightTime);
++    const seconds = Math.floor(quad.flightTime);
+     e.timer.textContent =
+-      String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+-    e.cam.textContent = camMode.toUpperCase();
++      String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
++    e.cam.textContent = t(camMode).toUpperCase();
+ 
+-    e.device.textContent = input.activeDevice;
+     const gp = input.gamepad;
++    e.device.textContent = gp.connected ? gp.name : t('keyboard');
+     e.raw.textContent = gp.connected
+-      ? 'raw: ' + gp.rawAxes.map((a) => a.toFixed(2)).join(' ')
+-      : 'raw: — (W/S thr · A/D yaw · arrows)';
++      ? t('raw') + ' · ' + gp.rawAxes.map(a => decimal(a, 2)).join(' ')
++      : t('keysShort');
+   }
+ }
+diff --git a/src/ui/MainMenu.js b/src/ui/MainMenu.js
+index cb913e7..907edfe 100644
+--- a/src/ui/MainMenu.js
++++ b/src/ui/MainMenu.js
+@@ -1,10 +1,9 @@
+ import { GamepadInput } from '../input/gamepad.js';
+-import { saveSettings } from './Menu.js';
++import { saveSettings, storePreferences } from './Menu.js';
++import { deviceName, installLanguages, t } from '../i18n/index.js';
+ import panel from './preflight.html?raw';
+ 
+-const axes = [
+-  ['roll', 'Крен'], ['pitch', 'Тангаж'], ['yaw', 'Рыскание'], ['throttle', 'Газ'],
+-];
++const axes = ['roll', 'pitch', 'yaw', 'throttle'];
+ 
+ export function mountMainMenu(cfg, fly) {
+   const $ = id => document.getElementById(id);
+@@ -30,8 +29,9 @@ export function mountMainMenu(cfg, fly) {
+ 
+   dialog.innerHTML = panel;
+   function persist() {
+-    $('qm-save').textContent = saveSettings(cfg, cfg.defaultMode || 'angle')
+-      ? 'Настройки сохранены' : 'Хранилище недоступно. Изменения действуют до перезагрузки.';
++    const msg = $('qm-save');
++    msg.dataset.i18n = saveSettings(cfg, cfg.defaultMode || 'angle') ? 'saved' : 'temporary';
++    msg.textContent = t(msg.dataset.i18n);
+   }
+ 
+   function bind(id, obj, key, initial = obj[key]) {
+@@ -56,16 +56,16 @@ export function mountMainMenu(cfg, fly) {
+   bind('qm-fov', cfg.camera, 'fpvFov');
+   bind('qm-audio', cfg.audio, 'enabled');
+ 
+-  const rows = axes.map(([key, title]) => {
++  const rows = axes.map(key => {
+     const row = document.createElement('label');
+     row.className = 'qm-axis';
+     row.innerHTML = '<span></span><span class="qm-scale"><i></i></span>' +
+       '<span class="qm-number"></span><input type="checkbox">';
+-    row.firstChild.textContent = title;
++    row.firstChild.dataset.i18n = key;
+     const check = row.querySelector('input');
+     const bar = row.querySelector('i');
+     check.id = 'qm-inv-' + key;
+-    check.setAttribute('aria-label', 'Инверсия канала «' + title + '»');
++    check.dataset.i18nAria = 'inv' + key[0].toUpperCase() + key.slice(1);
+     check.addEventListener('change', () => {
+       cfg.input[source][key + 'Invert'] = check.checked;
+       persist();
+@@ -80,9 +80,7 @@ export function mountMainMenu(cfg, fly) {
+     try { pad.poll(); } catch { blocked = true; }
+     const online = !blocked && pad.connected;
+     source = online ? pad.presetName : 'gamepadRC';
+-    const label = online
+-      ? pad.name + (source === 'gamepadRC' ? ' · RC' : ' · Геймпад')
+-      : blocked ? 'Доступ к контроллеру ограничен браузером' : 'Пульт не подключён · профиль RC';
++    const label = blocked ? t('blocked') : deviceName(pad);
+     const device = $('qm-device');
+     if (device.textContent !== label) {
+       device.textContent = label;
+@@ -104,7 +102,8 @@ export function mountMainMenu(cfg, fly) {
+     clearInterval(timer);
+     opener = button;
+     const input = button === controls;
+-    $('qm-heading').textContent = button.getAttribute('aria-label');
++    $('qm-heading').dataset.i18n = button.dataset.i18nAria;
++    $('qm-heading').textContent = t(button.dataset.i18nAria);
+     $('qm-controls').hidden = !input;
+     $('qm-options').hidden = input;
+     if (input) {
+@@ -114,6 +113,7 @@ export function mountMainMenu(cfg, fly) {
+     dialog.showModal();
+     dialog.scrollTop = 0;
+   }
++  installLanguages(cfg, language => storePreferences({ language }));
+   controls.addEventListener('click', () => open(controls));
+   options.addEventListener('click', () => open(options));
+   dialog.querySelector('.qm-close').addEventListener('click', () => dialog.close());
+@@ -129,17 +129,17 @@ export function mountMainMenu(cfg, fly) {
+     busy = true;
+     board.inert = true;
+     status.hidden = false;
+-    status.textContent = 'Загрузка трассы…';
++    status.textContent = t('loading');
+     try {
+       await fly();
+       overlay.classList.add('hidden');
+       $('view').focus({ preventScroll: true });
+     } catch (error) {
+       console.error('Flight startup failed', error);
+-      status.textContent = 'Не удалось запустить полёт. Проверь WebGL 2 и обнови страницу. ';
++      status.textContent = t('failure') + ' ';
+       const retry = document.createElement('button');
+       retry.type = 'button';
+-      retry.textContent = 'Обновить';
++      retry.textContent = t('reload');
+       retry.addEventListener('click', () => location.reload());
+       status.append(retry);
+       retry.focus();
+diff --git a/src/ui/Menu.js b/src/ui/Menu.js
+index 33bee87..0194c83 100644
+--- a/src/ui/Menu.js
++++ b/src/ui/Menu.js
+@@ -2,13 +2,17 @@
+ // deep-merged over config defaults from localStorage at boot and saved on
+ // every change.
+ 
++import { decimal, deviceName, normalizeLanguage, t } from '../i18n/index.js';
++
+ const STORE_KEY = 'fpvsim.settings.v1';
+ 
+ export function loadSettings(cfg) {
++  cfg.language = 'ru';
+   try {
+     const raw = localStorage.getItem(STORE_KEY);
+     if (!raw) return;
+     const s = JSON.parse(raw);
++    cfg.language = normalizeLanguage(s?.language);
+     if (s.rates) {
+       for (const ax of ['roll', 'pitch', 'yaw']) Object.assign(cfg.rates[ax], s.rates[ax] || {});
+     }
+@@ -23,21 +27,20 @@ export function loadSettings(cfg) {
+   }
+ }
+ 
+-export function saveSettings(cfg, mode) {
++// A language-only change never commits the current flight mode or a preset.
++export function storePreferences(changes) {
+   try {
+-    const invFlags = (p) => ({
+-      rollInvert: p.rollInvert, pitchInvert: p.pitchInvert,
+-      yawInvert: p.yawInvert, throttleInvert: p.throttleInvert,
+-    });
+-    localStorage.setItem(STORE_KEY, JSON.stringify({
+-      rates: cfg.rates,
+-      camera: { fpvTilt: cfg.camera.fpvTilt, fpvFov: cfg.camera.fpvFov },
+-      quality: cfg.graphics.quality,
+-      audio: cfg.audio.enabled,
+-      mode,
+-      gamepadRC: invFlags(cfg.input.gamepadRC),
+-      gamepadStandard: invFlags(cfg.input.gamepadStandard),
+-    }));
++    let previous;
++    try {
++      previous = JSON.parse(localStorage.getItem(STORE_KEY));
++    } catch (error) {
++      if (!(error instanceof SyntaxError)) throw error;
++    }
++    const next = { ...previous, ...changes };
++    for (const key of ['gamepadRC', 'gamepadStandard', 'camera']) {
++      if (changes[key]) next[key] = { ...previous?.[key], ...changes[key] };
++    }
++    localStorage.setItem(STORE_KEY, JSON.stringify(next));
+     return true;
+   } catch (error) {
+     console.warn('settings save failed', error);
+@@ -45,6 +48,23 @@ export function saveSettings(cfg, mode) {
+   }
+ }
+ 
++export function saveSettings(cfg, mode) {
++  const invFlags = (p) => ({
++    rollInvert: p.rollInvert, pitchInvert: p.pitchInvert,
++    yawInvert: p.yawInvert, throttleInvert: p.throttleInvert,
++  });
++  return storePreferences({
++    language: cfg.language,
++    rates: cfg.rates,
++    camera: { fpvTilt: cfg.camera.fpvTilt, fpvFov: cfg.camera.fpvFov },
++    quality: cfg.graphics.quality,
++    audio: cfg.audio.enabled,
++    mode,
++    gamepadRC: invFlags(cfg.input.gamepadRC),
++    gamepadStandard: invFlags(cfg.input.gamepadStandard),
++  });
++}
++
+ export class Menu {
+   constructor(cfg, { quad, input, rig, onQuality, onReset, audio }) {
+     this.cfg = cfg;
+@@ -54,15 +74,32 @@ export class Menu {
+     const $ = (id) => document.getElementById(id);
+     this.root = $('menu');
+ 
+-    const save = () => saveSettings(cfg, quad.mode);
++    const save = () => {
++      const note = $('pause-save');
++      note.dataset.i18n = saveSettings(cfg, quad.mode) ? 'saved' : 'temporary';
++      note.textContent = t(note.dataset.i18n);
++      note.hidden = false;
++    };
++    // Arrow keys and Space belong to the focused control while paused.
++    this.root.addEventListener('keydown', (event) => {
++      if (event.code !== 'Escape' && event.target.matches('input, select, button')) {
++        event.stopPropagation();
++      }
++    });
++    this.rangeLabels = [];
+ 
+     const bindRange = (id, get, set) => {
+       const el = $(id), lab = el.nextElementSibling;
+       el.value = get();
+-      if (lab) lab.textContent = get();
++      const display = () => {
++        const digits = el.value.split('.')[1]?.length || 0;
++        lab.textContent = decimal(el.valueAsNumber, digits);
++      };
++      this.rangeLabels.push(display);
++      display();
+       el.addEventListener('input', () => {
+         set(parseFloat(el.value));
+-        if (lab) lab.textContent = el.value;
++        display();
+         save();
+       });
+       return el;
+@@ -113,6 +150,10 @@ export class Menu {
+       save();
+     });
+ 
++    document.addEventListener('quadro:language', () => {
++      this._syncDevice();
++      for (const display of this.rangeLabels) display();
++    });
+     $('btn-resume').addEventListener('click', () => this.hide());
+     $('btn-reset').addEventListener('click', () => { onReset(); this.hide(); });
+ 
+@@ -127,10 +168,7 @@ export class Menu {
+   }
+ 
+   _syncDevice() {
+-    document.getElementById('set-device').textContent =
+-      this.input.gamepad.connected
+-        ? `${this.input.gamepad.name} [${this.input.activePresetName}]`
+-        : 'no gamepad detected (inverts apply to RC preset)';
++    document.getElementById('set-device').textContent = deviceName(this.input.gamepad);
+     const p = this._activePreset();
+     for (const [key, el] of Object.entries(this.invEls)) el.checked = !!p[key];
+   }
+@@ -138,6 +176,7 @@ export class Menu {
+   toggle() { this.open ? this.hide() : this.show(); }
+   show() {
+     this.open = true;
++    document.getElementById('pause-save').hidden = true;
+     this.modeSel.value = this.quad.mode;
+     this._syncDevice();
+     this.root.classList.remove('hidden');
+diff --git a/src/ui/main-menu.css b/src/ui/main-menu.css
+index 1befe56..0d23e9e 100644
+--- a/src/ui/main-menu.css
++++ b/src/ui/main-menu.css
+@@ -3,7 +3,9 @@
+   position: fixed; inset: 0; z-index: 20; display: grid; place-items: center;
+   background: #111419; color: white; font-family: system-ui, sans-serif;
+ }
++html:not(.i18n-ready) #qm-board { visibility: hidden; }
+ #qm-board {
++  container-type: inline-size;
+   width: min(100vw, calc(100vh * 1672 / 941));
+   width: min(100vw, calc(100dvh * 1672 / 941));
+   position: relative; aspect-ratio: 1672 / 941;
+@@ -30,6 +32,20 @@
+   font: 700 16px system-ui; letter-spacing: 0; color: #14171c; background: white;
+ }
+ #qm-board.qm-no-art .qm-hit::before { content: attr(aria-label); }
++/* The supplied Russian labels are baked into the artwork. Replace only
++   the label areas in other locales. Scale with the board, not the window. */
++html:not([lang="ru"]) #qm-board:not(.qm-no-art) .qm-hit::before {
++  content: attr(aria-label); position: absolute; inset: 14% 9.8% 14% 18.5%;
++  display: flex; align-items: center; padding-inline-start: 1cqw;
++  background: #fefefe; color: #0c0c0e; white-space: nowrap; pointer-events: none;
++  font: 850 2.12cqw/1 system-ui, sans-serif; letter-spacing: -.042em;
++  -webkit-text-stroke: .02em;
++  mask-image: linear-gradient(90deg, transparent, black 2.5%, black 97.5%, transparent);
++}
++html:not([lang="ru"]) #qm-board:not(.qm-no-art) #btn-start::before {
++  background: linear-gradient(90deg, #dd0714, #e10816 50%, #df0815);
++  color: #fff; font-size: 2.55cqw;
++}
+ #qm-status {
+   position: absolute; inset: auto auto 5%; background: #131820; border-radius: 6px;
+   max-width: 90%; padding: 14px 22px; font-size: 15px; text-align: center;
+@@ -91,7 +107,7 @@
+ .qm-scale i { position: absolute; height: 100%; background: var(--accent); }
+ .qm-number { font: 600 13px system-ui; text-align: right; font-variant-numeric: tabular-nums; }
+ #qm-dialog input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; justify-self: center; }
+-.qm-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
++.qm-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+ .qm-fields label, .qm-range, .qm-sound { font-size: 14px; font-weight: 650; }
+ .qm-fields select {
+   font: 500 15px system-ui; display: block; width: 100%; margin-top: 8px;
+@@ -100,6 +116,33 @@
+ .qm-range { margin: 20px 0 8px; }
+ #qm-dialog input[type="range"] { width: 100%; cursor: pointer; }
+ .qm-sound { margin-top: 20px; justify-content: flex-start; cursor: pointer; }
++
++/* The native radio controls keep Tab, Space and arrow-key support. */
++.language-field {
++  min-width: 0; border: 0; margin-bottom: 20px; text-align: left;
++  font: 650 14px/1.45 system-ui, sans-serif;
++}
++.language-field legend { margin-bottom: 8px; }
++.language-switch {
++  display: grid; grid-template-columns: 1fr 1.2fr 1fr; padding: 4px; gap: 4px;
++  background: #eef0f4; border-radius: 10px;
++}
++.language-switch label { position: relative; }
++.language-switch input {
++  position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer;
++}
++.language-switch span {
++  display: block; text-align: center; padding: 10px 0; line-height: 1.3;
++  font-size: clamp(12px, 3.2vw, 14px); border-radius: 7px;
++}
++.language-switch label:hover span { background: #0001; }
++.language-switch input:checked + span { background: var(--accent); color: #fff; }
++.language-switch input:focus-visible + span { outline: 2px solid #255ca6; outline-offset: 2px; }
++#menu .language-field { margin-inline: auto; max-width: 460px; }
++#menu .language-switch { background: #183527; }
++#menu .language-switch label:hover span { background: #ffffff19; }
++#menu .language-switch input:checked + span { background: #7dff7d; color: #06130c; }
++#menu .language-switch input:focus-visible + span { outline-color: #fff; }
+ @media (max-width: 450px) {
+   .qm-axis-head, .qm-axis { grid-template-columns: 69px 1fr 45px 56px; gap: 5px; font-size: 12px; }
+   .qm-fields { grid-template-columns: 1fr; }
+diff --git a/src/ui/preflight.html b/src/ui/preflight.html
+index fcddb78..6b2fc42 100644
+--- a/src/ui/preflight.html
++++ b/src/ui/preflight.html
+@@ -3,48 +3,52 @@
+     <p class="qm-mark">QUADRO.TEAM <strong>SIM</strong></p>
+     <h2 id="qm-heading"></h2>
+   </div>
+-  <button type="button" class="qm-close" aria-label="Закрыть" autofocus>×</button>
++  <button type="button" class="qm-close" data-i18n-aria="close" autofocus>×</button>
+ </div>
+ 
+ <section id="qm-controls" hidden>
+   <p class="qm-source" role="status" id="qm-device"></p>
+   <div class="qm-axis-head" aria-hidden="true">
+-    <span>Канал</span><span>Значение</span><span>Инверсия</span>
++    <span data-i18n="channel"></span><span data-i18n="value"></span><span data-i18n="invert"></span>
+   </div>
+   <div id="qm-axes"></div>
+-  <p class="qm-note">Подключи пульт в режиме USB Joystick и пошевели стиками. Показания учитывают инверсию выбранного профиля.</p>
++  <p class="qm-note" data-i18n="radioHint"></p>
+   <details>
+-    <summary>Управление с клавиатуры</summary>
+-    <p>W / S — газ, A / D — рыскание, стрелки — тангаж и крен.</p>
+-    <p>F — запуск и остановка, R — сброс, M — режим, C — камера, Esc — пауза.</p>
++    <summary data-i18n="keys"></summary>
++    <p data-i18n="keyAxes"></p>
++    <p data-i18n="keyActions"></p>
+   </details>
+ </section>
+ <section id="qm-options" hidden>
++  <fieldset class="language-field">
++    <legend data-i18n="language"></legend>
++    <div id="qm-language" class="language-switch" data-languages="qm-save"></div>
++  </fieldset>
+   <div class="qm-fields">
+-    <label>Режим полёта
++    <label><span data-i18n="flightMode"></span>
+       <select id="qm-mode">
+-        <option value="angle">Angle</option>
+-        <option value="acro">Acro</option>
+-        <option value="hover">Hover</option>
++        <option value="angle" data-i18n="angle"></option>
++        <option value="acro" data-i18n="acro"></option>
++        <option value="hover" data-i18n="hover"></option>
+       </select>
+     </label>
+-    <label>Качество графики
++    <label><span data-i18n="quality"></span>
+       <select id="qm-quality">
+-        <option value="low">Низкое</option>
+-        <option value="medium">Среднее</option>
+-        <option value="high">Высокое</option>
+-        <option value="ultra">Ультра</option>
++        <option value="low" data-i18n="low"></option>
++        <option value="medium" data-i18n="medium"></option>
++        <option value="high" data-i18n="high"></option>
++        <option value="ultra" data-i18n="ultra"></option>
+       </select>
+     </label>
+   </div>
+-  <label class="qm-range" for="qm-tilt">Наклон FPV-камеры <output for="qm-tilt"></output></label>
++  <label class="qm-range" for="qm-tilt"><span data-i18n="tilt"></span> <output for="qm-tilt"></output></label>
+   <input id="qm-tilt" type="range" min="0" max="50" step="1">
+-  <label class="qm-range" for="qm-fov">Поле зрения <output for="qm-fov"></output></label>
++  <label class="qm-range" for="qm-fov"><span data-i18n="fov"></span> <output for="qm-fov"></output></label>
+   <input id="qm-fov" type="range" min="80" max="140" step="1">
+-  <label class="qm-sound"><input id="qm-audio" type="checkbox"> Звук двигателей</label>
+-  <p class="qm-note">Подключённый пульт может переключить режим полёта. Дополнительные параметры доступны через Esc во время полёта.</p>
++  <label class="qm-sound"><input id="qm-audio" type="checkbox"> <span data-i18n="sound"></span></label>
++  <p class="qm-note" data-i18n="modeHint"></p>
+ </section>
+ <footer>
+-  <span id="qm-save" role="status">Изменения сохраняются автоматически</span>
+-  <button type="button" id="qm-done">Готово</button>
++  <span id="qm-save" role="status" data-i18n="autosave"></span>
++  <button type="button" id="qm-done" data-i18n="done"></button>
+ </footer>

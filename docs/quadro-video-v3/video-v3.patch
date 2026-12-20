@@ -1,0 +1,691 @@
+diff --git a/src/betaflight/digitalSnow.js b/src/betaflight/digitalSnow.js
+new file mode 100644
+--- /dev/null
++++ b/src/betaflight/digitalSnow.js
+@@ -0,0 +1,90 @@
++// A full-frame sprinkle plus small, independently positioned clouds of
++// corrupt samples. Generate once. No game framebuffer readback or blur.
++const W = 1280, H = 720;
++const SW = 224, SH = 126, COLS = 8, TILES = COLS * 6;
++const ink = [
++  [255,255,255], [246,249,255], [224,241,247], [255,255,255],
++  [16,22,32], [40,35,46], [112,221,241], [237,137,186],
++  [141,227,144], [255,223,131], [165,169,241], [249,253,255],
++];
++
++function random(seed) {
++  return () => {
++    seed ^= seed << 13;
++    seed ^= seed >>> 17;
++    seed ^= seed << 5;
++    return (seed >>> 0) / 4294967296;
++  };
++}
++
++function texture(clouds) {
++  const tile = document.createElement('canvas');
++  const w = tile.width = clouds ? SW * COLS : W;
++  const h = tile.height = clouds ? SH * TILES / COLS : H;
++  const ctx = tile.getContext('2d');
++  const pixels = ctx.createImageData(w, h);
++  const next = random(clouds ? 7251 : 8349);
++  for (let y = 0; y < h; y++) {
++    for (let x = 0; x < w; x++) {
++      // Feather the density, never the individual, hard-edged pixels.
++      const u = (x % SW + .5) * 2 / SW - 1;
++      const v = (y % SH + .5) * 2 / SH - 1;
++      // Overlap wide packets with irregular rows of errors. A hard radial
++      // cutoff here would leave conspicuous circles on grass and sky.
++      const taper = (1 - u*u) * (1 - v*v);
++      if (next() >= (clouds ? .082 * taper : .0016)) continue;
++      const rgb = ink[Math.floor(next() * ink.length)];
++      const dx = next() < .32 && x % SW < SW - 1 ? 1 : 0;
++      const dy = next() < .18 && y % SH < SH - 1 ? 1 : 0;
++      for (let j = 0; j <= dy; j++) for (let i = 0; i <= dx; i++) {
++        const p = ((y + j) * w + x + i) * 4;
++        pixels.data.set(rgb, p);
++        pixels.data[p + 3] = 255;
++      }
++    }
++  }
++  ctx.putImageData(pixels, 0, 0);
++  return tile;
++}
++
++export function hdPatterns() {
++  return [texture(false), texture(true)];
++}
++
++export function drawDigital(ctx, source, reception, tick, patterns) {
++  const { width, height } = source;
++  if (reception.lost) {
++    ctx.fillStyle = '#090b10';
++    ctx.fillRect(0, 0, width, height);
++    return;
++  }
++  ctx.drawImage(source, 0, 0);
++  const a = Math.min(1, reception.damage);
++  if (!(a > 0)) return;
++  const [specks, atlas] = patterns;
++  const next = random(Math.imul(tick + 1, 0x9e3779b1));
++  const x = Math.floor(next() * W), y = Math.floor(next() * H);
++  ctx.save();
++  ctx.imageSmoothingEnabled = false;
++  ctx.translate(-x, -y);
++  ctx.globalAlpha = Math.min(1, a * 8);
++  ctx.drawImage(specks, 0, 0);
++  ctx.drawImage(specks, W, 0);
++  ctx.drawImage(specks, 0, H);
++  ctx.drawImage(specks, W, H);
++  ctx.restore();
++
++  // Extending cloud centres beyond the edges avoids a clean border.
++  // Stable prefixes make changing the damage add or remove errors locally.
++  const count = 475 * a ** 2.5;
++  ctx.save();
++  ctx.imageSmoothingEnabled = false;
++  for (let i = 0; i < count; i++) {
++    const n = Math.floor(next() * TILES);
++    const left = Math.floor(next() * (width + SW)) - SW;
++    const top = Math.floor(next() * (height + SH)) - SH;
++    if (i + 1 > count) ctx.globalAlpha = count - i;
++    ctx.drawImage(atlas, n % COLS * SW, Math.floor(n / COLS) * SH, SW, SH, left, top, SW, SH);
++  }
++  ctx.restore();
++}
+diff --git a/src/betaflight/osd.js b/src/betaflight/osd.js
+--- a/src/betaflight/osd.js
++++ b/src/betaflight/osd.js
+@@ -2,6 +2,7 @@
+ import { hdAtlas } from './hdFont.js';
+ import { DigitalReceiver, drawDigital, hdPatterns } from './videoReceiver.js';
+ import { FacadeEcho } from './echo.js';
++import { VideoShadow } from './videoShadow.js';
+ 
+ // OFS v18 OsdFrame is a complete, committed MSP DisplayPort screen. The
+ // radio telemetry, Classic OSD and menus do not supply any of these cells.
+@@ -179,6 +180,7 @@
+     this.profile = videoProfile(droneId, installedHd);
+     this.facades = new FacadeEcho(colliders);
+     this.digital = this.profile.hd ? new DigitalReceiver() : null;
++    this.shadow = this.digital ? new VideoShadow(colliders) : null;
+     this.screen = surface(1, 1);
+     this.screen.id = 'bf-osd';
+     this.screen.dataset.video = this.profile.id;
+@@ -210,7 +212,9 @@
+   sample(state, pos) {
+     // Process RF samples at their own cadence, even on a slow rendering host.
+     const ray = this.facades.sample(pos, state.vtx?.freqMhz);
+-    this.link = this.digital ? this.digital.sample(state.video, state.timeS, ray.fadeDb) : ray;
++    if (!this.digital) { this.link = ray; return; }
++    const shadow = this.shadow?.between(this.facades.pilot, pos) ?? false;
++    this.link = this.digital.sample(state.video, state.timeS, ray.fadeDb, shadow);
+   }
+ 
+   receive(frame) {
+diff --git a/src/betaflight/videoReceiver.js b/src/betaflight/videoReceiver.js
+--- a/src/betaflight/videoReceiver.js
++++ b/src/betaflight/videoReceiver.js
+@@ -1,85 +1,72 @@
+-// OFS already accounts for power, receiver diversity, attitude, interference
+-// and occlusion. Do not apply path loss again, or look at the control radio.
+-// Digital thresholds approximate the visual transition, not measured hardware.
+-const clamp = x => Math.max(0, Math.min(1, x));
+-const smooth = x => (x = clamp(x), x * x * (3 - 2 * x));
++export { hdPatterns, drawDigital } from './digitalSnow.js';
++
++// Visual tuning in the simulator, not hardware thresholds. OFS already models
++// path loss, antenna direction, power, penetration and multipath. No second
++// application of range attenuation and no input from the control radio.
++const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
++const DROP = 3, ACQUIRE = 5.5;
++const CLEAN = 24, SATURATED = 1;
++
++export function videoDamage(snr) {
++  const x = clamp((CLEAN - snr) / (CLEAN - SATURATED), 0, 1);
++  return x*x*(3 - 2*x);
++}
+ 
+ export class DigitalReceiver {
+   reset() {
+     this.locked = undefined;
++    this.level = undefined;
+     this.since = undefined;
+     this.last = undefined;
++    this.shadow = false;
++    this.recoverUntil = -Infinity;
+   }
+ 
+-  sample(video, timeS, fadeDb = 0) {
+-    if (timeS < this.last) this.reset();
+-    this.last = timeS;
+-    if (!video?.present || !Number.isFinite(video.snrDb)) {
++  sample(video, timeS, fadeDb = 0, shadow = false) {
++    if (!Number.isFinite(timeS) || !video?.present || !Number.isFinite(video.snrDb)) {
++      // No powered source / invalid state is different from weak reception.
++      this.reset();
++      this.last = Number.isFinite(timeS) ? timeS : undefined;
+       this.locked = false;
+-      this.since = undefined;
+       return { lost:true, damage:1 };
+     }
+-    const snr = video.snrDb - fadeDb;
+-    if (this.locked == null) this.locked = snr >= 6;
+-    // Hysteresis in simulated time. Ignore isolated bad samples and avoid
+-    // black frame flicker while hovering exactly at the lock threshold.
+-    const transition = this.locked ? snr < 5.5 : snr >= 8.5;
+-    if (!transition) this.since = undefined;
++    if (timeS < this.last) this.reset();
++    const dt = timeS - (this.last ?? timeS);
++    this.last = timeS;
++    const snr = video.snrDb - (Number.isFinite(fadeDb) ? fadeDb : 0);
++    // Limits apply only to the filter's input. A lone extreme outlier must
++    // neither erase a clean picture nor hold it clean in sustained fading.
++    const raw = clamp(snr, -5, CLEAN + 2);
++    this.level ??= raw;
++    this.locked ??= raw >= ACQUIRE;
++
++    // Filter the quality, never buffer the camera image. Use only simulated
++    // seconds. An actual wall selects a faster envelope, not a forced blackout.
++    // Leaving cover or regaining sync should also be quick.
++    if (this.shadow && !shadow) this.recoverUntil = timeS + .2;
++    const recovering = !this.locked || timeS < this.recoverUntil;
++    const tau = shadow ? .038 : recovering ? .085 : .46;
++    this.level += (raw - this.level) * -Math.expm1(-dt / tau);
++
++    this.shadow = shadow;
++
++    // A single contrary sample can postpone a switch but must not keep
++    // resetting the timer on an otherwise sustained loss or recovery.
++    const change = this.locked ? this.level < DROP : this.level >= ACQUIRE;
++    if (!change) this.since = undefined;
+     else {
+       this.since ??= timeS;
+-      if (timeS - this.since + 1e-8 >= (this.locked ? .034 : .05)) {
++      const hold = this.locked ? (shadow ? .08 : .4) : .05;
++      const confirm = this.locked ? raw < ACQUIRE : raw >= ACQUIRE;
++      if (confirm && timeS - this.since + 1e-8 >= hold) {
+         this.locked = !this.locked;
+         this.since = undefined;
+       }
+     }
+-    return { lost:!this.locked, damage:smooth((19 - snr) / 14) };
++
++    // Leave a small, bounded fast component in the snow while moving. The
++    // slow component determines lock. A single spike cannot swamp the view.
++    const flutter = clamp(raw - this.level, -3, 3) * .12;
++    return { lost:!this.locked, damage:videoDamage(this.level + flutter) };
+   }
+ }
+-
+-// Reusable, transparent tiles. The shapes, offset and phase are keyed to
+-// simulation ticks, so the view freezes on pause. No game pixel readback.
+-function glitches(count, seed) {
+-  const tile = document.createElement('canvas');
+-  tile.width = 512;
+-  tile.height = 288;
+-  const ctx = tile.getContext('2d');
+-  const next = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296;
+-  const ink = ['#fcffff', '#fff', '#fdfdff', '#e3f5ff', '#acd4df', '#282c36', '#fff'];
+-  for (let i = 0; i < count; i++) {
+-    const x = Math.floor(next() * 256) * 2, y = Math.floor(next() * 144) * 2;
+-    const n = Math.floor(2 + next() * 7);
+-    for (let j = 0; j < n; j++) {
+-      ctx.fillStyle = ink[Math.floor(next() * ink.length)];
+-      ctx.fillRect(x + Math.floor(next() * 8) * 2, y + Math.floor(next() * 3) * 2, next() < .78 ? 2 : 4, 2);
+-    }
+-  }
+-  return tile;
+-}
+-
+-export function hdPatterns(ctx) {
+-  return [52, 460, 1100, 1950].map((n, i) => ctx.createPattern(glitches(n, 4631 + 987 * i), 'repeat'));
+-}
+-
+-export function drawDigital(ctx, source, reception, tick, patterns) {
+-  const { width, height } = source;
+-  if (reception.lost) {
+-    ctx.fillStyle = '#090b10';
+-    ctx.fillRect(0, 0, width, height);
+-    return;
+-  }
+-  ctx.drawImage(source, 0, 0);
+-  const a = reception.damage;
+-  if (a <= 0) return;
+-  const alpha = [smooth(a * 4.5), smooth((a - .17) * 2.4),
+-    smooth((a - .51) * 2.3), smooth((a - .75) * 4)];
+-  for (let i = 0; i < patterns.length && alpha[i] > 0; i++) {
+-    ctx.save();
+-    ctx.globalAlpha = alpha[i];
+-    // Multiple independent phases avoid drifting diagonally across the view.
+-    const key = Math.imul((tick + i * 51) ^ 0x7577, 0x9e3779b1) >>> 0;
+-    ctx.translate(-((key >>> 11) % 512), -((key >>> 1) % 288));
+-    ctx.fillStyle = patterns[i];
+-    ctx.fillRect(0, 0, width + 512, height + 288);
+-    ctx.restore();
+-  }
+-}
+diff --git a/src/betaflight/videoShadow.js b/src/betaflight/videoShadow.js
+new file mode 100644
+--- /dev/null
++++ b/src/betaflight/videoShadow.js
+@@ -0,0 +1,91 @@
++// OFS already accounts for penetration in snrDb. Its video packet has no
++// line-of-sight bit, so only select a response time here. No extra dB loss.
++// Keep the structure predicate aligned with tools/betaflight/world.mjs.
++// The collision boxes and the two endpoints are in Three world coordinates.
++function structure(b) {
++  const { x, y, z, hx, hy, hz, yaw = 0 } = b ?? {};
++  if (![x, y, z, hx, hy, hz, yaw].every(Number.isFinite)) return false;
++  const short = Math.min(hx, hz);
++  return hy >= 1 && (short >= 1.5 || (short >= .08 && Math.max(hx, hz) >= 3));
++}
++
++function leaf({ x, y, z, hx, hy, hz, yaw = 0 }) {
++  const c = Math.cos(yaw), s = Math.sin(yaw);
++  const ax = Math.abs(c) * hx + Math.abs(s) * hz;
++  const az = Math.abs(s) * hx + Math.abs(c) * hz;
++  return { x, y, z, c, s, hx, hy, hz,
++    x0:x-ax, x1:x+ax, y0:y-hy, y1:y+hy, z0:z-az, z1:z+az };
++}
++
++// Build once per map. Even an unobstructed ray across the city should not
++// have to check every wall at every RF sample.
++function tree(nodes) {
++  if (!nodes.length) return null;
++  if (nodes.length === 1) return nodes[0];
++  const box = {x0:Infinity, y0:Infinity, z0:Infinity, x1:-Infinity, y1:-Infinity, z1:-Infinity};
++  for (const n of nodes) {
++    box.x0 = Math.min(box.x0, n.x0);
++    box.y0 = Math.min(box.y0, n.y0);
++    box.z0 = Math.min(box.z0, n.z0);
++    box.x1 = Math.max(box.x1, n.x1);
++    box.y1 = Math.max(box.y1, n.y1);
++    box.z1 = Math.max(box.z1, n.z1);
++  }
++  const key = box.x1 - box.x0 > box.z1 - box.z0 ? 'x' : 'z';
++  nodes.sort((a,b) => a[key] - b[key]);
++  const mid = nodes.length >> 1;
++  box.left = tree(nodes.slice(0,mid));
++  box.right = tree(nodes.slice(mid));
++  return box;
++}
++
++// Slab clipping on the finite pilot-to-aircraft segment, excluding tangents.
++function crosses(x,y,z, dx,dy,dz, x0,x1,y0,y1,z0,z1) {
++  let lo = 0, hi = 1;
++  if (Math.abs(dx) < 1e-10) {
++    if (x <= x0 || x >= x1) return false;
++  } else {
++    const a = (x0-x)/dx, b = (x1-x)/dx;
++    lo = Math.max(lo, Math.min(a,b));
++    hi = Math.min(hi, Math.max(a,b));
++    if (lo >= hi) return false;
++  }
++  if (Math.abs(dy) < 1e-10) {
++    if (y <= y0 || y >= y1) return false;
++  } else {
++    const a = (y0-y)/dy, b = (y1-y)/dy;
++    lo = Math.max(lo, Math.min(a,b));
++    hi = Math.min(hi, Math.max(a,b));
++    if (lo >= hi) return false;
++  }
++  if (Math.abs(dz) < 1e-10) {
++    if (z <= z0 || z >= z1) return false;
++  } else {
++    const a = (z0-z)/dz, b = (z1-z)/dz;
++    lo = Math.max(lo, Math.min(a,b));
++    hi = Math.min(hi, Math.max(a,b));
++  }
++  return hi - lo > 1e-8;
++}
++
++function blocked(n,p,dx,dy,dz) {
++  if (!crosses(p.x,p.y,p.z, dx,dy,dz, n.x0,n.x1,n.y0,n.y1,n.z0,n.z1)) return false;
++  if (n.left) return blocked(n.left,p,dx,dy,dz) || blocked(n.right,p,dx,dy,dz);
++  const { c,s,hx,hy,hz } = n;
++  const x = p.x-n.x, z = p.z-n.z;
++  return crosses(c*x-s*z, p.y-n.y, s*x+c*z, c*dx-s*dz, dy, s*dx+c*dz,
++    -hx,hx, -hy,hy, -hz,hz);
++}
++
++export class VideoShadow {
++  constructor(colliders) {
++    this.root = tree((colliders ?? []).filter(structure).map(leaf));
++  }
++
++  between(pilot, pos) {
++    if (!this.root || !pilot || !pos) return false;
++    const dx = pos.x-pilot.x, dy = pos.y-pilot.y, dz = pos.z-pilot.z;
++    if (!Number.isFinite(dx+dy+dz) || dx*dx+dy*dy+dz*dz < .0001) return false;
++    return blocked(this.root,pilot,dx,dy,dz);
++  }
++}
+diff --git a/tests/browser/hd-snow.spec.js b/tests/browser/hd-snow.spec.js
+new file mode 100644
+--- /dev/null
++++ b/tests/browser/hd-snow.spec.js
+@@ -0,0 +1,53 @@
++import { test, expect } from '@playwright/test';
++import { readFile } from 'node:fs/promises';
++
++// Also runnable with --config=tests/browser, without a build or SITL host.
++if (process.env.FPV_CHROMIUM_PATH) test.use({launchOptions:{executablePath:process.env.FPV_CHROMIUM_PATH}});
++
++test('HDZero · плавная плотность цифровых помех и воспроизводимый кадр', async ({page}) => {
++  const code = await readFile(new URL('../../src/betaflight/digitalSnow.js', import.meta.url), 'utf8');
++  const result = await page.evaluate(async script => {
++    const url = URL.createObjectURL(new Blob([script], {type:'text/javascript'}));
++    const { hdPatterns, drawDigital } = await import(url);
++    URL.revokeObjectURL(url);
++    const source = document.createElement('canvas');
++    const w = source.width = 1280, h = source.height = 720;
++    const scene = source.getContext('2d');
++    scene.fillStyle = '#808080';
++    scene.fillRect(0, 0, w, h);
++    const ctx = source.cloneNode().getContext('2d', { willReadFrequently:true });
++    const patterns = hdPatterns(ctx);
++    function frame(damage, tick, lost = false) {
++      drawDigital(ctx, source, {damage, lost}, tick, patterns);
++      return new Uint32Array(ctx.getImageData(0, 0, w, h).data.buffer);
++    }
++    const clean = frame(0, 7);
++    const density = pixels => {
++      let count = 0;
++      for (let i = 0; i < pixels.length; i++) if (pixels[i] !== clean[i]) count++;
++      return count / pixels.length;
++    };
++    const coverage = Array.from({length:11}, (_, i) =>
++      (density(frame(i / 10, 7)) + density(frame(i / 10, 8)) + density(frame(i / 10, 9))) / 3);
++    const a = frame(.9, 7), b = frame(.9, 8), c = frame(.9, 7);
++    const lost = frame(1, 10, true);
++    return {
++      coverage, identical:a.every((p,i) => p === c[i]), moving:a.some((p,i) => p !== b[i]),
++      blank:lost[0] !== clean[0] && lost.every(p => p === lost[0]),
++    };
++  }, code);
++  const {coverage} = result;
++  console.log('HDZero · changed pixels (%)', coverage.map(c => (100*c).toFixed(2)).join(' '));
++  expect(coverage[0]).toBe(0);
++  expect(coverage[1]).toBeLessThan(.01);
++  expect(coverage[5]).toBeGreaterThan(.08);
++  expect(coverage[5]).toBeLessThan(.13);
++  expect(coverage[9]).toBeGreaterThan(.35);
++  expect(coverage[9]).toBeLessThan(.45);
++  expect(coverage[10]).toBeLessThan(.6);
++  for (let i = 1; i < coverage.length; i++) {
++    expect(coverage[i]).toBeGreaterThan(coverage[i - 1]);
++    expect(coverage[i] - coverage[i - 1]).toBeLessThan(.12);
++  }
++  expect(result).toMatchObject({identical:true, moving:true, blank:true});
++});
+diff --git a/tests/browser/savok-trials.spec.js b/tests/browser/savok-trials.spec.js
+--- a/tests/browser/savok-trials.spec.js
++++ b/tests/browser/savok-trials.spec.js
+@@ -92,10 +92,17 @@
+   await page.keyboard.press('Escape');
+   await expect(q('menu')).toBeVisible();
+   const reading = () => page.evaluate(()=>[window.__sim.timer.elapsed,window.__sim.quad.battery.fraction]);
+-  await page.waitForTimeout(600); // states sent before pause can still be in flight
++  // Wait for the final native pause packet as in savok.spec.js. Under a
++  // software GPU the pause menu may appear before the FC acknowledges it.
++  await page.waitForFunction(() => window.__sim.quad.fc?.running === false, null, {timeout:10000});
+   const freeze = await reading();
++  const screen = q('bf-osd');
++  await expect(screen).toHaveAttribute('data-video','hdzero');
++  await expect(screen).toHaveAttribute('width','1280');
++  await screen.evaluate(el => { window.pausedHdFrame = el.toDataURL(); });
+   await page.waitForTimeout(300);
+   expect(await reading()).toEqual(freeze);
++  expect(await screen.evaluate(el => window.pausedHdFrame === el.toDataURL())).toBe(true);
+   await page.keyboard.press('Escape');
+   await watchCounter();
+   const reset = await page.evaluate(()=>window.__sim.quad.osdReset);
+diff --git a/tests/unit/bf-video.test.js b/tests/unit/bf-video.test.js
+--- a/tests/unit/bf-video.test.js
++++ b/tests/unit/bf-video.test.js
+@@ -24,12 +24,14 @@
+   assert.ok(sample(.1, 16).damage < sample(.2, 9).damage);
+   for (let i=0; i<30; i++) assert.equal(sample(.3, 0).lost, false);
+   assert.equal(sample(.32, -5).lost, false);
+-  assert.equal(sample(.34, -5).lost, true);
+-  assert.equal(sample(1, 7).lost, true);
+-  assert.equal(sample(1.02, 12).lost, true);
+-  assert.equal(sample(1.06, 15).lost, true);
+-  assert.equal(sample(1.07, 15).lost, false);
+-  assert.equal(d.sample({present:false},1.08).lost, true);
++  assert.equal(sample(.34, -5).lost, false); // 40 ms is a fade, not a blackout
++  for (let i=18; i<=68; i++) sample(i/50,-5);
++  assert.equal(sample(1.38, -5).lost, true);
++  assert.equal(sample(1.4, 4).lost, true);
++  assert.equal(sample(1.6, 12).lost, true);
++  assert.equal(sample(1.64, 15).lost, true);
++  assert.equal(sample(1.65, 15).lost, false);
++  assert.equal(d.sample({present:false},1.66).lost, true);
+   assert.equal(sample(0, 30).lost, false);
+   assert.equal(sample(.1, NaN).lost, true);
+   d.reset();
+diff --git a/tests/unit/hd-link.test.js b/tests/unit/hd-link.test.js
+new file mode 100644
+--- /dev/null
++++ b/tests/unit/hd-link.test.js
+@@ -0,0 +1,132 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { DigitalReceiver, videoDamage } from '../../src/betaflight/videoReceiver.js';
++import { VideoShadow } from '../../src/betaflight/videoShadow.js';
++import { FirmwareOsd } from '../../src/betaflight/osd.js';
++import { FacadeEcho } from '../../src/betaflight/echo.js';
++
++const pilot = {x:0, y:1.7, z:0};
++const wall = {x:0, y:5, z:-45, hx:10, hy:5, hz:4};
++const signal = snrDb => ({present:true, snrDb});
++const at = (z, x = 0, y = 3) => ({x,y,z});
++
++test('OFS trace · no flash from the 20 ms notch at 500 m', () => {
++  // 27 consecutive virtual samples, 20 ms apart, VOID / seed 42, launch
++  // at [500,0,-3] NED in a flat scene. ELRS LQ was 100 throughout this trace.
++  const trace = [16.8,17.1,16.1,16.9,15.1,14,15,16,15.3,12.6,13.3,7.6,12.8,
++    13.7,11.8,13.1,10.8,14.9,16.4,17,14.5,11,14.1,10.8,14.8,10.1,15.1];
++  const d = new DigitalReceiver();
++  let prev;
++  for (const [i,s] of trace.entries()) {
++    const {lost,damage} = d.sample(signal(s), i/50);
++    assert.equal(lost,false);
++    assert.ok(damage > 0 && damage < .65);
++    if (i) assert.ok(Math.abs(damage-prev) < .07);
++    prev = damage;
++  }
++});
++
++test('open air · gradual over distance even in steady state, not just a timer', () => {
++  // Side-on, omni selected. Separate OFS reference samples at 0.10 s,
++  // linearly interpolated between points for a repeatable synthetic traverse.
++  const anchors = [[100,24.01],[150,21.36],[200,17.85],[300,15.78],
++    [400,13.52],[500,11.39],[600,9.56],[700,8],[800,6.66],[900,5.49],
++    [1000,4.46],[1200,3.34],[1500,1.25]];
++  assert.equal(videoDamage(24.01),0);
++  assert.ok(videoDamage(17.85) > .1 && videoDamage(17.85) < .25);
++  assert.ok(videoDamage(11.39) > .5 && videoDamage(11.39) < .65);
++  assert.ok(videoDamage(6.66) > .8);
++  for (const speed of [5, 25, 50]) {
++    const rx = new DigitalReceiver();
++    let j = 0, prev = 0, light, heavy, black;
++    for (let i=0; i<=1400*50/speed; i++) {
++      const m = 100+i*speed/50;
++      while (anchors[j+1][0] < m) j++;
++      const [x,a] = anchors[j], [y,b] = anchors[j+1];
++      const out = rx.sample(signal(a+(b-a)*(m-x)/(y-x)), i/50);
++      if (out.damage > .1) light ??= m;
++      if (out.damage > .8) heavy ??= m;
++      if (out.lost) { black = m; break; }
++      assert.ok(out.damage >= prev-1e-8 && out.damage-prev < .01);
++      prev = out.damage;
++    }
++    assert.ok(heavy-light > 450);
++    assert.ok(black-heavy > 300);
++  }
++});
++
++test('only actual obstruction on the finite 3D segment selects the short response', () => {
++  const sh = new VideoShadow([wall, {...wall,x:26}, {...wall,x:45}, {...wall,x:76}]);
++  assert.ok(sh.between(pilot,at(-300)));
++  assert.ok(!sh.between(pilot,at(-39))); // in front of wall
++  assert.ok(!sh.between(pilot,at(-50,0,20))); // over roof
++  assert.ok(!sh.between(pilot,at(-50,-18))); // beside wall
++  assert.ok(!sh.between(pilot,at(60)));
++  assert.ok(!sh.between(null,at(-70)));
++  assert.ok(!new VideoShadow([{...wall,hz:.045}]).between(pilot,at(-300)));
++  const rotated = new VideoShadow([{...wall,hz:.1,yaw:Math.PI/4}]);
++  assert.ok(rotated.between(pilot,at(-80)));
++  assert.ok(!rotated.between(at(0,6),at(-44,6))); // AABB hit, misses oriented wall
++});
++
++test('real OSD sampling · dark within 200 ms behind a building, no forced loss behind cover', () => {
++  const osd = Object.create(FirmwareOsd.prototype);
++  osd.digital = new DigitalReceiver();
++  osd.shadow = new VideoShadow([wall]);
++  osd.facades = new FacadeEcho([wall]);
++  osd.facades.reset({x:0,z:0});
++  function step(i,snrDb,pos) {
++    osd.sample({video:signal(snrDb),timeS:i/50, vtx:{freqMhz:5658}},pos);
++    return osd.link;
++  }
++  for (let i=0;i<20;i++) assert.equal(step(i,19.51,at(-300)).lost,false);
++  assert.equal(step(20,-.99,at(-300)).lost,false);
++  for (let i=21;i<30;i++) step(i,-.99,at(-300));
++  assert.equal(osd.link.lost,true);
++  for (let i=30;i<42;i++) step(i,19.51,at(-300,-100));
++  assert.equal(osd.link.lost,false);
++  osd.facades.reset({x:-130,z:0}); // same aircraft, new launch site
++  for (let i=42;i<52;i++) assert.equal(step(i,-.99,at(-300)).lost,false);
++});
++
++test('video independent of radio · isolated fades, pause, recovery and replay', () => {
++  for (const hz of [25,50,60,120]) {
++    const rx = new DigitalReceiver();
++    const sample = (i,s) => rx.sample({...signal(s),linkUp:false},i/hz);
++    sample(0,20);
++    const hold = sample(1,-40);
++    for (let i=0; i<500; i++) assert.deepEqual(sample(1,-40),hold);
++    assert.ok(!hold.lost && hold.damage < .28);
++    let at;
++    for (let i=2; i<hz*2; i++) if (sample(i,-40).lost) at ??= i/hz;
++    assert.ok(at >= .85 && at <= 1.1);
++    assert.equal(sample(hz*2,4.9).lost,true);
++    for (let i=1;i<=hz;i++) sample(2*hz+i,18);
++    assert.equal(sample(3*hz,18).lost,false);
++    assert.deepEqual(sample(0,30),{lost:false,damage:0});
++    assert.equal(rx.sample({present:false,snrDb:30},1).lost,true);
++  }
++});
++
++test('isolated peaks cannot hold lock in a deep fade or prevent reacquisition', () => {
++  for (const hz of [25,50,120,240]) {
++    const rx = new DigitalReceiver();
++    let out = rx.sample(signal(25),0);
++    for (let i=1;i<=2*hz;i++) {
++      out = rx.sample(signal(i%Math.round(hz/4) === 0 ? 6 : -4),i/hz);
++    }
++    assert.equal(out.lost,true);
++    for (let i=1;i<=hz;i++) out = rx.sample(signal(i%5 === 0 ? 4.5 : 22.5),2+i/hz);
++    assert.equal(out.lost,false);
++  }
++});
++
++test('exit from a partial shadow clears quickly regardless of sample cadence', () => {
++  for (const hz of [25,50,120,240]) {
++    const rx = new DigitalReceiver();
++    rx.sample(signal(7),0,0,true);
++    let out;
++    for (let i=1;i<=Math.ceil(hz*.2);i++) out = rx.sample(signal(25),i/hz);
++    assert.ok(!out.lost && out.damage < .02);
++  }
++});
+diff --git a/tests/video-link/range.mjs b/tests/video-link/range.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/video-link/range.mjs
+@@ -0,0 +1,69 @@
++// Repeatable software-only sampling. Independent 3 m starts in a disposable
++// OFS session, not a measured flight path or a real-world range prediction.
++import assert from 'node:assert/strict';
++import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
++import { join } from 'node:path';
++import { Engine } from '../../tools/betaflight/engine.mjs';
++import { assertInstalled } from '../../tools/betaflight/paths.mjs';
++import { prepareQuad } from '../../tools/betaflight/profiles.mjs';
++import { prepareWorld } from '../../tools/betaflight/world.mjs';
++import { DigitalReceiver } from '../../src/betaflight/videoReceiver.js';
++import { VideoShadow } from '../../src/betaflight/videoShadow.js';
++
++const paths = assertInstalled();
++const data = await mkdtemp(join(paths.root, '.video-range-'));
++const engine = new Engine({...paths,data});
++const dir = join(data,'models','void');
++const wall = { x:0,y:5,z:-45,hx:10,hy:5,hz:4,yaw:0 };
++const pilot = { x:0,y:1.7,z:0 };
++const base = { spawn:[0,0,0,0], groundOffset:0, boxes:[], grid:null };
++try {
++  await engine.connect();
++  await mkdir(dir,{recursive:true});
++  const quadPath = await prepareQuad({dir,ofs:paths.ofs,droneId:'void'});
++  const model = await readFile(quadPath,'utf8');
++  assert.match(model,/^position_ned_m = /m);
++  async function measure(metres, cover = false) {
++    const boxes = cover ? [Object.values(wall)] : [];
++    const worldPath = await prepareWorld({dir,data:{...base,boxes}});
++    const shadow = new VideoShadow(cover ? [wall] : []);
++    const rx = new DigitalReceiver();
++    await writeFile(quadPath,model.replace(/^position_ned_m = .*/m,
++      'position_ned_m = '+JSON.stringify([metres,0,-3])));
++    await engine.call('load',{quadPath,worldPath,mode:1,seed:42,keepAlive:true},60000);
++    engine.loaded = true;
++    const trace = [];
++    let jump = 0, prev;
++    for (let i=0;i<27;i++) {
++      const state = await engine.call('run',{seconds:.02});
++      const p = state.positionNedM;
++      const hidden = shadow.between(pilot,{x:p.y,y:-p.z,z:-p.x});
++      assert.equal(hidden,cover);
++      const frame = rx.sample(state.video,state.timeS,0,hidden);
++      assert.ok(state.video.present && Number.isFinite(state.video.snrDb));
++      if (!cover) {
++        assert.ok(!frame.lost && state.radio.linkUp);
++        if (prev) jump = Math.max(jump,Math.abs(frame.damage-prev.damage));
++      }
++      trace.push(state.video.snrDb);
++      prev = frame;
++    }
++    await engine.call('unload');
++    engine.loaded = false;
++    console.log(cover?'За зданием':'Открыто',metres,'м · SNR на 0,10 с',trace[4].toFixed(2),
++      'дБ',cover?'':'· макс. шаг '+(jump*100).toFixed(2)+' п.п.');
++    if (!cover) assert.ok(jump < .12);
++    return trace[4];
++  }
++  const near = await measure(100);
++  const mid = await measure(300);
++  const far = await measure(500);
++  const behind = await measure(300,true);
++  assert.ok(near > mid && mid > far && mid - behind > 10);
++} finally {
++  await engine.close();
++  if (engine.child?.pid && engine.child.exitCode == null && !engine.child.signalCode) {
++    throw new Error('Временный профиль занят · '+data);
++  }
++  await rm(data,{recursive:true,force:true});
++}
+diff --git a/tests/video-link/verify.mjs b/tests/video-link/verify.mjs
+--- a/tests/video-link/verify.mjs
++++ b/tests/video-link/verify.mjs
+@@ -23,7 +23,8 @@
+     const rx = new DigitalReceiver();
+     const phase = async label => {
+       let state, lost;
+-      for (let t = 0; t < 12; t++) {
++      const samples = hd ? 70 : 12; // Includes open-air envelope and lock timers.
++      for (let t = 0; t < samples; t++) {
+         state = await run(.02);
+         assert.ok(state.radio.linkUp && state.motorCmd.every(m => m > 0),
+           'Video changed ELRS or caused disarm');

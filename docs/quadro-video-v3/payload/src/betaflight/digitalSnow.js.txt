@@ -1,0 +1,90 @@
+// A full-frame sprinkle plus small, independently positioned clouds of
+// corrupt samples. Generate once. No game framebuffer readback or blur.
+const W = 1280, H = 720;
+const SW = 224, SH = 126, COLS = 8, TILES = COLS * 6;
+const ink = [
+  [255,255,255], [246,249,255], [224,241,247], [255,255,255],
+  [16,22,32], [40,35,46], [112,221,241], [237,137,186],
+  [141,227,144], [255,223,131], [165,169,241], [249,253,255],
+];
+
+function random(seed) {
+  return () => {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    return (seed >>> 0) / 4294967296;
+  };
+}
+
+function texture(clouds) {
+  const tile = document.createElement('canvas');
+  const w = tile.width = clouds ? SW * COLS : W;
+  const h = tile.height = clouds ? SH * TILES / COLS : H;
+  const ctx = tile.getContext('2d');
+  const pixels = ctx.createImageData(w, h);
+  const next = random(clouds ? 7251 : 8349);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      // Feather the density, never the individual, hard-edged pixels.
+      const u = (x % SW + .5) * 2 / SW - 1;
+      const v = (y % SH + .5) * 2 / SH - 1;
+      // Overlap wide packets with irregular rows of errors. A hard radial
+      // cutoff here would leave conspicuous circles on grass and sky.
+      const taper = (1 - u*u) * (1 - v*v);
+      if (next() >= (clouds ? .082 * taper : .0016)) continue;
+      const rgb = ink[Math.floor(next() * ink.length)];
+      const dx = next() < .32 && x % SW < SW - 1 ? 1 : 0;
+      const dy = next() < .18 && y % SH < SH - 1 ? 1 : 0;
+      for (let j = 0; j <= dy; j++) for (let i = 0; i <= dx; i++) {
+        const p = ((y + j) * w + x + i) * 4;
+        pixels.data.set(rgb, p);
+        pixels.data[p + 3] = 255;
+      }
+    }
+  }
+  ctx.putImageData(pixels, 0, 0);
+  return tile;
+}
+
+export function hdPatterns() {
+  return [texture(false), texture(true)];
+}
+
+export function drawDigital(ctx, source, reception, tick, patterns) {
+  const { width, height } = source;
+  if (reception.lost) {
+    ctx.fillStyle = '#090b10';
+    ctx.fillRect(0, 0, width, height);
+    return;
+  }
+  ctx.drawImage(source, 0, 0);
+  const a = Math.min(1, reception.damage);
+  if (!(a > 0)) return;
+  const [specks, atlas] = patterns;
+  const next = random(Math.imul(tick + 1, 0x9e3779b1));
+  const x = Math.floor(next() * W), y = Math.floor(next() * H);
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(-x, -y);
+  ctx.globalAlpha = Math.min(1, a * 8);
+  ctx.drawImage(specks, 0, 0);
+  ctx.drawImage(specks, W, 0);
+  ctx.drawImage(specks, 0, H);
+  ctx.drawImage(specks, W, H);
+  ctx.restore();
+
+  // Extending cloud centres beyond the edges avoids a clean border.
+  // Stable prefixes make changing the damage add or remove errors locally.
+  const count = 475 * a ** 2.5;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  for (let i = 0; i < count; i++) {
+    const n = Math.floor(next() * TILES);
+    const left = Math.floor(next() * (width + SW)) - SW;
+    const top = Math.floor(next() * (height + SH)) - SH;
+    if (i + 1 > count) ctx.globalAlpha = count - i;
+    ctx.drawImage(atlas, n % COLS * SW, Math.floor(n / COLS) * SH, SW, SH, left, top, SW, SH);
+  }
+  ctx.restore();
+}

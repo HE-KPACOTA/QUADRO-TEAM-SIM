@@ -1,0 +1,57 @@
+<div class="ws-body">
+<main>
+<header>
+<div class="brand">
+<div class="qmark"><img width="52" height="52" alt=""><span>QUADRO.TEAM <em>SIM</em></span></div>
+<h1 class="title">Мастерская <span>PRO</span></h1><button data-act="help" class="plain" id="help" title="Возможности и клавиши" aria-label="Справка">?</button></div>
+<nav>
+<button data-act="catalog"><i data-i="grid"></i>Каталог</button>
+<button data-act="add" class="outline"><i data-i="plus"></i>Своя деталь</button>
+<button data-act="blank"><i data-i="plus"></i>С нуля</button>
+<button data-act="saved"><i data-i="library"></i>Мои сборки <b id="num">0</b></button>
+<button data-act="base">Модели</button>
+<button data-act="hangar" class="back"><i data-i="back"></i>Ангар <kbd>Esc</kbd></button>
+</nav>
+</header>
+<div id="bar" aria-label="Инструменты"></div>
+<div id="workspace">
+<section id="bench" aria-label="Монтаж проводов"></section>
+<aside id="left">
+<div class="between"><h2><i data-i="layers"></i>Состав</h2><b id="count"></b></div><div id="progress"></div>
+<div id="slots"></div><div id="after"></div>
+</aside>
+<section id="mid">
+<div id="stage">
+<div class="stage-head">
+<div class="model-text"><button id="title" data-act="base"></button><span id="spec"></span></div>
+<div class="switch" id="style"><button data-view="whole" aria-pressed="true"><i data-i="box"></i>В сборе</button><button data-view="split"><i data-i="layers"></i>По деталям</button><button data-view="isolate" aria-pressed="false" title="Рассмотреть выбранную деталь отдельно"><i data-i="scan"></i>Деталь</button></div>
+</div>
+<div id="host">
+<img alt="Фото заводской модели" id="still">
+<canvas id="model" tabindex="0" aria-label="Вращайте дрон мышью или стрелками. Нажмите на деталь, чтобы заменить её."></canvas>
+<div id="pointer" hidden><svg width="100%" height="100%"><path id="lead" fill="none" stroke="#dd0b21" stroke-width="1.25"/><circle id="pin" r="5" stroke="white" stroke-width="2" fill="#e90720"/></svg><b id="tag"></b></div>
+</div>
+<div id="hud"></div><div class="tools">
+<button data-act="fpv"><i data-i="lens"></i>Вид FPV</button>
+<button data-act="full" class="bigView" aria-label="Развернуть модель" title="Развернуть или свернуть модель (F)"><i data-i="expand"></i></button><span id="hint"></span><button data-act="night" id="night"></button>
+<div class="group">
+<button data-view="top" title="Вид сверху" aria-label="Вид сверху"><i data-i="top"></i></button>
+<button data-view="out" title="Отдалить" aria-label="Отдалить"><i data-i="minus"></i></button>
+<button data-view="in" title="Приблизить" aria-label="Приблизить"><i data-i="plus"></i></button>
+<button data-view="home" title="Исходный ракурс" aria-label="Исходный ракурс"><i data-i="home"></i></button>
+</div>
+</div>
+</div>
+<div id="stats"></div><div id="tester"></div>
+</section>
+<aside id="right"></aside>
+</div>
+<footer><div id="state" aria-live="polite"></div><div class="foot-actions">
+<button id="undo" data-act="undo" title="Отменить последнее изменение" aria-label="Отменить последнее изменение"><i data-i="undo"></i></button>
+<button id="redo" data-act="redo" title="Повторить изменение" aria-label="Повторить изменение"><i data-i="redo"></i></button><button id="history" data-act="history" title="История изменений" aria-label="История"><i data-i="clock"></i></button><button id="compare" data-act="compare"><i data-i="cmp"></i>Сравнить</button>
+<button id="save" class="primary" data-act="save"></button></div></footer>
+</main>
+<dialog id="dialog"></dialog>
+<div id="toast" role="status" hidden></div>
+<div id="demo">QUADRO.TEAM SIM <span> / </span> Пайка · Мастерская 4.0 &nbsp; · &nbsp; Betaflight SITL</div>
+</div>

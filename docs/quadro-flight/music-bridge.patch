@@ -1,0 +1,43 @@
+diff --git a/src/start.js b/src/start.js
+--- a/src/start.js
++++ b/src/start.js
+@@ -1,5 +1,5 @@
+-import { installMenuMusic } from './menu-music/music.js'; // QUADRO-MENU-MUSIC
+ import { installOSD } from './osd/editor.js'; // QUADRO-OSD
++import { installMusic } from './music/music.js';
+ import { config } from './config.js';
+ import { loadSettings } from './ui/Menu.js';
+ import { mountMainMenu } from './ui/MainMenu.js';
+@@ -7,13 +7,23 @@
+ 
+ loadSettings(config);
+ 
+-mountMainMenu(config, async () => {
++mountMainMenu(config, async choice => {
+   // AudioContext needs the original user gesture, including in Safari.
+   const audio = new AudioEngine(config);
+   try {
+     audio.start();
++    let session;
++    if (choice.doc) {
++      try {
++        const { prepareSession } = await import('./flight/session.js');
++        session = await prepareSession(choice, config);
++      } catch (cause) {
++        const reason = ['blocked','submerged','edge'].includes(cause?.code) ? cause.code : 'models';
++        throw Object.assign(new Error('Map loading failed', {cause}), { mapError:reason });
++      }
++    }
+     const { startFlight } = await import('./main.js');
+-    startFlight(audio);
++    startFlight(audio, session);
+   } catch (error) {
+     await audio.ctx?.close().catch(() => {});
+     throw error;
+@@ -21,5 +31,4 @@
+ });
+ 
+ installOSD(); // QUADRO-OSD
+-
+-installMenuMusic(); // QUADRO-MENU-MUSIC
++installMusic(); // QUADRO-FLIGHT-LEGACY

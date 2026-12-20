@@ -1,0 +1,556 @@
+{
+  "format": "quadro-hangar/8",
+  "files": [
+    {
+      "name": "map-editor/src/race/guides.js",
+      "before": "d86baa9ebbaf7fa2c493850ff909575d4b34fad063c6298d1474d81de3e2b192",
+      "after": "faa759b766ac28c73c185a1241832055622d6adc7b3d122abc2fab3346549fe1",
+      "mode": 420
+    },
+    {
+      "name": "quadro-hangar-v8.html",
+      "before": null,
+      "after": "c960db21b4a250b06af954d199ce9d075dd466b701cb11776725e1b5bf221b5c",
+      "mode": 420
+    },
+    {
+      "name": "src/betaflight/flight.js",
+      "before": "d461972bdc66fc19dd73a004f6b61375f5b5f6f0d96e2da291036e268695dfb4",
+      "after": "4bfb2d3ab44cf53e508821d04cf73d57cd075062922ef2b5909123f043bd115a",
+      "mode": 420
+    },
+    {
+      "name": "src/betaflight/hangarLink.js",
+      "before": null,
+      "after": "1b32596789b847f3988b83ad4e049be005c38fc20e73c5e998921f16489218b1",
+      "mode": 420
+    },
+    {
+      "name": "src/betaflight/osd.js",
+      "before": "578672e222cd27a13a56f800889c861b3843fc96039fa42fce27470ac1a601dd",
+      "after": "6120e3b1b5d28f770c016227646c25aa882dfeb46059b60ee3f3859c1a40e4df",
+      "mode": 420
+    },
+    {
+      "name": "src/betaflight/pilot.js",
+      "before": "3e4b67146fc48fb5bd830aba150c2dc16eb249b0d0a2ebcac42549784dbdd98e",
+      "after": "4b01a84ea7fcbb42a6ac3ccf0df3b08aecedbe5731ce4ee103cfd125bdc79d79",
+      "mode": 420
+    },
+    {
+      "name": "src/cameras/CameraRig.js",
+      "before": "c362d1049a8c4523dc02a8199ebddd734b43eee2f82d59cd897b190ec7d1c984",
+      "after": "78c2e4a8dbf14dccacceb0bc0a7524edd7a2600eb4a667afaf1bc8ccd349a8cb",
+      "mode": 420
+    },
+    {
+      "name": "src/cameras/TrueLens.js",
+      "before": null,
+      "after": "14f3811b060b04ef9fb61f57a59d027a30c9374b0cabca7e3d6a04482e0c9e5f",
+      "mode": 420
+    },
+    {
+      "name": "src/drone/DroneModel.js",
+      "before": "500d33b0f557991b9c81d2cf258e105b72a14f7adfc56cd2d600b60c2e6329ea",
+      "after": "6f5ae7b8f9c331a5410a09dc65591734be645d66d294b815364df2f613deaf20",
+      "mode": 420
+    },
+    {
+      "name": "src/drone/hangarBlades.js",
+      "before": null,
+      "after": "1f797f1a2bea43f63678eb8d2a0364624b05160523c85d26037bd0fd48d4289c",
+      "mode": 420
+    },
+    {
+      "name": "src/drone/hangarPlume.js",
+      "before": null,
+      "after": "2c47bcca96a9005d1816f0a1c5abe42918b720b2df9662b011781224c643143d",
+      "mode": 420
+    },
+    {
+      "name": "src/fleet/garage.css",
+      "before": "2cc05018e59e2537aa9cf2238d221940083076cacd93d3292b907273614439cb",
+      "after": "954eb6fbbd6dfa9c4f9c362dbe0e9ad9f99202f2e728e49b60bce4690a3a4d67",
+      "mode": 420
+    },
+    {
+      "name": "src/fleet/garage.js",
+      "before": "976a32a32cfae26156f8e337cacf155e3ca58e797df48b639518d4aa35c06620",
+      "after": "31e944b71545cb5659225b38eaad88c2a5e302897318179075938187d96ca4d1",
+      "mode": 420
+    },
+    {
+      "name": "src/flight/picker.js",
+      "before": "1b3155a87f2fdd328f5660855392fdb0deea8f30bdca5c3efad49c22accbbc61",
+      "after": "47808cb06e7b10a91b9b2f07de0429f334f156f96cc59133c2a2165d41a9025c",
+      "mode": 420
+    },
+    {
+      "name": "src/hangar/contract.js",
+      "before": null,
+      "after": "3176de12165ad6dbfed80a0b4b9925fda53f1312c19a9cab2c5d61fb051fc21c",
+      "mode": 420
+    },
+    {
+      "name": "src/hangar/desktop.js",
+      "before": null,
+      "after": "0dec974a5daa3080d553c72bac26f6f91da744abb745a74bcd0298be7caafdb6",
+      "mode": 420
+    },
+    {
+      "name": "src/hangar/host.css",
+      "before": null,
+      "after": "da6c623d561d7bad177d114f7694d6cf86dfda2ca61f24edd23d4004c9d18891",
+      "mode": 420
+    },
+    {
+      "name": "src/hangar/host.js",
+      "before": null,
+      "after": "fd5aba47420345c523b8743f5c34c036587eeb3c7237cae3d9baf3642e9ff879",
+      "mode": 420
+    },
+    {
+      "name": "src/hangar/record.js",
+      "before": null,
+      "after": "640038ba9a9bb3911cdadf9d384f2a00d308abbc2b675b2aa75760ecc3471dfa",
+      "mode": 420
+    },
+    {
+      "name": "src/main.js",
+      "before": "455ac057e17239fbceffcbda52b569c3db46743367724c6d54e94f286ecdb8f4",
+      "after": "665e49cce11fd24a63a9bf53d233af4f2b17bf77941e0b7ddcc115524dc45b4b",
+      "mode": 420
+    },
+    {
+      "name": "src/render/FPVPass.js",
+      "before": "d2c4bdf629194bf89f9231b4361a440f54285a793be3f0f08b1f87333895ce1e",
+      "after": "16c8b08072ec460d4cfa43f13c29613b4cc9aafeb71f0a0772ab64a6c960a20c",
+      "mode": 420
+    },
+    {
+      "name": "src/render/LensScenePass.js",
+      "before": null,
+      "after": "9d6e12b0b75af8e2c8b100eea4ee8d312e54099c7411032dae01590c96f9f5e8",
+      "mode": 420
+    },
+    {
+      "name": "src/render/LensShader.js",
+      "before": null,
+      "after": "46337560cbba10b8e795e0112d8f2d4387d976ea82b0af9eccb7e858c07566df",
+      "mode": 420
+    },
+    {
+      "name": "src/render/Renderer.js",
+      "before": "6d34745550a0d68395ad14d3b4a45604fc389a01c51809421b5914eccf1be956",
+      "after": "81a2fbd5c3fc794de1d0a87f3a21a4e029e43a7764f51779b6f53fbba468742e",
+      "mode": 420
+    },
+    {
+      "name": "src/ui/MainMenu.js",
+      "before": "4685c516639e7ecc974eaef9fad9d3ddbefcbfddca523b80a5ed72e5999e9645",
+      "after": "c3d7cc487a2d6debd49f7f70fd31b668de658858f35cc97fa8aea8f7fd1fcffa",
+      "mode": 420
+    },
+    {
+      "name": "src/ui/Menu.js",
+      "before": "eab6544fe624001745ef83a53bc7f157f219012095b30d3d2734837ee77e9e34",
+      "after": "53d3db19cb933e2ca09d02ec60fa560509258b48c90fbae45419f0f5aca7b12b",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/accessory-view.js",
+      "before": "c85dd92f437f0968d8859faee5dc5ac80b9c1da2041c9ae0e9f7477a43dcb7e7",
+      "after": "10c89186ab2844fee84e4e252abe528a4dff53c3e18ff034d8a9b8e12ef43be1",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/assembled.js",
+      "before": "8df48205e702cfb660205a7f857c5f843938f2e91633a1907f2b4208d9ec7012",
+      "after": "312e35c9322d7831e186107a371448b996e11dca868152a08238d3949a3c8f70",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/aux-mesh.js",
+      "before": "c6de26a2d3a5e0d96dde5fabf2ca8a97cecf7c44434336c16670bc8500c5dac7",
+      "after": "77c69d42f8918dfa75dd6a147c5468aafd3a54544e9c495757cf669146cf6f46",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/bill.js",
+      "before": "ba2e2147c5399c772ffaca8f9b163a9c0b97bd50f715b9830bdb552779e3c5d1",
+      "after": "11c768e6a43e58ebcd06080d4c27d47762eaab6a0b10f6b55d8b4ae3c0707d3a",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/catalog-mesh.js",
+      "before": "304d9ebbd16c87c27a4368f8937d1fe3eacd1b8d113748314b0fec55042a9276",
+      "after": "b67b5b7a8d6b8fa4756629a6b66835f5dcca90e31f96d470fff6290c4cdc59aa",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/contract.js",
+      "before": "a55c69072a600ce0a42862d9377786fe586e576497f74945520fda78faceef0f",
+      "after": "20d1ce6173e90562cb5a1a91c564808bef8ddc0c95de86b11e43ccdec85cb360",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/cut-equipment.js",
+      "before": null,
+      "after": "20f9174a7fc4b954ce1b83c88e1b94bddd994be432f4f9a831c225642ae8c35d",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/cut-frame.js",
+      "before": null,
+      "after": "70bbee9061595b6c313bc537ed3147b78d414417e141bdf9b8a585b70911f78d",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/cut-mesh.js",
+      "before": null,
+      "after": "3d4ec3d999d9cc155d19b4030c6aefbbc074730a8dc5b04c121fc9e31602a5ff",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/data.js",
+      "before": "c506c6d840ee6f880352896efc9c2cdcbc8cd1f6de0a9e598a917aaa55cfd96d",
+      "after": "b0970180b416cb0f995cb7a8096efbff1bed76ded3aa8f94b6245edc0d0a903f",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/engineering.js",
+      "before": "e2de1e628b4d666579185a02bd5da9686f8050127c36ad05d5ecdd29a111406e",
+      "after": "d91c93f06f0c3e38d3412a9c5e843638f48a858483c1d07cc98b740340e3ef8e",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/exchange.js",
+      "before": "a54e2a5711540b57f36cc8cfa8fa7ac8c3819aeba6b9462dd2610ea2f8ce6d55",
+      "after": "1ef1690d1a05516e22e8967b381792745ced6beae3f24ba3b98fc60f206f65b9",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/lab.js",
+      "before": "4f93b1e95d2caab0898b6c17b8dd52e0255d3c8fe9f76c856467fbf626a17521",
+      "after": "495528f68e0064709df3a1c344d6e943ccc96a935c1bd5f1405e6a8b0b0f9fe2",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/loom-contacts.js",
+      "before": "2fc245946382f2f2962f890b1265941c40ebab182d629324b6c6e96648d112da",
+      "after": "bd347175efa39162f1bf0515a535505b9f8b1921395ab7b3c7d5aa6d3f27e793",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/ortho.js",
+      "before": null,
+      "after": "9b389fb2c4d0784c95980fa679bcf7dd23053cdd62a827e7d3e700df0b68d73f",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/panels.js",
+      "before": "05e8d32ecca6e8ef01b77c09681a9b3777d66c027117011e2fcc588e247e0f70",
+      "after": "fae03e4f48baac7929475e3c6e7230230f40522a5f6623ace6b48d1d9a8731ef",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/trim.js",
+      "before": "48475dd02e303a84e60b95a79217db353c8bd2f6aa524652840421eeec88184c",
+      "after": "0a10b1b11f0596408bcc8930e257f022449c29f5d8e457cdb4cc43dd7e8b8a09",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/view.js",
+      "before": "00803e8129d02f7ae24ad88763e37b0fa0fa522d7b2ebefe5778463ace5095da",
+      "after": "672d9fe74109b9db129a9051c35848de9551e3415d776210c3a3ff7d67aee648",
+      "mode": 420
+    },
+    {
+      "name": "src/workshop/wiring.js",
+      "before": "a08935e734c8c8e38401db809b34f654a362a231d4ac63fec340474af6f0be73",
+      "after": "d35defba8d51b4fd603e2bc4d0a1d7b565d2f35c8378d9f2627de98722f77110",
+      "mode": 420
+    },
+    {
+      "name": "tests/browser/hangar-pro.spec.js",
+      "before": null,
+      "after": "7d1256603fe0e0f085f40a2a4f27f6ac0580a6c37ee213791811166d03ae575e",
+      "mode": 420
+    },
+    {
+      "name": "tests/unit/hangar-cad.test.js",
+      "before": null,
+      "after": "5f6663d7934180086b08692d832ddd45c20c3f899e770dcf7786e2d003acd24f",
+      "mode": 420
+    },
+    {
+      "name": "tests/unit/hangar-damage.test.js",
+      "before": null,
+      "after": "1a05cb24a524fee3a0556fa099ce789c2511a3343dacd7bc3b01b3962b444b87",
+      "mode": 420
+    },
+    {
+      "name": "tests/unit/hangar-fx.test.js",
+      "before": null,
+      "after": "0b04f5deca1beaeac0734cf482d74f70b2e3762b0c1062c50cd5c3dd478c73f7",
+      "mode": 420
+    },
+    {
+      "name": "tests/unit/hangar-lens.test.js",
+      "before": null,
+      "after": "7c047bc5d627e197fdfd58a9494d4053dc5792dd6c12d7279f3f1617b753c981",
+      "mode": 420
+    },
+    {
+      "name": "tests/unit/hangar-link.test.js",
+      "before": null,
+      "after": "aae2cf48ae76aee26108d2b0784aada9616b44d4abb0d78025b5b223a0e02258",
+      "mode": 420
+    },
+    {
+      "name": "tests/unit/hangar-record.test.js",
+      "before": null,
+      "after": "203fee443f45986ac572ab2c7a758a6650a7f6bd7758dd95cf4a9be2c16cd4d1",
+      "mode": 420
+    },
+    {
+      "name": "tests/video-link/hangar-live.mjs",
+      "before": null,
+      "after": "ab6954bca0abc1889b761aee40e77a8b7911647215443beb3faabdc93ed11d37",
+      "mode": 420
+    },
+    {
+      "name": "tools/betaflight/bridge.mjs",
+      "before": "c65486b9c1aa14fc279fc01620bb7a38a110f24269d8da2ea8ffb7d0338b1047",
+      "after": "6c1ea40adf224d61b45f6dd082ccbe22a9388d39441b1ef855226da1f81370ef",
+      "mode": 420
+    },
+    {
+      "name": "tools/betaflight/damage.mjs",
+      "before": null,
+      "after": "f4d678fff757a317793cb11a4bed79eddbba117805f69cbe1f17d03f00c33503",
+      "mode": 420
+    },
+    {
+      "name": "tools/betaflight/engine.mjs",
+      "before": "baa4e6404c520eb32c1674ee24a18183eb6efb5edec0406d3081f3f6d63a7672",
+      "after": "190e3ab89b3c4a9ff5987cc521ae948664680d6ecae0395560bd06c31b09b842",
+      "mode": 420
+    },
+    {
+      "name": "tools/betaflight/profiles.mjs",
+      "before": "ec225b30076c441bd6f2814757e4f596ee95885f33252f1c7ee9c93f44a3cdd8",
+      "after": "40f0403406bb737720eeb331135bd3d1d536f80015e229417098a508388d56df",
+      "mode": 420
+    },
+    {
+      "name": "vite.config.js",
+      "before": "c99f618414788a3438f600b8e79a5cfa123ea23712229ed0202f37d0ed6c0ee8",
+      "after": "7c1e5539e18d317b332e004281b64900da8ca7961bcdd4845cc69b4e7606fd6b",
+      "mode": 420
+    }
+  ],
+  "imports": [
+    [
+      "src/betaflight/flight.js",
+      "./osd.js",
+      "src/betaflight/osd.js"
+    ],
+    [
+      "src/betaflight/flight.js",
+      "./pilot.js",
+      "src/betaflight/pilot.js"
+    ],
+    [
+      "src/betaflight/flight.js",
+      "./workshopProfile.js",
+      "src/betaflight/workshopProfile.js"
+    ],
+    [
+      "src/betaflight/flight.js",
+      "./world.js",
+      "src/betaflight/world.js"
+    ],
+    [
+      "src/betaflight/osd.js",
+      "./echo.js",
+      "src/betaflight/echo.js"
+    ],
+    [
+      "src/betaflight/osd.js",
+      "./hdFont.js",
+      "src/betaflight/hdFont.js"
+    ],
+    [
+      "src/betaflight/osd.js",
+      "./videoProfile.js",
+      "src/betaflight/videoProfile.js"
+    ],
+    [
+      "src/betaflight/osd.js",
+      "./videoReceiver.js",
+      "src/betaflight/videoReceiver.js"
+    ],
+    [
+      "src/betaflight/osd.js",
+      "./videoShadow.js",
+      "src/betaflight/videoShadow.js"
+    ],
+    [
+      "src/fleet/garage.js",
+      "../betaflight/videoProfile.js",
+      "src/betaflight/videoProfile.js"
+    ],
+    [
+      "src/fleet/garage.js",
+      "../pro/assets.js",
+      "src/pro/assets.js"
+    ],
+    [
+      "src/fleet/garage.js",
+      "../pro/icons.js",
+      "src/pro/icons.js"
+    ],
+    [
+      "src/flight/picker.js",
+      "../betaflight/choice.js",
+      "src/betaflight/choice.js"
+    ],
+    [
+      "src/flight/picker.js",
+      "../betaflight/videoProfile.js",
+      "src/betaflight/videoProfile.js"
+    ],
+    [
+      "src/flight/picker.js",
+      "../pro/assets.js",
+      "src/pro/assets.js"
+    ],
+    [
+      "src/flight/picker.js",
+      "../pro/icons.js",
+      "src/pro/icons.js"
+    ],
+    [
+      "src/flight/picker.js",
+      "../pro/shell.js",
+      "src/pro/shell.js"
+    ],
+    [
+      "src/main.js",
+      "./betaflight/flight.js",
+      "src/betaflight/flight.js"
+    ],
+    [
+      "src/main.js",
+      "./betaflight/state.js",
+      "src/betaflight/state.js"
+    ],
+    [
+      "src/main.js",
+      "./pilot/telemetry.js",
+      "src/pilot/telemetry.js"
+    ],
+    [
+      "src/main.js",
+      "./pro/hud.js",
+      "src/pro/hud.js"
+    ],
+    [
+      "src/render/Renderer.js",
+      "../betaflight/videoProfile.js",
+      "src/betaflight/videoProfile.js"
+    ],
+    [
+      "src/ui/MainMenu.js",
+      "../pro/home.js",
+      "src/pro/home.js"
+    ],
+    [
+      "src/ui/MainMenu.js",
+      "../pro/settings.js",
+      "src/pro/settings.js"
+    ],
+    [
+      "src/workshop/data.js",
+      "../betaflight/videoProfile.js",
+      "src/betaflight/videoProfile.js"
+    ],
+    [
+      "tools/betaflight/bridge.mjs",
+      "../../src/betaflight/workshopProfile.js",
+      "src/betaflight/workshopProfile.js"
+    ],
+    [
+      "tools/betaflight/bridge.mjs",
+      "./arm-window.mjs",
+      "tools/betaflight/arm-window.mjs"
+    ],
+    [
+      "tools/betaflight/bridge.mjs",
+      "./contract.mjs",
+      "tools/betaflight/contract.mjs"
+    ],
+    [
+      "tools/betaflight/bridge.mjs",
+      "./engine.mjs",
+      "tools/betaflight/engine.mjs"
+    ],
+    [
+      "tools/betaflight/bridge.mjs",
+      "./msp.mjs",
+      "tools/betaflight/msp.mjs"
+    ],
+    [
+      "tools/betaflight/bridge.mjs",
+      "./paths.mjs",
+      "tools/betaflight/paths.mjs"
+    ],
+    [
+      "tools/betaflight/bridge.mjs",
+      "./workshop-load.mjs",
+      "tools/betaflight/workshop-load.mjs"
+    ],
+    [
+      "tools/betaflight/engine.mjs",
+      "../../src/betaflight/videoProfile.js",
+      "src/betaflight/videoProfile.js"
+    ],
+    [
+      "tools/betaflight/engine.mjs",
+      "../../src/betaflight/workshopProfile.js",
+      "src/betaflight/workshopProfile.js"
+    ],
+    [
+      "tools/betaflight/engine.mjs",
+      "./contract.mjs",
+      "tools/betaflight/contract.mjs"
+    ],
+    [
+      "tools/betaflight/engine.mjs",
+      "./hd-profile.mjs",
+      "tools/betaflight/hd-profile.mjs"
+    ],
+    [
+      "tools/betaflight/engine.mjs",
+      "./paths.mjs",
+      "tools/betaflight/paths.mjs"
+    ],
+    [
+      "tools/betaflight/engine.mjs",
+      "./profiles.mjs",
+      "tools/betaflight/profiles.mjs"
+    ],
+    [
+      "tools/betaflight/engine.mjs",
+      "./world.mjs",
+      "tools/betaflight/world.mjs"
+    ],
+    [
+      "tools/betaflight/profiles.mjs",
+      "../../src/betaflight/videoProfile.js",
+      "src/betaflight/videoProfile.js"
+    ]
+  ],
+  "patch": "9e8595447fb651cf46615a78fb9ec3b36bd3c44eaa92d8de4be2be5da60fc19a"
+}

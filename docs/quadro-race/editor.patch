@@ -1,0 +1,2415 @@
+diff --git a/map-editor/index.html b/map-editor/index.html
+index 724b59b..b247976 100644
+--- a/map-editor/index.html
++++ b/map-editor/index.html
+@@ -5,6 +5,7 @@
+ <title>QUADRO.TEAM SIM · Редактор карт</title>
+ <link rel="icon" href="data:,">
+ <link rel="stylesheet" href="./src/editor.css">
++<link rel="stylesheet" href="./src/race/style.css">
+ </head>
+ <body>
+ <header id="top">
+@@ -16,12 +17,14 @@
+     <button id="files" data-icon="folder">Карты</button>
+     <button id="save" class="outline" data-icon="save" title="Скачать карту · ⌘ S">Сохранить</button>
+     <button class="primary" data-icon="play" id="fly">Тестовый полёт</button>
++    <button id="raceGo" class="primary" data-icon="flag" hidden>Гонка</button>
+   </div>
+ </header>
+ <main>
+ <aside id="left">
+  <nav id="tabs">
+   <button data-tab="objects" data-icon="cube">Объекты</button>
++  <button data-tab="race" data-icon="flag">Трасса</button>
+   <button data-tab="terrain" data-icon="hill">Рельеф</button>
+   <button data-tab="scene" data-icon="layers">Сцена</button>
+  </nav>
+@@ -31,6 +34,26 @@
+   <div id="catalog" class="scroll"></div>
+   <p class="footnote" id="placeTip">Перетащите объект на карту или выберите его и укажите место.</p>
+  </div>
++ <div data-page="race" class="page" hidden>
++  <div id="raceTabs">
++   <button id="showParts" class="active">Элементы</button>
++   <button id="showRoute">Маршрут <span id="routeCount"></span></button>
++  </div>
++  <div id="markers">
++   <button data-role="start">Старт</button><button data-role="cp">Чекпоинт</button><button data-role="finish">Финиш</button>
++  </div>
++  <div id="partsPanel">
++   <div class="search"><span data-icon="search"></span><input id="partSearch" type="search" placeholder="Название или номер" aria-label="Поиск по трассе"></div>
++   <select id="group" aria-label="Группа элементов"></select>
++   <div id="parts" class="scroll"></div>
++  </div>
++  <div id="routePanel" hidden>
++   <div id="routeList" class="scroll"></div>
++   <p class="info" id="routeInfo"></p>
++   <button id="launchPad" class="outline" data-icon="move">Перенести площадку</button>
++  </div>
++  <div id="raceFoot"><button id="aids" data-icon="eye" aria-pressed="true" class="active">Стрелки</button><button id="example" data-icon="flag" title="Открыть шаблон в меню карт">Спринт</button></div>
++ </div>
+  <div data-page="terrain" class="page scroll" hidden>
+   <h2>Кисть рельефа</h2>
+   <div class="brushes">
+@@ -54,6 +77,7 @@
+ </aside>
+ <section id="stage" aria-label="Рабочее поле">
+  <canvas id="view" tabindex="0" aria-label="Трёхмерная карта"></canvas>
++ <canvas id="guides" aria-hidden="true"></canvas>
+  <div id="toolbar" class="float">
+   <button data-mode="select" data-icon="mouse" title="Выбор · V"></button>
+   <button data-mode="move" data-icon="move" title="Перемещение · G"></button>
+@@ -72,6 +96,7 @@
+  <div id="hints"><span>ПКМ · вращать</span><span>Shift + ЛКМ · сдвиг</span><span>Колесо · зум</span></div>
+  <div id="flying" hidden>
+    <div class="gamebar"><button id="back" class="primary" data-icon="back">В редактор <kbd>Esc</kbd></button><strong id="state"></strong><button id="restart" class="outline" data-icon="rotate">На старт</button></div>
++   <div id="raceHud" hidden><div><b id="raceTarget"></b><span id="raceTime"></span></div><strong id="raceEvent"></strong></div>
+    <div id="reticle">+</div><div class="measure" id="speed"></div><div class="measure" id="alt"></div>
+    <p id="controls"></p>
+  </div>
+@@ -80,9 +105,26 @@
+  <div class="inshead"><h2>Свойства</h2><button id="unselect" data-icon="close" title="Снять выделение"></button></div>
+  <div id="inspector" class="scroll">
+   <div id="empty" class="info">Выберите объект на карте или откройте список «Сцена».</div>
++  <section id="raceSummary" hidden>
++   <div id="raceStats"><div><strong id="courseLength"></strong><small>По прямым</small></div><div><strong id="checkCount"></strong><small>Чекпоинты</small></div></div>
++   <h3 id="readiness"></h3>
++   <div id="summaryList"></div>
++   <button id="manageRoute" class="outline" data-icon="flag">Изменить маршрут</button>
++   <p class="footnote">Выберите ворота на карте. В свойствах укажите роль проёма и сторону входа. Для точки без рамы используйте кнопки над каталогом.</p>
++  </section>
+   <div id="ins">
+    <div class="identity"><img id="thumb" alt=""><div><strong id="what"></strong><small id="dims"></small></div><button id="lock" data-icon="unlock" title="Закрепить"></button></div>
+    <div id="values">
++    <div id="gateProps" class="part" hidden>
++     <label class="prop" id="slotLabel">Проём<select id="slot"></select></label>
++     <label class="prop">Роль<select id="role">
++      <option value="">Вне трассы</option><option value="start">Старт</option><option value="cp">Чекпоинт</option><option value="finish">Финиш</option>
++     </select></label>
++     <div id="gateDirection">
++      <div class="prop"><span id="enterSide"></span><button id="flip" data-icon="rotate" class="outline">Развернуть</button></div>
++      <small id="openingSize"></small>
++     </div>
++    </div>
+     <div class="part"><h3>Положение <span>м</span></h3>
+      <div class="xyz">
+       <label>X<input data-prop="x" type="number" step=".5" min="-192" max="192"></label>
+@@ -96,7 +138,7 @@
+      <input id="angle" aria-label="Поворот" type="range" min="0" max="360" step="1">
+      <label class="prop">Масштаб <input data-prop="k" type="number" step=".05" min=".25" max="3"></label>
+     </div>
+-    <div class="part"><h3>Цвет</h3><div id="swatches"></div></div>
++    <div id="paintPart" class="part"><h3>Цвет</h3><div id="swatches"></div></div>
+    </div>
+    <div class="actions"><button id="copy" class="outline" data-icon="copy" title="Дублировать · ⌘ D">Дублировать</button><button id="delete" data-icon="bin" class="outline danger" title="Удалить · Backspace"></button></div>
+   </div>
+@@ -116,7 +158,7 @@
+  <hr><div class="row"><h3>Сохранённые копии</h3><button id="addCopy" class="link" data-icon="plus">Сохранить копию</button></div>
+  <div id="copies" class="scroll"></div>
+  <hr><h3>Создать из шаблона</h3>
+- <div id="templates"><button data-new="flat">Равнина</button><button data-new="valley">Долина</button><button data-new="hills">Холмы</button><button data-new="demo">Промзона</button></div>
++ <div id="templates"><button data-new="flat">Равнина</button><button data-new="valley">Долина</button><button data-new="hills">Холмы</button><button data-new="demo">Промзона</button><button data-new="sprint" data-icon="flag">Спринт</button></div>
+  <p class="info">Текущий черновик сменится. Вернуть его можно через «Отменить» до перезагрузки страницы.</p>
+  <a href="../index.html" id="returnGame" hidden>← В главное меню</a>
+ </dialog>
+@@ -135,6 +177,8 @@
+  <b>Esc</b><span>Отменить инструмент или выйти из полёта</span>
+  </div>
+  <p class="info">Перенесите «Площадку», чтобы задать старт. Поверните её в нужную сторону. Y задаёт высоту над рельефом. Цветные линии отмечают оси объекта.</p>
++ <p class="info">Вкладка «Трасса» содержит ворота и отдельные метки. Назначьте старт, чекпоинты и финиш. Выберите проём и разверните стрелку, чтобы поменять сторону входа. Порядок меняется в разделе «Маршрут».</p>
++ <p class="info">Площадка задаёт место взлёта. Таймер включается при пересечении старта в режиме «Гонка». Для тренировки откройте «Карты» и выберите «Спринт».</p>
+  <button class="primary" data-close>Понятно</button>
+ </dialog>
+ <script type="module" src="./src/editor.js"></script>
+diff --git a/map-editor/src/editor.js b/map-editor/src/editor.js
+index 9c4fa80..719412c 100644
+--- a/map-editor/src/editor.js
++++ b/map-editor/src/editor.js
+@@ -3,9 +3,14 @@ import {localize, translate} from './i18n.js'
+ import {catalog} from './assets.js'
+ import {Viewport} from './viewport.js'
+ import {icon} from './icons.js'
+-import {MAX,defs,clamp,tenth,turn,generate,parseMap,obj,lim,blocked} from './model.js'
++import {MAX,defs,clamp,tenth,turn,generate,sprint,parseMap,obj,lim,blocked} from './model.js'
+ import {startFlight,hint} from './native.js'
+ 
++import {prepareModels} from './race/models.js'
++import {assign,autoRole,dropRefs,worldSteps,issue,route} from './race/course.js'
++import {racePanel,label,roleName} from './race/panel.js'
++import {RaceTimer} from './race/timer.js'
++import {guides} from './race/guides.js'
+ import {stock} from './stock.js'
+ const native = true, source = stock
+ const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)]
+@@ -16,6 +21,8 @@ for(const n of all('[data-icon]')){
+   if(!n.textContent.trim())n.classList.add('icononly')
+   if(!n.textContent&&n.title)n.setAttribute('aria-label',n.title)
+ }
++let panel,placementRole,clock=null
++const bodyRadius=native ? .16 : .22
+ let doc,view,flight=null,autosave,notice,loadIssue=false
+ let tab='objects',mode='move',brush='raise',placing='',snap=true
+ let selected=[],drag=null,rangeStart=null
+@@ -74,9 +81,27 @@ function undo(redo=false){
+ function replaceMap(a){
+   const before=snapshot()
+   applyMap(a,a.preset==='demo'?[a.list.find(o=>o.type==='container')?.id].filter(Boolean):[])
+-  setTab('objects');view.home();setPlan(false)
++  setTab(a.race?'race':'objects');homeView();setPlan(false)
+   record(before)
+ }
++function homeView(){
++  view.home()
++  if(!doc.race)return
++  const steps=worldSteps(doc,view.ground).filter(p=>!p.hidden)
++  if(!steps.length)return
++  const pad=doc.list.find(o=>o.type==='pad')
++  const locations=steps.map(p=>p.center)
++  if(Math.hypot(pad.x-steps[0].center[0],pad.z-steps[0].center[2])<16){
++    locations.push([pad.x,view.ground.getHeight(pad.x,pad.z)+pad.y,pad.z])
++  }
++  const axes=[0,1,2].map(i=>locations.map(p=>p[i]))
++  const mid=axes.map(v=>(Math.min(...v)+Math.max(...v))/2)
++  const span=axes.map(v=>Math.max(...v)-Math.min(...v))
++  view.focus.set(...mid)
++  view.az=.71;view.elevation=.52
++  view.distance=clamp(Math.hypot(...span)*Math.max(1.02,1.08/view.aspect)+9,15,440)
++  view.updateCamera()
++}
+ function refresh(){
+   view.sync(doc)
+   selectionUI()
+@@ -86,6 +111,7 @@ function refresh(){
+ function selectionUI(){
+   view.mark(selectedObjects());view.overview(doc,active())
+   inspector()
++  panel.update(tab==='race')
+   if(tab==='scene')sceneList()
+   for(const n of all('.tile'))n.classList.toggle('active',n.dataset.type===(placing||active()?.type))
+ }
+@@ -101,18 +127,18 @@ function setMode(m){
+   cv.style.cursor=m==='move'?'default':'crosshair'
+ }
+ function stopPlacing(){
+-  placing=''
++  placing='';placementRole=''
+   view.preview('')
+   view.cursor(null)
+   status('canvasTip','')
+ }
+-function choose(type){
++function choose(type,role=''){
+   setMode('move')
+   if(type==='pad'&&doc.list.some(a=>a.type==='pad'&&a.locked))return toast('Снимите замок со стартовой площадки')
+-  placing=type
++  placing=type;placementRole=role
+   view.preview(type)
+   select([])
+-  status('canvasTip',(type==='pad'?'Перенести старт':defs[type].label)+' · щелчок по земле · Esc для отмены')
++  status('canvasTip',(type==='pad'?'Перенести площадку':role?roleName(role):label(type))+' · щелчок по земле · Esc для отмены')
+   cv.style.cursor='crosshair'
+ }
+ function locate(v){
+@@ -132,6 +158,8 @@ function put(p){
+   }else{
+     if(doc.list.length>=MAX)return toast('Лимит объектов на этой карте достигнут')
+     a=obj(placing,p.x,p.z);doc.list.push(a)
++    const role=placementRole||(tab==='race'?autoRole(doc,a.type):'')
++    if(role)assign(doc,a,0,role)
+   }
+   selected=[a.id]
+   setMode('move')
+@@ -164,6 +192,7 @@ function setTab(t){
+   if(t==='terrain'){select([]);setBrush(brush)}
+   if(t==='scene')sceneList()
+   if(t==='objects')catalogUI()
++  selectionUI()
+ }
+ function sceneList(){
+   const scroll=$('sceneList').scrollTop,q=$('filter').value.toLowerCase().trim()
+@@ -171,12 +200,12 @@ function sceneList(){
+   for(const a of doc.list){
+     const t=a.type
+     nums[t]=(nums[t]||0)+1
+-    const label=defs[t].label+' '+nums[t]
+-    if(!translate(label).toLowerCase().includes(q))continue
++    const itemLabel=label(t)+' '+nums[t]
++    if(!translate(itemLabel).toLowerCase().includes(q))continue
+     const row=document.createElement('div')
+     row.className='sceneRow'+(selected.includes(a.id)?' active':'')
+     const name=document.createElement('button')
+-    name.textContent=label;name.title='Показать на карте'
++    name.textContent=itemLabel;name.title='Показать на карте'
+     name.onclick=e=>{pickSelection(e,a.id);if(!e.metaKey&&!e.ctrlKey)focus()}
+     row.append(name)
+     for(const [prop,graphic,title] of [['hidden',a.hidden?'off':'eye','Видимость в сцене и полёте'],['locked',a.locked?'lock':'unlock','Замок']]){
+@@ -200,11 +229,13 @@ function inspector(){
+   const a=active()
+   $('empty').hidden=!!a;$('ins').hidden=!a
+   $('focus').disabled=!a;$('unselect').disabled=!a
+-  if(!a)return
++  if(!a){panel.properties(null);return}
+   const d=defs[a.type],many=selected.length>1,disabled=a.locked||a.hidden
+   $('thumb').src=view.thumbs[a.type]
+-  $('what').textContent=many?'Выбрано · '+selected.length:d.label
+-  $('dims').textContent=many?'Сдвиг и копирование':[d.w,d.d,d.h].map(v=>tenth(v*a.k)).join(' × ')+' м'
++  $('what').textContent=many?'Выбрано · '+selected.length:label(a.type)
++  const size=v=>Number((v*a.k).toFixed(v*a.k<.1?3:2)).toLocaleString(document.documentElement.lang)
++  $('dims').textContent=many?'Сдвиг и копирование':[d.w,d.d,d.h].map(size).join(' × ')+' '+translate('м')
++  $('dims').title=$('dims').textContent
+   $('lock').innerHTML=icon(a.locked?'lock':'unlock')
+   $('lock').title=a.locked?'Снять замок':'Закрепить'
+   $('lock').classList.toggle('active',a.locked)
+@@ -214,6 +245,7 @@ function inspector(){
+   $('angle').value=a.yaw
+   for(const n of all('#swatches button'))n.classList.toggle('active',n.dataset.hex===a.color)
+   $('tint').value=a.color
++  panel.properties(many?null:a)
+   $('delete').disabled=$('copy').disabled=!editable().some(o=>o.type!=='pad')
+ }
+ function setValue(key,value){
+@@ -257,12 +289,22 @@ function duplicate(){
+   const before=snapshot()
+   const add=items.map(a=>({...a,id:obj(a.type,0,0).id,x:clamp(a.x+3,-lim,lim),z:clamp(a.z+4,-lim,lim)}))
+   doc.list.push(...add);selected=add.map(o=>o.id)
++  if(doc.race){
++    const refs=route(doc)
++    for(const [i,old] of items.entries()){
++      for(const p of refs)if(p.id===old.id){
++        // A duplicated opening becomes a new checkpoint, never a second start.
++        doc.race.points.push({id:add[i].id,slot:p.slot,reverse:p.reverse})
++      }
++    }
++  }
+   setMode('move');record(before)
+ }
+ function remove(){
+   const ids=new Set(editable().filter(a=>a.type!=='pad').map(a=>a.id))
+   if(!ids.size)return
+   const before=snapshot()
++  dropRefs(doc,ids)
+   doc.list=doc.list.filter(o=>!ids.has(o.id))
+   selected=[];record(before)
+ }
+@@ -311,6 +353,7 @@ function ranges(){
+       }else doc[key]=+n.value
+       if(key==='water')view.ground.setWater(doc.water)
+       meters();view.sync(doc);view.mark(selectedObjects())
++      if(key==='angle')panel.properties(active())
+     }
+     n.onchange=()=>{if(rangeStart)record(rangeStart);rangeStart=null}
+   }
+@@ -422,7 +465,7 @@ function input(){
+     const r=e.currentTarget.getBoundingClientRect()
+     view.look(((e.clientX-r.left)/r.width-.5)*lim*2,((e.clientY-r.top)/r.height-.5)*lim*2)
+   }
+-  $('focus').onclick=focus;$('home').onclick=()=>{view.home();setPlan(false)}
++  $('focus').onclick=focus;$('home').onclick=()=>{homeView();setPlan(false)}
+   $('plan').onclick=()=>setPlan(true);$('persp').onclick=()=>setPlan(false)
+   $('closer').onclick=()=>view.zoom(.77);$('farther').onclick=()=>view.zoom(1.3)
+   $('undo').onclick=()=>undo();$('redo').onclick=()=>undo(true)
+@@ -494,7 +537,7 @@ function files(){
+   for(const n of all('[data-new]'))n.onclick=()=>{
+     const preset=n.dataset.new
+     $('filesDlg').close()
+-    replaceMap(preset==='demo'?generate():generate(preset,n.textContent,Math.floor(Math.random()*1e7)))
++    replaceMap(preset==='sprint'?sprint(translate('Спринт')):preset==='demo'?generate():generate(preset,n.textContent,Math.floor(Math.random()*1e7)))
+   }
+   $('import').onchange=async e=>{
+     const file=e.target.files[0]
+@@ -513,7 +556,13 @@ function files(){
+   }
+   window.addEventListener('pagehide',()=>{if(autosave)writeDraft()})
+ }
+-function fly(){
++function fly(timed=false){
++  if(flight||drag)return
++  const steps=timed?worldSteps(doc,view.ground):[]
++  const problem=timed&&issue(doc,steps,bodyRadius)
++  if(problem){
++    setTab('race');panel.show(true);toast(problem);return
++  }
+   const a=doc.list.find(o=>o.type==='pad')
+   const spawn={x:a.x,z:a.z,y:view.ground.getHeight(a.x,a.z)+a.y+.14*a.k,yaw:a.yaw}
+   const error=text=>{setTab('objects');select([a.id]);focus();toast(text)}
+@@ -526,9 +575,10 @@ function fly(){
+   const b=$('grid').classList.contains('active')
+   view.ground.grid.visible=false
+   try{
+-    flight=startFlight({camera:view.pilot,ground:view.ground,boxes:view.boxes,spawn,water:doc.water})
++    clock=timed?new RaceTimer(steps,bodyRadius):null
++    flight=startFlight({camera:view.pilot,ground:view.ground,boxes:view.boxes,spawn,water:doc.water,timer:clock})
+   }catch(err){
+-    view.ground.grid.visible=b;console.error(err);toast('Не удалось запустить полёт');return
++    clock=null;view.ground.grid.visible=b;console.error(err);toast('Не удалось запустить полёт');return
+   }
+   document.body.classList.add('fpv')
+   $('flying').hidden=false
+@@ -538,7 +588,7 @@ function fly(){
+ }
+ function back(){
+   if(!flight)return
+-  flight.stop();flight=null
++  flight.stop();flight=null;clock=null;$('raceHud').hidden=true
+   view.ground.grid.visible=$('grid').classList.contains('active')
+   document.body.classList.remove('fpv');$('flying').hidden=true
+   for(const n of [$('top'),$('left'),$('right'),document.querySelector('footer')])n.inert=false
+@@ -549,12 +599,15 @@ function init(){
+     const draft=localStorage.getItem(storeKey)
+     if(draft)doc=parseMap(draft)
+   }catch{loadIssue=true}
+-  doc??=generate()
++  doc??=native?generate():sprint(translate('Спринт'))
+   if(doc.preset==='demo')selected=doc.list.filter(a=>a.type==='container').slice(0,1).map(a=>a.id)
+   view=new Viewport(cv,$('mini'),doc,source)
++  panel=racePanel({view,read:()=>doc,active,select,focus,choose,stop:()=>setMode('move'),snapshot,record,radius:bodyRadius})
+   props();ranges();input();files()
+-  applyMap(doc,selected);setTab('objects');setMode('move')
+-  $('fly').onclick=fly;$('back').onclick=back;$('restart').onclick=()=>flight?.reset()
++  applyMap(doc,selected);setTab(doc.race?'race':'objects');setMode('move')
++  if(doc.race)homeView()
++  $('raceGo').onclick=()=>fly(true)
++  $('fly').onclick=()=>fly(false);$('back').onclick=back;$('restart').onclick=()=>flight?.reset()
+   new ResizeObserver(()=>view.resize()).observe($('stage'))
+   if(loadIssue)toast('Черновик недоступен. Открыта демонстрационная карта.')
+   $('saving').textContent=loadIssue?'Сохраните карту в файл':'Локальный черновик'
+@@ -569,11 +622,21 @@ function init(){
+       $('alt').textContent=f.altitude.toFixed(1)+' м'
+       $('state').textContent=f.status
+     }
+-    view.render(!!flight)
++    if(view.dirty||flight){
++      view.render(!!flight)
++      guides(view,doc,active(),panel.selectedSlot(),!!flight,clock)
++    }
+     requestAnimationFrame(frame)
+   }
+   requestAnimationFrame(frame)
+ }
+-try{init()}catch(e){console.error(e);status('load','Не удалось открыть 3D-сцену. Проверьте поддержку WebGL 2 в браузере.')}
+-
+ localize()
++async function boot(){
++  try{
++    await prepareModels((n,total)=>status('load',translate('Загрузка моделей')+' · '+n+' / '+total))
++  }catch(e){
++    console.error(e);status('load','Ошибка загрузки моделей. Проверьте файлы GLB.');return
++  }
++  try{init()}catch(e){console.error(e);status('load','Не удалось открыть 3D-сцену. Проверьте поддержку WebGL 2 в браузере.')}
++}
++boot()
+diff --git a/map-editor/src/flight.js b/map-editor/src/flight.js
+index 4072ae5..a6398a2 100644
+--- a/map-editor/src/flight.js
++++ b/map-editor/src/flight.js
+@@ -10,7 +10,7 @@ const controls = new Set([
+   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+ ]);
+ 
+-export function startFlight({ camera, ground, boxes, spawn, water }) {
++export function startFlight({ camera, ground, boxes, spawn, water, timer }) {
+   const keys = new Set();
+   const controller = new AbortController();
+   const opts = { signal: controller.signal };
+@@ -23,6 +23,7 @@ export function startFlight({ camera, ground, boxes, spawn, water }) {
+   function reset() {
+     keys.clear();
+     p.set(spawn.x, Math.max(spawn.y, floor(spawn.x, spawn.z)) + 1.4, spawn.z);
++    timer?.reset(p);
+     heading = MathUtils.degToRad(spawn.yaw);
+     turn = bank = pitch = 0;
+     velocity.set(0, 0, 0);
+@@ -92,8 +93,9 @@ export function startFlight({ camera, ground, boxes, spawn, water }) {
+ 
+     // Keep every segment shorter than a camera radius, even on a slow GPU.
+     const steps = Math.max(1, Math.ceil(velocity.length() * dt / (radius * 0.7)));
++    const stepSeconds = dt / steps;
+     for (let i = 0; i < steps; i++) {
+-      p.addScaledVector(velocity, dt / steps);
++      p.addScaledVector(velocity, stepSeconds);
+       for (const b of boxes) contact(b);
+       for (const key of ['x', 'z']) {
+         if (Math.abs(p[key]) <= limit) continue;
+@@ -109,6 +111,7 @@ export function startFlight({ camera, ground, boxes, spawn, water }) {
+         p.y = 160;
+         velocity.y = Math.min(0, velocity.y);
+       }
++      timer?.sample(p, stepSeconds);
+     }
+     return { speed: velocity.length() * 3.6, altitude: p.y - floor(p.x, p.z), status };
+   }
+diff --git a/map-editor/src/i18n.js b/map-editor/src/i18n.js
+index 8c41d53..efabb96 100644
+--- a/map-editor/src/i18n.js
++++ b/map-editor/src/i18n.js
+@@ -10,6 +10,60 @@ const language = readLanguage();
+ const column = { ru: 0, be: 1, en: 2 }[language];
+ 
+ const strings = `
++По прямым|Па прамых|Straight legs
++Чекпоинты|Пункты|Checkpoints
++Изменить маршрут|Змяніць маршрут|Edit route
++Трасса готова|Траса гатовая|Ready to race
++Выберите ворота на карте. В свойствах укажите роль проёма и сторону входа. Для точки без рамы используйте кнопки над каталогом.|Выберыце вароты на карце. Ва ўласцівасцях пазначце ролю праёма і бок уваходу. Для пункта без рамы скарыстайце кнопкі над каталогам.|Select a gate on the map. Set the role and entry side for each opening in Properties. Use the buttons above the catalog for a marker without a frame.
++Гонка|Гонка|Race
++Спринт|Спрынт|Sprint
++Элементы|Элементы|Elements
++Маршрут|Маршрут|Route
++Старт|Старт|Start
++Чекпоинт|Кантрольны пункт|Checkpoint
++КП|КП|CP
++Финиш|Фініш|Finish
++Поиск по трассе|Пошук па трасе|Search track elements
++Название или номер|Назва ці нумар|Name or number
++Группа элементов|Група элементаў|Element group
++Все элементы|Усе элементы|All elements
++Барьеры|Бар’еры|Hurdles
++Флаги|Сцягі|Flags
++Другие классы|Іншыя класы|Other classes
++Перенести площадку|Перамясціць пляцоўку|Move launch pad
++Стрелки|Стрэлкі|Arrows
++Открыть шаблон в меню карт|Адкрыць шаблон у меню карт|Open template in Maps
++Проём|Праём|Opening
++Роль|Роля|Role
++Вне трассы|Па-за трасай|Off course
++Развернуть|Развярнуць|Flip entry
++Метка|Метка|Marker
++Вход|Уваход|Entry
++Вход сверху|Уваход зверху|From above
++Вход снизу|Уваход знізу|From below
++Скрыто|Схавана|Hidden
++Поставить виртуальную метку без столкновений|Паставіць віртуальную метку без сутыкненняў|Place a virtual marker without collisions
++На позицию выше|На пазіцыю вышэй|Move up
++На позицию ниже|На пазіцыю ніжэй|Move down
++Снять роль, оставить объект|Зняць ролю, пакінуць аб’ект|Unassign role, keep object
++Назначьте старт гонки|Пазначце старт гонкі|Set the race start
++Добавьте хотя бы один чекпоинт|Дадайце хаця б адзін кантрольны пункт|Add at least one checkpoint
++Назначьте финиш|Пазначце фініш|Set the finish
++Включите видимость всех точек трассы|Зрабіце бачнымі ўсе пункты трасы|Unhide all course points
++Проём слишком мал для дрона. Увеличьте масштаб.|Праём замалы для дрона. Павялічце маштаб.|Opening too small. Increase the scale.
++Верните точки трассы в границы карты|Вярніце пункты трасы ў межы карты|Move course points inside the map
++Повреждён маршрут гонки|Маршрут гонкі пашкоджаны|Invalid race route
++Летите по стрелкам. Таймер запустится на старте.|Ляціце па стрэлках. Таймер уключыцца на старце.|Follow the arrows. The timer begins at the start gate.
++Загрузка моделей|Загрузка мадэляў|Loading models
++Ошибка загрузки моделей. Проверьте файлы GLB.|Памылка загрузкі мадэляў. Праверце файлы GLB.|Models failed to load. Check the GLB files.
++Обратный вход|Уваход з іншага боку|Wrong direction
++Нарушен порядок|Парушаны парадак|Out of order
++Мимо проёма|Міма праёма|Missed opening
++Зачёт|Залік|Passed
++Время пошло|Час пайшоў|Timer started
++Результат|Вынік|Result
++Вкладка «Трасса» содержит ворота и отдельные метки. Назначьте старт, чекпоинты и финиш. Выберите проём и разверните стрелку, чтобы поменять сторону входа. Порядок меняется в разделе «Маршрут».|На ўкладцы «Траса» ёсць вароты і асобныя меткі. Пазначце старт, кантрольныя пункты і фініш. Выберыце праём і развярніце стрэлку, каб змяніць бок уваходу. Парадак змяняецца ў раздзеле «Маршрут».|Use Course for gates and virtual markers. Set a start, checkpoints and a finish. Choose an opening and flip its arrow to change entry direction. Reorder checkpoints under Route.
++Площадка задаёт место взлёта. Таймер включается при пересечении старта в режиме «Гонка». Для тренировки откройте «Карты» и выберите «Спринт».|Пляцоўка задае месца ўзлёту. У рэжыме «Гонка» таймер запускаецца пры перасячэнні старту. Для трэніроўкі адкрыйце «Карты» і выберыце «Спрынт».|The launch pad sets the takeoff position. In Race, cross the start to begin timing. To practise, open Maps and choose Sprint.
+ Сохранённые копии|Захаваныя копіі|Saved copies
+ Сохранить копию|Захаваць копію|Save a copy
+ Удалить копию|Выдаліць копію|Delete copy
+diff --git a/map-editor/src/icons.js b/map-editor/src/icons.js
+index da26c76..b3a2038 100644
+--- a/map-editor/src/icons.js
++++ b/map-editor/src/icons.js
+@@ -1,5 +1,6 @@
+ // SVG symbols for the editor. All paths share a 24×24 grid and inherit text colour.
+ const paths = {
++  flag: 'M4 22V3h8l2 2h7v10h-8l-2-2H4M8 3v10m8-8v10M4 8h7l3 2h7',
+   pencil: 'M15 5l4 4M4 16 16.9 3.1a2.83 2.83 0 0 1 4 4L8 20l-5 1Z',
+   undo: 'M9 5 3 11l6 6M4 11h10a7 7 0 0 1 7 7v1',
+   redo: 'm15 5 6 6-6 6m5-6H10a7 7 0 0 0-7 7v1',
+diff --git a/map-editor/src/model.js b/map-editor/src/model.js
+index f423dd2..e4da05a 100644
+--- a/map-editor/src/model.js
++++ b/map-editor/src/model.js
+@@ -1,6 +1,7 @@
+ import {catalog} from './assets.js'
+ import {terrainData,SIZE,RES} from './ground.js'
+-export const defs=Object.fromEntries(catalog.map(d=>[d.type,d]))
++import {extraDefs,readRace,assign} from './race/course.js'
++export const defs=Object.fromEntries([...catalog,...extraDefs].map(d=>[d.type,d]))
+ export const MAX=800, lim=SIZE/2
+ export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
+ export const tenth=x=>Math.round(x*10)/10
+@@ -61,7 +62,10 @@ export function parseMap(str){
+     return {id,type,x,y,z,yaw,k,color,locked,hidden}
+   })
+   const {format,version,size,res,seed,preset,name,water,sun,heights}=a
+-  return {format,version,size,res,seed,preset,name,water,sun,heights,list:list.map(o=>({...o,id:'o'+(++serial)}))}
++  const fresh=new Map(list.map(o=>[o.id,{...o,id:'o'+(++serial)}]))
++  const doc={format,version,size,res,seed,preset,name,water,sun,heights,list:[...fresh.values()]}
++  if(Object.hasOwn(a,'race'))doc.race=readRace(a.race,fresh)
++  return doc
+ }
+ export function worldBoxes(a,y,shapes){
+   const c=Math.cos(rad(a.yaw)),s=Math.sin(rad(a.yaw))
+@@ -77,3 +81,26 @@ export function blocked(point,boxes,r=.2){
+     return Math.abs(x*b.c-z*b.s)<b.hx+r&&Math.abs(z*b.c+x*b.s)<b.hz+r&&Math.abs(point.y-b.y)<b.hy+r
+   })
+ }
++
++export function sprint(name='Спринт'){
++  const doc=generate('flat',name)
++  doc.list[0].z=19
++  function place(type,x,z,extra){
++    const o=obj(type,x,z,extra)
++    doc.list.push(o)
++    return o
++  }
++  assign(doc,place('35-mega-timing',0,12),0,'start')
++  assign(doc,place('34-mega-gate',0,3),0,'cp')
++  assign(doc,place('36-mega-utt9',0,-6),0,'cp')
++  assign(doc,place('35-mega-timing',0,-15),0,'finish')
++  for(const sign of [-1,1]){
++    for(const z of [14,8,-11,-17])place('24-feather-flag',sign*4,z,{yaw:sign>0?0:180})
++    for(const z of [4,0,-4])place('22-hurdle',sign*5,z,{yaw:90,k:.9})
++    for(const z of [-32,-22,-12,0,15,28]){
++      place('pine',sign*(19+Math.abs(z%7)),z,{k:1.1})
++      place('bush',sign*17,z+1)
++    }
++  }
++  return doc
++}
+diff --git a/map-editor/src/native.js b/map-editor/src/native.js
+index 38ef8fc..939f7b6 100644
+--- a/map-editor/src/native.js
++++ b/map-editor/src/native.js
+@@ -70,7 +70,7 @@ function sessionInput(cfg, quad, signal) {
+   return { input, clearInput };
+ }
+ 
+-export function startFlight({ camera, ground, boxes, spawn, water }) {
++export function startFlight({ camera, ground, boxes, spawn, water, timer }) {
+   const cfg = structuredClone(config);
+   loadSettings(cfg);
+   const quad = new Quad(cfg, ground, boxes);
+@@ -96,6 +96,7 @@ export function startFlight({ camera, ground, boxes, spawn, water }) {
+     const surface = Math.max(spawn.y, ground.getHeight(spawn.x, spawn.z));
+     quad.reset(spawn.x, spawn.z, surface, spawn.yaw);
+     quad.pos.y = surface + colliderRadius;
++    timer?.reset(quad.pos);
+     sync();
+   }
+ 
+@@ -143,6 +144,7 @@ export function startFlight({ camera, ground, boxes, spawn, water }) {
+             quad.vel.set(0, 0, 0);
+             break;
+           }
++          if (!quad.crashed) timer?.sample(quad.pos, tick);
+         }
+       }
+       sync();
+diff --git a/map-editor/src/race/course.js b/map-editor/src/race/course.js
+new file mode 100644
+index 0000000..5f6e01c
+--- /dev/null
++++ b/map-editor/src/race/course.js
+@@ -0,0 +1,95 @@
++import {parts} from './parts.js'
++import {openings} from './shapes.js'
++
++export const extraDefs=[...parts,{type:'race-marker',label:'Метка',category:'Трасса',w:4,h:3,d:.04,color:'#e00019'}]
++const cache=new Map(parts.map(p=>[p.type,openings(p.type)]))
++for(const [type,w,h] of [['gate',5.2,4.6],['race-marker',4,3]]){
++  cache.set(type,[{center:[0,h/2,0],normal:[0,0,-1],right:[1,0,0],w,h}])
++}
++export const slots=type=>cache.get(type)||[]
++const empty=()=>({start:null,points:[],finish:null})
++const match=(a,b)=>a?.id===b.id&&a.slot===b.slot
++export function route(doc){
++  const {start,points,finish}=doc.race||empty()
++  const list=points.map((p,i)=>({...p,role:'cp',number:i+1}))
++  if(start)list.unshift({...start,role:'start'})
++  if(finish)list.push({...finish,role:'finish'})
++  return list
++}
++
++// Roles belong to individual openings. Reassigning one cannot displace
++// another start or finish. A caller may clear that role explicitly first.
++export function assign(doc,obj,slot,role){
++  const track=doc.race||empty(),ref={id:obj.id,slot}
++  if(!['','start','cp','finish'].includes(role)||!slots(obj.type)[slot]||obj.hidden||obj.locked)return false
++  if(track[role]&&!match(track[role],ref))return false
++  const old=route(doc).find(a=>match(a,ref))
++  if((old?.role||'')===role)return true
++  const point={...ref,reverse:old?.reverse??false}
++  if(old?.role==='cp')track.points.splice(old.number-1,1)
++  else if(old)track[old.role]=null
++  if(role==='cp')track.points.push(point)
++  else if(role)track[role]=point
++  doc.race=track
++  return true
++}
++export function reverse(doc,ref){
++  const track=doc.race
++  const p=track&&[track.start,...track.points,track.finish].find(p=>match(p,ref))
++  if(p)p.reverse=!p.reverse
++}
++export function dropRefs(doc,ids){
++  const r=doc.race
++  if(!r)return
++  for(const key of ['start','finish'])if(ids.has(r[key]?.id))r[key]=null
++  r.points=r.points.filter(p=>!ids.has(p.id))
++}
++export function autoRole(doc,type){
++  if(!slots(type).length)return ''
++  if(type.endsWith('-timing')){
++    if(!doc.race?.start)return 'start'
++    if(!doc.race?.finish)return 'finish'
++  }
++  return 'cp'
++}
++
++// The editor regenerates object IDs on import. Remap references in the
++// same transaction and reject corrupt races before replacing the draft.
++export function readRace(raw,objectMap){
++  const invalid=()=>{throw Error('Повреждён маршрут гонки')}
++  if(!raw||!Array.isArray(raw.points)||raw.points.length>objectMap.size*3)invalid()
++  const used=new Set()
++  function parse(p){
++    const o=objectMap.get(p?.id)
++    if(!o||!Number.isInteger(p.slot)||!slots(o.type)[p.slot]||typeof p.reverse!=='boolean')invalid()
++    const key=o.id+'/'+p.slot
++    if(used.has(key))invalid()
++    used.add(key)
++    return {id:o.id,slot:p.slot,reverse:p.reverse}
++  }
++  return {start:raw.start===null?null:parse(raw.start),points:raw.points.map(parse),
++    finish:raw.finish===null?null:parse(raw.finish)}
++}
++export function transform(o,point,ground){
++  const g=slots(o.type)[point.slot],yaw=o.yaw*Math.PI/180
++  const c=Math.cos(yaw),s=Math.sin(yaw)
++  const rotate=([x,y,z],k=1)=>[k*(c*x+s*z),k*y,k*(c*z-s*x)]
++  const [x,y,z]=rotate(g.center,o.k)
++  const base=ground.getHeight(o.x,o.z)+o.y
++  return {...point,center:[o.x+x,base+y,o.z+z],normal:rotate(g.normal,point.reverse?-1:1),
++    right:rotate(g.right),w:g.w*o.k,h:g.h*o.k,hidden:o.hidden,
++    bottom:g.bottom===undefined?undefined:base+g.bottom*o.k}
++}
++export function worldSteps(doc,ground){
++  const byId=new Map(doc.list.map(o=>[o.id,o]))
++  return route(doc).map(p=>transform(byId.get(p.id),p,ground))
++}
++export function issue(doc,steps,radius){
++  if(!doc.race?.start)return 'Назначьте старт гонки'
++  if(!doc.race.points.length)return 'Добавьте хотя бы один чекпоинт'
++  if(!doc.race.finish)return 'Назначьте финиш'
++  if(steps.some(p=>p.hidden))return 'Включите видимость всех точек трассы'
++  if(steps.some(p=>Math.min(p.w,p.h)<=2*radius))return 'Проём слишком мал для дрона. Увеличьте масштаб.'
++  if(steps.some(p=>Math.max(Math.abs(p.center[0]),Math.abs(p.center[2]))>=doc.size/2))return 'Верните точки трассы в границы карты'
++  return ''
++}
+diff --git a/map-editor/src/race/guides.js b/map-editor/src/race/guides.js
+new file mode 100644
+index 0000000..3bf0522
+--- /dev/null
++++ b/map-editor/src/race/guides.js
+@@ -0,0 +1,116 @@
++import {Vector3} from 'three'
++import {worldSteps} from './course.js'
++import {tag} from './panel.js'
++import {translate as tr} from '../i18n.js'
++
++const $=id=>document.getElementById(id)
++const red='#e00019',black='#171b22'
++const events={reverse:'Обратный вход',order:'Нарушен порядок',miss:'Мимо проёма',
++  passed:'Зачёт',start:'Время пошло',finish:'Результат'}
++function stamp(seconds){
++  const ms=Math.round(seconds*1000)
++  return [Math.floor(ms/60000),Math.floor(ms/1000)%60].map(n=>String(n).padStart(2,'0')).join(':')+
++    '.'+String(ms%1000).padStart(3,'0')
++}
++function scoreboard(timer){
++  const {steps,index,elapsed,message,splits}=timer
++  const p=steps[index]
++  $('raceTarget').textContent=p?tag(p)+(p.role==='cp'?' / '+(steps.length-2):''):tr('Финиш')
++  $('raceTime').textContent=stamp(elapsed)
++  const split=message==='passed'?'  '+stamp(splits.at(-1)):''
++  $('raceEvent').textContent=message?tr(events[message])+split:''
++  $('raceEvent').classList.toggle('error',['reverse','order','miss'].includes(message))
++  $('raceHud').dataset.next=p?.role||'done'
++  $('raceHud').dataset.index=String(index)
++}
++
++// A screen-space layer keeps the annotations readable at every zoom and
++// keeps guide geometry out of the editor's picking and collision queries.
++export function guides(view,doc,active,slot,flying,timer){
++  const layer=$('guides'),ctx=layer.getContext('2d')
++  const w=view.canvas.clientWidth,h=view.canvas.clientHeight,k=Math.min(window.devicePixelRatio,2)
++  if(layer.width!==Math.round(w*k)||layer.height!==Math.round(h*k)){
++    layer.width=Math.round(w*k);layer.height=Math.round(h*k)
++  }
++  ctx.setTransform(k,0,0,k,0,0)
++  ctx.clearRect(0,0,w,h)
++  $('raceHud').hidden=!timer
++  if(timer)scoreboard(timer)
++  if(flying?!timer:!doc.race||!$('aids').classList.contains('active'))return
++  const cam=flying?view.pilot:view.camera
++  const list=flying?timer.steps.slice(timer.index,timer.index+1):worldSteps(doc,view.ground)
++  const vec=new Vector3()
++  function project(v){
++    vec.fromArray(v).project(cam)
++    if(vec.z < -1||vec.z>1||!Number.isFinite(vec.x+vec.y))return null
++    return [(1+vec.x)*w/2,(1-vec.y)*h/2]
++  }
++  function line(a,b,color,width,dash=[]){
++    ctx.beginPath();ctx.setLineDash(dash);ctx.lineWidth=width;ctx.strokeStyle=color
++    ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();ctx.setLineDash([])
++  }
++  function arrow(x,y,angle,len,selected){
++    ctx.save();ctx.translate(x,y);ctx.rotate(angle)
++    ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-13,-8);ctx.lineTo(-11,-3.1)
++    ctx.lineTo(-len,-3.1);ctx.lineTo(-len,3.1);ctx.lineTo(-11,3.1);ctx.lineTo(-13,8);ctx.closePath()
++    ctx.lineWidth=2;ctx.strokeStyle='white';ctx.fillStyle=selected?black:red;ctx.fill();ctx.stroke();ctx.restore()
++  }
++  const badges=[]
++  function badge(x,y,text,color){
++    ctx.font='italic 800 12px Arial,sans-serif'
++    const width=Math.ceil(ctx.measureText(text).width)+19
++    x=Math.min(w-width/2-2,Math.max(width/2+2,x))
++    y=Math.min(h-15,Math.max(14,y))
++    for(let i=0;i<4&&badges.some(b=>Math.abs(b.x-x)<(b.width+width)/2+4&&Math.abs(b.y-y)<25);i++)y-=26
++    if(y<12)return
++    badges.push({x,y,width})
++    ctx.beginPath();ctx.roundRect(x-width/2,y-11,width,22,5)
++    ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.fillStyle=color;ctx.fill();ctx.stroke()
++    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='white';ctx.fillText(text,x,y+.5)
++  }
++  ctx.lineJoin=ctx.lineCap='round'
++  const centers=list.map(p=>p.hidden?null:project(p.center))
++  for(let i=1;i<list.length;i++){
++    const a=centers[i-1],b=centers[i]
++    if(a&&b){
++      line(a,b,'#ffffffaa',3.3)
++      line(a,b,'#ba0923',1.8,[6,6])
++    }
++  }
++  for(const [i,p] of list.entries()){
++    if(p.hidden)continue
++    const a=centers[i],selected=active?.id===p.id&&slot===p.slot
++    if(!a||a[0]<0||a[0]>w||a[1]<0||a[1]>h){
++      if(flying){
++        const {x,y,z}=vec.fromArray(p.center).applyMatrix4(cam.matrixWorldInverse)
++        const angle=Math.atan2(-y,z>0?(Math.sign(x)||1)*Math.max(Math.abs(x),z):x)
++        arrow(w/2+Math.cos(angle)*w*.41,h/2+Math.sin(angle)*h*.29,angle,32,false)
++      }
++      continue
++    }
++    const [x,y]=a
++    const top=project([p.center[0],p.center[1]+(Math.abs(p.normal[1])>.7 ? .3 : Math.min(p.h,8)/2+.36),p.center[2]])
++    const b=project(p.center.map((v,j)=>v-p.normal[j]*Math.max(1.7,p.w*.85)))
++    const dist=b?Math.hypot(x-b[0],y-b[1]):0
++    let text=tag(p).toUpperCase()
++    const vertical=Math.abs(p.normal[1])>.7
++    if(vertical)text+=p.normal[1]>0?' ↑':' ↓'
++    if(flying){
++      const meters=vec.fromArray(p.center).distanceTo(cam.position)
++      if(meters<1.2)continue
++      text+='  ·  '+Math.round(meters)+' '+tr('м')
++      // Mark the approach side visibly without covering the opening.
++      const wrong=vec.fromArray(p.center).sub(cam.position).dot(new Vector3(...p.normal))<0
++      if(wrong)text=tr('Обратный вход')+'  ·  '+text
++      badge(x,Math.max(165,Math.min(y-32,top?top[1]-16:y-38)),text,wrong?black:red)
++      if(b&&dist>10&&Math.abs(x-b[0])>12)arrow(x,y+21,Math.atan2(y-b[1],x-b[0]),26,false)
++      continue
++    }
++    if(dist>1)arrow(x,y,Math.atan2(y-b[1],x-b[0]),Math.min(72,Math.max(dist,28)),selected)
++    else{
++      ctx.beginPath();ctx.arc(x,y,5,0,2*Math.PI)
++      ctx.fillStyle=red;ctx.fill();ctx.strokeStyle='white';ctx.lineWidth=2;ctx.stroke()
++    }
++    badge(x,Math.min(y-24,top?top[1]-15:y-28),text,p.role==='cp'&&!selected?black:red)
++  }
++}
+diff --git a/map-editor/src/race/models.js b/map-editor/src/race/models.js
+new file mode 100644
+index 0000000..d20e251
+--- /dev/null
++++ b/map-editor/src/race/models.js
+@@ -0,0 +1,185 @@
++import * as T from 'three'
++import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
++import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
++import { parts } from './parts.js'
++import url01 from './glb/01-open-gate.glb?url'
++import url02 from './glb/02-open-double.glb?url'
++import url03 from './glb/03-open-ladder.glb?url'
++import url04 from './glb/04-open-tower.glb?url'
++import url05 from './glb/05-open-flag-right.glb?url'
++import url06 from './glb/06-open-flag-left.glb?url'
++import url07 from './glb/07-open-timing.glb?url'
++import url08 from './glb/08-champ-gate.glb?url'
++import url09 from './glb/09-champ-tower.glb?url'
++import url10 from './glb/10-champ-double.glb?url'
++import url11 from './glb/11-champ-ladder.glb?url'
++import url12 from './glb/12-champ-topless.glb?url'
++import url13 from './glb/13-champ-dive.glb?url'
++import url14 from './glb/14-champ-launch.glb?url'
++import url15 from './glb/15-champ-split-s.glb?url'
++import url16 from './glb/16-champ-offset90.glb?url'
++import url17 from './glb/17-champ-timing.glb?url'
++import url18 from './glb/18-hurdle-flags.glb?url'
++import url19 from './glb/19-super-hurdle-flags.glb?url'
++import url20 from './glb/20-h-hurdle-right.glb?url'
++import url21 from './glb/21-h-hurdle-left.glb?url'
++import url22 from './glb/22-hurdle.glb?url'
++import url23 from './glb/23-super-hurdle.glb?url'
++import url24 from './glb/24-feather-flag.glb?url'
++import url25 from './glb/25-square-flag.glb?url'
++import url26 from './glb/26-gq-flag.glb?url'
++import url27 from './glb/27-flag-extension.glb?url'
++import url28 from './glb/28-whoop-class.glb?url'
++import url29 from './glb/29-whoop-gate.glb?url'
++import url30 from './glb/30-whoop-timing.glb?url'
++import url31 from './glb/31-micro-wide.glb?url'
++import url32 from './glb/32-micro-tall.glb?url'
++import url33 from './glb/33-micro-timing.glb?url'
++import url34 from './glb/34-mega-gate.glb?url'
++import url35 from './glb/35-mega-timing.glb?url'
++import url36 from './glb/36-mega-utt9.glb?url'
++import url37 from './glb/37-utt-19.glb?url'
++import url38 from './glb/38-utt-19-timing.glb?url'
++import url39 from './glb/39-gq-flag-right.glb?url'
++import url40 from './glb/40-gq-flag-left.glb?url'
++import url41 from './glb/41-gq-combo-right.glb?url'
++import url42 from './glb/42-gq-combo-left.glb?url'
++
++const urls = new Map([
++  ['01-open-gate', url01],
++  ['02-open-double', url02],
++  ['03-open-ladder', url03],
++  ['04-open-tower', url04],
++  ['05-open-flag-right', url05],
++  ['06-open-flag-left', url06],
++  ['07-open-timing', url07],
++  ['08-champ-gate', url08],
++  ['09-champ-tower', url09],
++  ['10-champ-double', url10],
++  ['11-champ-ladder', url11],
++  ['12-champ-topless', url12],
++  ['13-champ-dive', url13],
++  ['14-champ-launch', url14],
++  ['15-champ-split-s', url15],
++  ['16-champ-offset90', url16],
++  ['17-champ-timing', url17],
++  ['18-hurdle-flags', url18],
++  ['19-super-hurdle-flags', url19],
++  ['20-h-hurdle-right', url20],
++  ['21-h-hurdle-left', url21],
++  ['22-hurdle', url22],
++  ['23-super-hurdle', url23],
++  ['24-feather-flag', url24],
++  ['25-square-flag', url25],
++  ['26-gq-flag', url26],
++  ['27-flag-extension', url27],
++  ['28-whoop-class', url28],
++  ['29-whoop-gate', url29],
++  ['30-whoop-timing', url30],
++  ['31-micro-wide', url31],
++  ['32-micro-tall', url32],
++  ['33-micro-timing', url33],
++  ['34-mega-gate', url34],
++  ['35-mega-timing', url35],
++  ['36-mega-utt9', url36],
++  ['37-utt-19', url37],
++  ['38-utt-19-timing', url38],
++  ['39-gq-flag-right', url39],
++  ['40-gq-flag-left', url40],
++  ['41-gq-combo-right', url41],
++  ['42-gq-combo-left', url42],
++])
++
++// For this specific kit, equal material names imply identical PBR parameters
++// and identical embedded PNGs. Reuse 48 decoded textures across all 42 models.
++const materials = new Map()
++const models = new Map()
++let loading
++
++function intern(mat) {
++  const cached = materials.get(mat.name)
++  if (cached) {
++    if (cached.map?.image !== mat.map?.image) {
++      mat.map?.image?.close?.()
++      mat.map?.dispose()
++    }
++    return cached
++  }
++  if (mat.map) {
++    mat.map.anisotropy = 4
++    mat.map.generateMipmaps = true
++    mat.map.minFilter = T.LinearMipmapLinearFilter
++  }
++  materials.set(mat.name, mat)
++  return mat
++}
++
++async function loadPart(part, loader) {
++  const url = urls.get(part.type)
++  if (!url) throw new Error('Missing GLB for ' + part.type)
++  const { scene } = await loader.loadAsync(url)
++  scene.updateMatrixWorld(true)
++
++  // Keep the author's origin, including the offset of asymmetrical gates.
++  // Sort indexed primitives by material so each material needs one draw.
++  const buckets = new Map()
++  scene.traverse(node => {
++    if (!node.isMesh) return
++    const mat = intern(node.material)
++    if (!buckets.has(mat)) buckets.set(mat, [])
++    buckets.get(mat).push(node.geometry.clone().applyMatrix4(node.matrixWorld))
++  })
++  const geometry = mergeGeometries([...buckets.values()].flat())
++  if (!geometry) throw new Error('Cannot merge GLB ' + part.type)
++  let start = 0, index = 0
++  for (const pieces of buckets.values()) {
++    const count = pieces.reduce((n, piece) => n + piece.index.count, 0)
++    geometry.addGroup(start, count, index++)
++    start += count
++  }
++  geometry.computeBoundingBox()
++  geometry.computeBoundingSphere()
++  const size = geometry.boundingBox.getSize(new T.Vector3())
++  if (size.distanceTo(new T.Vector3(part.w, part.h, part.d)) > 0.0002) {
++    throw new Error('GLB dimensions differ from catalog for ' + part.type)
++  }
++  models.set(part.type, { geometry, materials: [...buckets.keys()], name: part.title })
++}
++
++// Load once, with bounded parallelism to limit peak memory on mobile GPUs.
++export async function prepareModels(onProgress = () => {}) {
++  if (loading) return loading
++  const loader = new GLTFLoader()
++  let cursor = 0, done = 0, failure
++  async function worker() {
++    while (!failure && cursor < parts.length) {
++      const part = parts[cursor++]
++      try {
++        if (!models.has(part.type)) await loadPart(part, loader)
++        onProgress(++done, parts.length)
++      } catch (error) {
++        failure = new Error(part.type + ': ' + error.message, { cause: error })
++      }
++    }
++  }
++  loading = Promise.all([worker(), worker(), worker()]).then(() => {
++    if (failure) {
++      loading = undefined
++      throw failure
++    }
++  })
++  return loading
++}
++
++// Instances own transforms. Their geometry and materials belong to the cache.
++// Clone materials before changing opacity or tint for placement previews.
++export function raceModel(type) {
++  const cached = models.get(type)
++  if (!cached) return null
++  const group = new T.Group()
++  group.name = cached.name
++  const mesh = new T.Mesh(cached.geometry, cached.materials)
++  mesh.castShadow = mesh.receiveShadow = true
++  group.add(mesh)
++  return group
++}
+diff --git a/map-editor/src/race/panel.js b/map-editor/src/race/panel.js
+new file mode 100644
+index 0000000..066060e
+--- /dev/null
++++ b/map-editor/src/race/panel.js
+@@ -0,0 +1,233 @@
++import {translate as tr} from '../i18n.js'
++import {defs} from '../model.js'
++import {parts} from './parts.js'
++import {assign,issue,reverse,route,slots,transform,worldSteps} from './course.js'
++
++const $=id=>document.getElementById(id)
++const markers=[...document.querySelectorAll('#markers button')]
++const names={start:'Старт',cp:'Чекпоинт',finish:'Финиш'}
++export const roleName=role=>tr(names[role])
++export const tag=p=>p.role==='cp'?tr('КП')+' '+p.number:roleName(p.role)
++function localized(part,key){
++  const suffix=({be:'Be',en:'En'})[document.documentElement.lang]||''
++  return part[key+suffix]||tr(part[key])
++}
++export const label=type=>localized(defs[type],'label')
++const metres=v=>Number(v.toFixed(3)).toLocaleString(document.documentElement.lang)
++function side([x,y,z]){
++  if(Math.abs(y)>.7)return tr(y<0?'Вход сверху':'Вход снизу')
++  const s=Math.round(Math.atan2(-x,-z)*4/Math.PI)
++  return tr('Вход')+' '+['+Z','+X +Z','+X','+X −Z','−Z','−X −Z','−X','−X +Z'][(s+8)%8]
++}
++
++export function racePanel({view,read,active,select,focus,choose,stop,snapshot,record,radius}){
++  let current='',slot=0,routeOpen=false
++  const save=fn=>{
++    const before=snapshot()
++    fn()
++    record(before)
++  }
++  function focusPoint(p){
++    stop()
++    current=p.id
++    slot=p.slot
++    select([current])
++    focus()
++    $('inspector').scrollTop=0
++  }
++  function markersUI(){
++    const doc=read()
++    for(const n of markers){
++      const role=n.dataset.role
++      const assigned=doc.race?.[role]
++      n.classList.toggle('exists',!!assigned)
++      n.title=tr(assigned?'Показать на карте':'Поставить виртуальную метку без столкновений')
++      n.onclick=()=>assigned?focusPoint(assigned):choose('race-marker',role)
++    }
++  }
++  function list(){
++    const doc=read(),box=$('routeList'),scroll=box.scrollTop
++    const refs=route(doc)
++    const byId=new Map(doc.list.map(o=>[o.id,o]))
++    const items=[...refs]
++    if(!doc.race?.start)items.unshift({role:'start'})
++    if(!doc.race?.points.length)items.splice(1,0,{role:'cp'})
++    if(!doc.race?.finish)items.push({role:'finish'})
++    box.replaceChildren()
++    for(const p of items){
++      const row=document.createElement('div')
++      const a=byId.get(p.id)
++      const action=(name,tooltip,fn,disabled=false)=>{
++        const b=document.createElement('button')
++        b.textContent=name;b.title=tr(tooltip);b.disabled=disabled;b.onclick=fn
++        b.setAttribute('aria-label',b.title+' · '+(a?tag(p):roleName(p.role)))
++        row.append(b)
++        return b
++      }
++      if(!a){
++        action('+ '+roleName(p.role),'Поставить виртуальную метку без столкновений',
++          ()=>choose('race-marker',p.role)).className='target missing'
++      }else{
++        const main=action(tag(p),'Показать на карте',()=>focusPoint(p))
++        main.className='target'
++        const detail=document.createElement('small')
++        detail.textContent=(a.hidden?tr('Скрыто')+' · ':'')+label(a.type)+(slots(a.type).length>1?' / '+(p.slot+1):'')
++        main.append(detail)
++        row.classList.toggle('active',p.id===active()?.id&&slot===p.slot)
++        const disabled=a.locked||a.hidden
++        if(p.role==='cp'){
++          const arr=doc.race.points,i=p.number-1
++          for(const d of [-1,1]){
++            const j=i+d,other=byId.get(arr[j]?.id)
++            action(d<0?'↑':'↓',d<0?'На позицию выше':'На позицию ниже',()=>save(()=>{
++              ;[arr[i],arr[j]]=[arr[j],arr[i]]
++            }),disabled||!other||other.locked||other.hidden)
++          }
++        }
++        action('×','Снять роль, оставить объект',()=>save(()=>assign(doc,a,p.slot,'')),disabled)
++      }
++      box.append(row)
++    }
++    box.scrollTop=scroll
++    const problem=issue(doc,worldSteps(doc,view.ground),radius)
++    $('routeInfo').textContent=tr(problem||'Летите по стрелкам. Таймер запустится на старте.')
++    $('routeInfo').classList.toggle('danger',!!problem)
++  }
++  function summary(){
++    const doc=read(),steps=worldSteps(doc,view.ground)
++    let length=0
++    for(let i=1;i<steps.length;i++){
++      length+=Math.hypot(...steps[i].center.map((x,j)=>x-steps[i-1].center[j]))
++    }
++    $('courseLength').textContent=metres(Math.round(length*10)/10)+' '+tr('м')
++    $('checkCount').textContent=String(doc.race?.points.length||0)
++    const problem=issue(doc,steps,radius)
++    $('readiness').textContent=tr(problem||'Трасса готова')
++    $('readiness').classList.toggle('danger',!!problem)
++    const box=$('summaryList')
++    box.replaceChildren()
++    const sample=steps.length>7?[...steps.slice(0,5),null,steps.at(-1)]:steps
++    for(const p of sample){
++      if(!p){
++        const more=document.createElement('small')
++        more.textContent='···  +'+(steps.length-6)
++        box.append(more)
++        continue
++      }
++      const row=document.createElement('button'),title=document.createElement('span'),entry=document.createElement('small')
++      title.textContent=tag(p)
++      entry.textContent=p.hidden?tr('Скрыто'):side(p.normal)
++      row.dataset.kind=p.role
++      row.onclick=()=>focusPoint(p)
++      row.title=tr('Показать на карте')
++      row.append(title,entry)
++      box.append(row)
++    }
++  }
++  function catalog(){
++    const q=$('partSearch').value.toLowerCase().trim(),group=$('group').value
++    $('parts').replaceChildren()
++    for(const d of parts){
++      const title=localized(d,'title')
++      const data=[d.type,d.title,d.titleBe,d.titleEn,label(d.type),d.info,tr(d.group)].join(' ').toLowerCase()
++      if((group&&d.group!==group)||!data.includes(q))continue
++      const n=document.createElement('button')
++      n.className='tile';n.draggable=true;n.dataset.type=d.type
++      const code=d.type.slice(0,2)
++      const size=d.nominalW?' · '+[d.nominalW,d.nominalH].map(metres).join(' × ')+' '+tr('м'):''
++      n.title=code+' · '+tr(d.group)+' · '+title+size
++      const img=new Image()
++      img.src=view.thumbs[d.type];img.alt='';img.draggable=false
++      const num=document.createElement('small')
++      num.textContent=code
++      n.append(img,num,label(d.type))
++      n.onclick=()=>choose(d.type)
++      n.ondragstart=e=>{e.dataTransfer.setData('text/plain',d.type);e.dataTransfer.effectAllowed='copy';choose(d.type)}
++      n.ondragend=()=>{stop();n.classList.toggle('active',active()?.type===d.type)}
++      n.classList.toggle('active',active()?.type===d.type)
++      $('parts').append(n)
++    }
++    if(!$('parts').childElementCount)$('parts').textContent=tr('Нет совпадений')
++  }
++  function properties(a){
++    const doc=read(),openings=slots(a?.type)
++    $('paintPart').hidden=!!a&&(!!defs[a.type].group||a.type==='race-marker')
++    $('gateProps').hidden=!openings.length
++    if(!openings.length){current='';slot=0;return}
++    const refs=route(doc).filter(p=>p.id===a.id)
++    if(current!==a.id||slot>=openings.length){
++      current=a.id;slot=refs[0]?.slot??0
++      $('inspector').scrollTop=0
++    }
++    const p=refs.find(p=>p.slot===slot)
++    $('slotLabel').hidden=openings.length===1
++    $('slot').replaceChildren(...openings.map((g,i)=>{
++      const r=refs.find(q=>q.slot===i)
++      return new Option((i+1)+' · '+(r?tag(r):tr('Вне трассы')),String(i))
++    }))
++    $('slot').value=String(slot)
++    // Reading another slot remains available on locked geometry.
++    $('slot').disabled=false
++    $('slot').onchange=()=>{
++      slot=Number($('slot').value)
++      properties(a);if(routeOpen)list()
++      view.dirty=true
++    }
++    $('role').value=p?.role||''
++    $('role').disabled=a.hidden||a.locked
++    for(const opt of $('role').options){
++      opt.disabled=!!doc.race?.[opt.value]&&p?.role!==opt.value
++    }
++    $('role').onchange=()=>save(()=>assign(doc,a,slot,$('role').value))
++    $('gateDirection').hidden=!p
++    if(p){
++      const step=transform(a,p,view.ground)
++      $('enterSide').textContent=side(step.normal)
++      $('flip').onclick=()=>save(()=>reverse(doc,p))
++      $('flip').setAttribute('aria-pressed',String(p.reverse))
++      const wh=metres(step.w)+' × '+(isFinite(step.h)?metres(step.h):'∞')
++      $('openingSize').textContent=tag(p)+' · '+wh+' '+tr('м')
++    }
++  }
++  function show(routeMode){
++    stop()
++    routeOpen=routeMode
++    $('showRoute').classList.toggle('active',routeOpen)
++    $('showParts').classList.toggle('active',!routeOpen)
++    $('partsPanel').hidden=routeOpen
++    $('routePanel').hidden=!routeOpen
++    if(routeOpen)list()
++  }
++  function update(onTab){
++    const n=route(read()).length
++    $('routeCount').textContent=String(n)
++    const enabled=onTab||n>0
++    $('raceGo').hidden=!enabled
++    $('fly').classList.toggle('primary',!enabled)
++    $('fly').classList.toggle('outline',enabled)
++    markersUI()
++    if(onTab&&routeOpen)list()
++    const visible=onTab&&!active()
++    $('raceSummary').hidden=!visible
++    $('empty').hidden=visible||!!active()
++    if(visible)summary()
++  }
++  $('group').add(new Option(tr('Все элементы')+' · '+parts.length,''))
++  for(const g of new Set(parts.map(p=>p.group))){
++    $('group').add(new Option(tr(g)+' · '+parts.filter(d=>d.group===g).length,g))
++  }
++  $('partSearch').oninput=$('group').onchange=catalog
++  $('showParts').onclick=()=>show(false)
++  $('manageRoute').onclick=$('showRoute').onclick=()=>show(true)
++  $('example').onclick=()=>{
++    $('files').click()
++    document.querySelector('[data-new=sprint]').focus()
++  }
++  $('launchPad').onclick=()=>choose('pad')
++  $('aids').onclick=e=>{
++    e.currentTarget.setAttribute('aria-pressed',String(e.currentTarget.classList.toggle('active')))
++    view.dirty=true
++  }
++  catalog()
++  return {properties,update,show,selectedSlot:()=>slot}
++}
+diff --git a/map-editor/src/race/parts.js b/map-editor/src/race/parts.js
+new file mode 100644
+index 0000000..52e8d16
+--- /dev/null
++++ b/map-editor/src/race/parts.js
+@@ -0,0 +1,49 @@
++// These dimensions are the full GLB bounds in metres, not the clear openings.
++// Nominal W/H denote one opening or a piece of fabric as in the supplied index.
++export const parts = [
++  ["01-open-gate", "Одинарные", "Single gate", "Адзінарныя", "Open", 2.14882, 1.8288, 0.03499, "Одинарные ворота", "Single gate", "Адзінарныя вароты", "5 × 5 ft  ·  Open", 1.524, 1.524],
++  ["02-open-double", "Двойные", "Double gate", "Падвойныя", "Open", 2.14882, 3.6576, 0.03499, "Двойные ворота", "Double gate", "Падвойныя вароты", "5 × 5 ft  ·  2 яруса", 1.524, 1.524],
++  ["03-open-ladder", "Лестница", "Ladder", "Лесвіца", "Open", 2.14882, 5.4864, 0.03499, "Лестница", "Ladder", "Лесвіца", "5 × 5 ft  ·  3 яруса", 1.524, 1.524],
++  ["04-open-tower", "Башня", "Tower", "Вежа", "Open", 2.15859, 3.6576, 0.04173, "Башня", "Tower", "Вежа", "5 × 5 ft  ·  опоры 5 ft", 1.524, 1.524],
++  ["05-open-flag-right", "Флаг справа", "Right flag", "Сцяг справа", "Open", 2.15188, 3.35463, 0.04471, "Ворота с флагом справа", "Gate with a flag on the right", "Вароты са сцягам справа", "5 × 5 ft  ·  флаг 1 × 5 ft", 1.524, 1.524],
++  ["06-open-flag-left", "Флаг слева", "Left flag", "Сцяг злева", "Open", 2.15188, 3.35463, 0.04471, "Ворота с флагом слева", "Gate with a flag on the left", "Вароты са сцягам злева", "5 × 5 ft  ·  флаг 1 × 5 ft", 1.524, 1.524],
++  ["07-open-timing", "Старт/финиш", "Start/finish", "Старт/фініш", "Open", 2.14882, 1.8288, 0.03499, "Старт и финиш", "Start and finish", "Старт і фініш", "5 × 5 ft  ·  Open", 1.524, 1.524],
++  ["08-champ-gate", "Ворота Champ", "Champ gate", "Вароты Champ", "Champ", 3.06322, 2.4384, 0.0351, "Чемпионские ворота", "Championship gate", "Чэмпіёнскія вароты", "7 × 6 ft  ·  Champ", 2.1336, 1.8288],
++  ["09-champ-tower", "Башня Champ", "Champ tower", "Вежа Champ", "Champ", 3.07299, 4.8768, 0.04184, "Высокая башня", "Tall tower", "Высокая вежа", "7 × 6 ft  ·  опоры 6 ft", 2.1336, 1.8288],
++  ["10-champ-double", "Двойные", "Double gate", "Падвойныя", "Champ", 3.06322, 4.8768, 0.0351, "Двойные ворота", "Double gate", "Падвойныя вароты", "7 × 6 ft  ·  2 яруса", 2.1336, 1.8288],
++  ["11-champ-ladder", "Лестница", "Ladder", "Лесвіца", "Champ", 3.06322, 7.3152, 0.0351, "Лестница", "Ladder", "Лесвіца", "7 × 6 ft  ·  3 яруса", 2.1336, 1.8288],
++  ["12-champ-topless", "Без верха", "Open ladder", "Без верху", "Champ", 3.06322, 6.7056, 0.0351, "Открытая лестница", "Topless ladder", "Адкрытая лесвіца", "7 × 6 ft  ·  без верхней панели", 2.1336, 1.8288],
++  ["13-champ-dive", "Пикирование", "Dive gate", "Пікіраванне", "Champ", 4.31536, 4.59608, 2.95577, "Пикирование", "Dive gate", "Пікіраванне", "7 × 6 ft  ·  Dive Gate", 2.1336, 1.8288],
++  ["14-champ-launch", "Взлёт", "Launch gate", "Узлёт", "Champ", 3.09616, 4.59608, 3.09616, "Вертикальный взлёт", "Vertical launch", "Вертыкальны ўзлёт", "7 × 6 ft  ·  Launch Gate", 2.1336, 1.8288],
++  ["15-champ-split-s", "Split-S", "Split-S", "Split-S", "Champ", 5.46335, 4.5885, 0.50897, "Разворот Split-S", "Split-S turn", "Разварот Split-S", "7 × 6 ft  ·  2 флага", 2.1336, 1.8288],
++  ["16-champ-offset90", "Поворот 90°", "90° turn", "Паварот 90°", "Champ", 3.09218, 4.8768, 3.07299, "Поворот на 90°", "90° offset gate", "Паварот на 90°", "7 × 6 ft  ·  Offset 90", 2.1336, 1.8288],
++  ["17-champ-timing", "Старт/финиш", "Start/finish", "Старт/фініш", "Champ", 3.06322, 2.4384, 0.0351, "Старт и финиш", "Start and finish", "Старт і фініш", "7 × 6 ft  ·  Champ", 2.1336, 1.8288],
++  ["18-hurdle-flags", "С флагами", "With flags", "Са сцягамі", "Барьеры", 5.46335, 4.5885, 0.50589, "Барьер с флагами", "Hurdle with flags", "Бар’ер са сцягамі", "10 × 5 ft  ·  2 флага", 3.048, 1.524],
++  ["19-super-hurdle-flags", "Супер + флаги", "Super + flags", "Супер + сцягі", "Барьеры", 8.51135, 4.5885, 0.50595, "Супербарьер с флагами", "Super hurdle with flags", "Супербар’ер са сцягамі", "20 × 10 ft  ·  2 флага", 6.096, 3.048],
++  ["20-h-hurdle-right", "h справа", "h right", "h справа", "Барьеры", 3.06628, 3.04983, 0.04471, "h-барьер с флагом справа", "h-hurdle with a flag on the right", "h-бар’ер са сцягам справа", "10 × 5 ft  ·  флаг 1 × 5 ft", 3.048, 1.524],
++  ["21-h-hurdle-left", "h слева", "h left", "h злева", "Барьеры", 3.06628, 3.04983, 0.04471, "h-барьер с флагом слева", "h-hurdle with a flag on the left", "h-бар’ер са сцягам злева", "10 × 5 ft  ·  флаг 1 × 5 ft", 3.048, 1.524],
++  ["22-hurdle", "Барьер", "Hurdle", "Бар’ер", "Барьеры", 3.06322, 1.524, 0.03202, "Барьер без флагов", "Hurdle without flags", "Бар’ер без сцягоў", "10 × 5 ft  ·  полотно", 3.048, 1.524],
++  ["23-super-hurdle", "Супербарьер", "Super hurdle", "Супербар’ер", "Барьеры", 6.11122, 3.048, 0.03208, "Супербарьер без флагов", "Super hurdle without flags", "Супербар’ер без сцягоў", "20 × 10 ft  ·  полотно", 6.096, 3.048],
++  ["24-feather-flag", "Перо", "Feather flag", "Пяро", "Флаги", 0.76935, 4.5885, 0.08855, "Флаг-перо", "Feather flag", "Сцяг-пяро", "длина шеста 5 м", 0, 0],
++  ["25-square-flag", "Прямой флаг", "Square flag", "Прамы сцяг", "Флаги", 0.31895, 2.59263, 0.03908, "Прямоугольный флаг", "Rectangular flag", "Прамавугольны сцяг", "8 ft  ·  полотно", 0.3048, 2.4384],
++  ["26-gq-flag", "Флаг GQ", "GQ flag", "Сцяг GQ", "Флаги", 0.31895, 2.44023, 0.03908, "Отдельный флаг GQ", "Standalone GQ flag", "Асобны сцяг GQ", "1 × 5 ft  ·  верх на 8 ft", 0.3048, 1.524],
++  ["27-flag-extension", "Угловой флаг", "Corner flag", "Вуглавы сцяг", "Флаги", 0.31547, 1.52583, 0.0356, "Угловой флаг", "Corner flag", "Вуглавы сцяг", "1 × 5 ft  ·  модуль", 0.3048, 1.524],
++  ["28-whoop-class", "Whoop 30″", "Whoop 30″", "Whoop 30″", "Другие классы", 0.92308, 0.8382, 0.02065, "Whoop · класс", "Whoop · class", "Whoop · клас", "30 × 30″", 0.762, 0.762],
++  ["29-whoop-gate", "Whoop 25″", "Whoop 25″", "Whoop 25″", "Другие классы", 0.79608, 0.7112, 0.02068, "Whoop · серийные", "Whoop · standard", "Whoop · серыйныя", "25 × 25″", 0.635, 0.635],
++  ["30-whoop-timing", "Whoop · время", "Whoop timing", "Whoop · час", "Другие классы", 0.79608, 0.7112, 0.02068, "Whoop · старт и финиш", "Whoop · start and finish", "Whoop · старт і фініш", "25 × 25″", 0.635, 0.635],
++  ["31-micro-wide", "Micro 48″", "Micro 48″", "Micro 48″", "Другие классы", 1.53922, 1.1684, 0.03411, "Micro · серийные", "Micro · standard", "Micro · серыйныя", "48 × 40″", 1.2192, 1.016],
++  ["32-micro-tall", "Micro 40″", "Micro 40″", "Micro 40″", "Другие классы", 1.33602, 1.3716, 0.03412, "Micro · вертикальные", "Micro · vertical", "Micro · вертыкальныя", "40 × 48″", 1.016, 1.2192],
++  ["33-micro-timing", "Micro · время", "Micro timing", "Micro · час", "Другие классы", 1.53922, 1.1684, 0.03411, "Micro · старт и финиш", "Micro · start and finish", "Micro · старт і фініш", "48 × 40″", 1.2192, 1.016],
++  ["34-mega-gate", "Ворота Mega", "Mega gate", "Вароты Mega", "Другие классы", 4.89202, 4.2672, 0.03515, "Mega · ворота", "Mega · gate", "Mega · вароты", "12 × 12 ft", 3.6576, 3.6576],
++  ["35-mega-timing", "Mega · время", "Mega timing", "Mega · час", "Другие классы", 4.89202, 4.2672, 0.03515, "Mega · старт и финиш", "Mega · start and finish", "Mega · старт і фініш", "12 × 12 ft", 3.6576, 3.6576],
++  ["36-mega-utt9", "Mega UTT 9", "Mega UTT 9", "Mega UTT 9", "Другие классы", 5.18781, 4.5885, 0.08855, "Mega · флаги с лентой", "Mega · flags with tape", "Mega · сцягі са стужкай", "12 × 12 ft  ·  UTT 9", 3.6576, 3.6576],
++  ["37-utt-19", "UTT 19″", "UTT 19″", "UTT 19″", "UTT", 0.64368, 0.5588, 0.02061, "Micro и Whoop · UTT", "Micro and Whoop · UTT", "Micro і Whoop · UTT", "19 × 19″", 0.4826, 0.4826],
++  ["38-utt-19-timing", "UTT · время", "UTT timing", "UTT · час", "UTT", 0.64368, 0.5588, 0.02061, "UTT · старт и финиш", "UTT · start and finish", "UTT · старт і фініш", "19 × 19″", 0.4826, 0.4826],
++  ["39-gq-flag-right", "GQ справа", "GQ right", "GQ справа", "GQ 2022", 3.05561, 2.44023, 0.04471, "GQ · флаг справа", "GQ · flag on the right", "GQ · сцяг справа", "5 × 5 ft  ·  отступ 2 ft", 1.524, 1.524],
++  ["40-gq-flag-left", "GQ слева", "GQ left", "GQ злева", "GQ 2022", 3.05561, 2.44023, 0.04471, "GQ · флаг слева", "GQ · flag on the left", "GQ · сцяг злева", "5 × 5 ft  ·  отступ 2 ft", 1.524, 1.524],
++  ["41-gq-combo-right", "GQ + барьер R", "GQ + hurdle R", "GQ + бар’ер R", "GQ 2022", 6.10361, 2.44023, 0.05842, "GQ · барьер справа", "GQ · hurdle on the right", "GQ · бар’ер справа", "5 × 5 ft  ·  барьер 10 × 5 ft", 1.524, 1.524],
++  ["42-gq-combo-left", "GQ + барьер L", "GQ + hurdle L", "GQ + бар’ер L", "GQ 2022", 6.10361, 2.44023, 0.05842, "GQ · барьер слева", "GQ · hurdle on the left", "GQ · бар’ер злева", "5 × 5 ft  ·  барьер 10 × 5 ft", 1.524, 1.524],
++].map(([type, label, labelEn, labelBe, group, w, h, d, title, titleEn, titleBe, info, nominalW, nominalH]) => ({
++  type, label, labelEn, labelBe, group, w, h, d, title, titleEn, titleBe, info, nominalW, nominalH,
++  category: 'Трасса', color: '#e00019',
++}))
+diff --git a/map-editor/src/race/shapes.js b/map-editor/src/race/shapes.js
+new file mode 100644
+index 0000000..6b96255
+--- /dev/null
++++ b/map-editor/src/race/shapes.js
+@@ -0,0 +1,153 @@
++// Geometry in the kit's local GLB coordinates, in metres. +Y is up. A normal
++// points in the direction of travel. right × normal is the in-plane up axis.
++// Width, height, side fabric and lintel height are measured edge to edge.
++const OPEN = [1.524, 1.524, .3048, .3048]
++const CHAMP = [2.1336, 1.8288, .4572, .6096]
++const MEGA = [3.6576, 3.6576, .6096, .6096]
++const MICRO = [1.2192, 1.016, .1524, .1524]
++const WHOOP = [.635, .635, .0762, .0762]
++const UTT19 = [.4826, .4826, .0762, .0762]
++const SIDES = [-1, 1]
++
++function geometry(type) {
++  const slots = [], solids = []
++  function box(x, y, z, width, height, depth) {
++    solids.push({ x, y, z, hx: width / 2, hy: height / 2, hz: depth / 2, yaw: 0 })
++  }
++
++  // Local panels are axis-aligned even on the two perpendicular faces of #16.
++  function upright([w, h, side, cap], {
++    count = 1, tower = false, topless = false,
++    x = 0, z = 0, normal = [0, 0, -1], right = [1, 0, 0]
++  } = {}) {
++    const outer = w + 2 * side
++    function panel(across, y, width, height) {
++      const px = x + right[0] * across + (right[2] ? .01 : 0)
++      const pz = z + right[2] * across - (right[0] ? .01 : 0)
++      if (right[0]) box(px, y, pz, width, height, .05)
++      else box(px, y, pz, .05, height, width)
++    }
++    if (tower) {
++      for (const sign of SIDES) panel(sign * (outer / 2 - .0077), h / 2, .04, h)
++      panel(0, h + cap / 2, outer, cap)
++    }
++    for (let i = 0; i < count; i++) {
++      const bottom = (i + Number(tower)) * (h + cap)
++      const y = bottom + h / 2
++      const slot = { center: [x, y, z], normal: [...normal], right: [...right], w, h }
++      for (const sign of SIDES) panel(sign * (w + side) / 2, y, side, h)
++      if (topless && i === count - 1) {
++        slot.h = Infinity
++        slot.bottom = bottom
++      } else {
++        panel(0, bottom + h + cap / 2, outer, cap)
++      }
++      slots.push(slot)
++    }
++  }
++
++  function overhead(dive) {
++    // Measured rail heights 3.6576 and 4.572 over 3.048 along the fabric.
++    const sin = dive ? .3 : 0
++    const cos = Math.sqrt(1 - sin * sin)
++    const y = dive ? 4.1148 : 4.572
++    const [w, h, side, cap] = CHAMP
++    const edge = h / 2 + cap
++    slots.push({
++      center: [0, y, 0], right: [1, 0, 0], w, h,
++      normal: dive ? [0, -cos, sin] : [0, 1, 0]
++    })
++    // The host collision API supports yaw only. Split sloping panels into
++    // 15.24 cm strips, without spanning any part of the central opening.
++    function strip(x, t, width, length) {
++      const n = dive ? Math.round(length / .1524) : 1
++      const step = length / n
++      for (let i = 0; i < n; i++) {
++        const u = t + (i + .5 - n / 2) * step
++        box(x, y + sin * u, cos * u, width, .05 + sin * step, cos * step)
++      }
++    }
++    for (const sign of SIDES) {
++      strip(sign * (w + side) / 2, 0, side, h)
++      strip(0, sign * (h + cap) / 2, w + 2 * side, cap)
++      const railY = y + sign * edge * sin
++      const railZ = sign * edge * cos
++      const postX = dive && sign > 0 ? 2.1336 : 1.524
++      for (const s of SIDES) box(s * postX, railY / 2, railZ, .04, railY, .04)
++      if (postX > edge) box(0, railY, railZ, 2 * postX, .04, .04)
++    }
++  }
++
++  function feather(poleX, z, sign) {
++    box(poleX, .3048, z, .036, .6096, .036)
++    box(poleX + sign * .374915, 2.5908, z, .74983, 3.9624, .094)
++  }
++  function flags(x) {
++    for (const sign of SIDES) feather(sign * x, -.4572, sign)
++  }
++  function flag(x, bottom, height = 1.524, poleX = x - .1524) {
++    if (bottom && poleX != null) box(poleX, bottom / 2, -.01, .025, bottom, .025)
++    box(x, bottom + height / 2, -.01, .3048, height, .05)
++  }
++  function hurdle(x = 0, scale = 1) {
++    box(x, .762 * scale, x ? -.0237 : -.01, 3.048 * scale, 1.524 * scale, .05)
++  }
++
++  switch (type) {
++    case '01-open-gate':
++    case '07-open-timing': upright(OPEN); break
++    case '02-open-double': upright(OPEN, { count: 2 }); break
++    case '03-open-ladder': upright(OPEN, { count: 3 }); break
++    case '04-open-tower': upright(OPEN, { tower: true }); break
++    case '05-open-flag-right': upright(OPEN); flag(.9144, 1.8288, 1.524, null); break
++    case '06-open-flag-left': upright(OPEN); flag(-.9144, 1.8288, 1.524, null); break
++    case '08-champ-gate':
++    case '17-champ-timing': upright(CHAMP); break
++    case '09-champ-tower': upright(CHAMP, { tower: true }); break
++    case '10-champ-double': upright(CHAMP, { count: 2 }); break
++    case '11-champ-ladder': upright(CHAMP, { count: 3 }); break
++    case '12-champ-topless': upright(CHAMP, { count: 3, topless: true }); break
++    case '13-champ-dive': overhead(true); break
++    case '14-champ-launch': overhead(false); break
++    case '15-champ-split-s': upright(CHAMP); flags(1.9812); break
++    case '16-champ-offset90':
++      // Enter from +X at the tower, then turn and leave through the low face.
++      upright(CHAMP, { tower: true, x: 1.524, normal: [-1, 0, 0], right: [0, 0, -1] })
++      upright(CHAMP, { z: 1.524, normal: [0, 0, 1], right: [-1, 0, 0] })
++      break
++    case '18-hurdle-flags': hurdle(); flags(1.9812); break
++    case '19-super-hurdle-flags': hurdle(0, 2); flags(3.5052); break
++    case '20-h-hurdle-right': hurdle(); flag(1.3716, 1.524, 1.524, null); break
++    case '21-h-hurdle-left': hurdle(); flag(-1.3716, 1.524, 1.524, null); break
++    case '22-hurdle': hurdle(); break
++    case '23-super-hurdle': hurdle(0, 2); break
++    case '24-feather-flag': feather(-.374915, 0, 1); break
++    case '25-square-flag': flag(0, .1524, 2.4384); break
++    case '26-gq-flag': flag(0, .9144); break
++    case '27-flag-extension': flag(0, 0); break
++    case '28-whoop-class': upright([.762, .762, .0762, .0762]); break
++    case '29-whoop-gate':
++    case '30-whoop-timing': upright(WHOOP); break
++    case '31-micro-wide':
++    case '33-micro-timing': upright(MICRO); break
++    case '32-micro-tall': upright([1.016, 1.2192, .1524, .1524]); break
++    case '34-mega-gate':
++    case '35-mega-timing': upright(MEGA); break
++    case '36-mega-utt9':
++      for (const sign of SIDES) feather(sign * 1.84364, 0, sign)
++      box(0, 3.694176, 0, 3.6576, .073152, .03)
++      slots.push({ center: [0, 1.8288, 0], normal: [0, 0, -1], right: [1, 0, 0], w: 3.6576, h: 3.6576 })
++      break
++    case '37-utt-19':
++    case '38-utt-19-timing': upright(UTT19); break
++    case '39-gq-flag-right': upright(OPEN); flag(1.8288, .9144); break
++    case '40-gq-flag-left': upright(OPEN); flag(-1.8288, .9144, 1.524, -1.6764); break
++    case '41-gq-combo-right': upright(OPEN); flag(-1.8288, .9144, 1.524, -1.6764); hurdle(2.5908); break
++    case '42-gq-combo-left': upright(OPEN); flag(1.8288, .9144); hurdle(-2.5908); break
++  }
++  return { slots, solids }
++}
++
++// Return fresh mutable objects so callers may transform them to world space.
++export function openings(type) { return geometry(type).slots }
++export function boxes(type) { return geometry(type).solids }
+diff --git a/map-editor/src/race/style.css b/map-editor/src/race/style.css
+new file mode 100644
+index 0000000..c5ca4fa
+--- /dev/null
++++ b/map-editor/src/race/style.css
+@@ -0,0 +1,93 @@
++#tabs{padding:0 3px}
++#tabs button{font-size:clamp(10px,.87vw,12px);letter-spacing:-.15px}
++.page[data-page=race]{gap:10px;padding:12px}
++#raceTabs,#markers,#raceFoot{display:flex;align-items:center;gap:4px;flex-shrink:0}
++#raceTabs{background:var(--pale);padding:3px;border-radius:8px;gap:0}
++#raceTabs button,#raceFoot button,#markers button,#launchPad{font-size:12px;height:31px;flex:1;padding:0 4px;gap:4px}
++#raceTabs button.active{background:white;color:var(--ink);box-shadow:0 1px 5px #1f253321}
++#routeCount{font-size:11px;color:var(--red)}
++#markers button{border:1px solid #e8bbc1;color:#c80017;height:32px}
++#markers button:nth-child(2){flex:1.55}
++#markers button.exists{background:#ffedef;border-color:#ffedef}
++#markers button:not(.exists)::before{content:'+';font-size:13px;font-weight:600}
++#markers button:hover,#raceFoot button.active:hover{background:#ffdee3}
++#partsPanel,#routePanel{display:flex;flex-direction:column;min-height:0;gap:9px;flex:1}
++#partsPanel .search,#group,#launchPad{flex-shrink:0;font-size:13px}
++#group{font-weight:600}
++#parts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;flex:1;gap:8px;margin-right:-7px;padding-right:6px;overflow-x:hidden}
++#parts .tile{padding:5px 3px 8px;white-space:normal;line-height:1.1;gap:5px;font-size:12px;overflow-wrap:anywhere;letter-spacing:-.15px}
++#parts .tile img{width:93%;aspect-ratio:1.35}
++#parts .tile small{position:absolute;top:5px;left:5px;font:700 10px/1.2 Arial,sans-serif;color:#6b7280;background:#ffffffdb;border-radius:3px;padding:1px}
++#raceFoot{border-top:1px solid var(--stroke);padding-top:8px}
++#raceFoot svg,#launchPad svg,#flip svg{width:15px;height:15px}
++#routeList{flex:1}
++#routeList>div{display:flex;align-items:center;padding:5px 2px;border-bottom:1px solid var(--stroke)}
++#routeList>div.active{background:#fff1f3;border-radius:7px}
++#routeList button{padding:0;font-size:17px;width:26px;height:28px}
++#routeList .target{flex:1;width:auto;height:auto;flex-direction:column;align-items:flex-start;gap:4px;padding:6px;font-size:13px;overflow:hidden}
++#routeList .target small{font-size:11px;text-overflow:ellipsis;overflow:hidden;max-width:100%;line-height:1.2}
++#routeList .missing{color:var(--red)}
++#launchPad{flex:none}
++.identity>div{min-width:0}
++.identity strong,.identity small{overflow:hidden;text-overflow:ellipsis}
++#gateProps{display:grid;gap:7px}
++#gateProps select{width:72%;font-size:12px;font-weight:600;padding:6px}
++#gateProps button{color:var(--red);font-size:12px;padding:0 6px;gap:4px;height:29px}
++#enterSide{font-size:12px}
++#openingSize{display:block;font-size:11px;margin-top:6px}
++#guide{max-height:92vh}
++#templates button[data-new=sprint]{grid-column:span 2;flex-direction:row;color:var(--red);background:#fff2f3;border-color:#ffcdd2}
++#guides{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
++body.fpv #stage>#guides{display:block}
++#raceHud{position:absolute;top:78px;left:50%;transform:translateX(-50%);text-align:center;text-shadow:none}
++#raceHud>div{display:flex;align-items:stretch;border-radius:8px;background:#171b22e8;overflow:hidden;box-shadow:0 2px 6px #07152644}
++#raceTarget,#raceTime{padding:8px 17px;font-size:19px;white-space:nowrap;font-weight:800;font-variant-numeric:tabular-nums}
++#raceTarget{background:var(--red);font-style:italic}
++#raceEvent{display:inline-block;background:white;color:#1d2128;border-radius:5px;padding:5px 12px;margin:6px auto}
++#raceEvent:empty{display:none}
++#raceEvent.error{background:var(--red);color:white}
++@media(max-width:1260px){
++  .page[data-page=race]{padding:9px;gap:8px}
++  #raceTabs button,#markers button,#raceFoot button,#parts .tile,#launchPad,#gateProps button,#enterSide{font-size:11px;gap:2px}
++  #markers button{padding:0 1px}
++  #raceTabs button:last-child{flex:1.2}
++  #gateProps button{padding:0 3px}
++  #raceGo{margin-left:2px}
++  #top{gap:10px}
++}
++@media(max-width:1090px){
++  #tabs button{font-size:10px}
++  #top .btns button:not(.icononly) svg,#flip svg{display:none}
++  #top .btns button{padding:0 9px}
++  #top .btns .icononly{width:29px;padding:0}
++  .brand{font-size:16px;padding-right:9px}
++  .brand b{letter-spacing:-.65px}
++  #raceFoot button,#raceTabs button,#markers button{font-size:10px}
++}
++@media(max-width:925px){
++  #markers button:not(.exists)::before{display:none}
++  #tabs button{font-size:9px}
++  #raceTabs button,#raceFoot button{padding:0}
++  #top .btns button:not(.icononly){font-size:12px;padding:0 7px}
++  #gateProps select{width:69%}
++}
++html[lang=be] #markers button:nth-child(2){font-size:0}
++html[lang=be] #markers button:nth-child(2)::after{content:'КП';font-size:12px}
++html[lang=be] #role{font-size:11px}
++html[lang=en] #markers button:nth-child(2){flex:1.75}
++#raceStats{display:grid;grid-template-columns:1fr 1fr;padding:14px 0 16px}
++#raceStats>div+div{border-left:1px solid var(--stroke);padding-left:12px}
++#raceStats strong,#raceStats small{display:block}
++#raceStats strong{font-size:21px;font-weight:850;font-style:italic;letter-spacing:-.25px}
++#raceStats small{font-size:11px}
++#readiness{border-radius:6px;padding:8px 10px;background:#edf7ef;color:#226044;font-size:12px}
++#readiness.danger{background:#ffedef;color:#bd0b21}
++#summaryList{margin:8px 0}
++#summaryList button{width:100%;text-align:left;height:34px;padding:0 6px;font-size:12px;gap:8px}
++#summaryList button::before{content:'';border-radius:2px;background:#1f242c;width:8px;height:8px;transform:skew(-12deg)}
++#summaryList button:not([data-kind=cp])::before{background:var(--red)}
++#summaryList button small{margin-left:auto;font-size:11px}
++#manageRoute{width:100%;font-size:12px;height:33px;gap:5px}
++#manageRoute svg{width:16px;color:var(--red)}
++#raceSummary .footnote{margin-top:16px;padding-top:12px}
++@media(max-width:1090px){#raceStats strong{font-size:18px}#summaryList button small{font-size:10px}#summaryList button{font-size:11px;gap:4px;padding:0 2px}}
+diff --git a/map-editor/src/race/timer.js b/map-editor/src/race/timer.js
+new file mode 100644
+index 0000000..2f430e9
+--- /dev/null
++++ b/map-editor/src/race/timer.js
+@@ -0,0 +1,115 @@
++// Inputs are world-space metres, seconds and orthonormal gate axes.
++// A gate's normal points in the allowed direction of travel.
++const EPS = 1e-8
++const REARM = .001 // metres away from the plane after a touch
++const dot = (v, x, y, z) => v[0] * x + v[1] * y + v[2] * z
++
++function plane(step) {
++  const { center, normal: n, right: r, w, h, bottom } = step
++  const up = [r[1]*n[2]-r[2]*n[1], r[2]*n[0]-r[0]*n[2], r[0]*n[1]-r[1]*n[0]]
++  return { center, n, r, up, halfW: w / 2, halfH: h / 2, bottom, side: 0 }
++}
++
++function signed(g, p) {
++  return dot(g.n, p.x - g.center[0], p.y - g.center[1], p.z - g.center[2])
++}
++
++// Test the intersection itself, even when both sampled positions are far away.
++// Keep the body clear of the frame. An open top has only a world-Y lower bound.
++function crossing(g, a, b, d0, d1, radius) {
++  const t = Math.min(1, Math.max(0, d0 / (d0 - d1)))
++  const x = a.x + (b.x - a.x) * t - g.center[0]
++  const y = a.y + (b.y - a.y) * t - g.center[1]
++  const z = a.z + (b.z - a.z) * t - g.center[2]
++  const width = g.halfW - Math.abs(dot(g.r, x, y, z))
++  const height = g.halfH === Infinity
++    ? y + g.center[1] - (g.bottom ?? -Infinity)
++    : g.halfH - Math.abs(dot(g.up, x, y, z))
++  return { t, forward: d1 > d0, inside: Math.min(width, height) >= radius - EPS }
++}
++
++export class RaceTimer {
++  constructor(steps, radius = .16) {
++    this.steps = steps
++    this.radius = radius
++    this._planes = steps.map(plane)
++    this.reset()
++  }
++
++  reset(position) {
++    this.index = 0
++    this.elapsed = 0
++    this.splits = []
++    this.message = ''
++    this._ttl = 0
++    this._previous = null
++    if (position) this._seed(position)
++  }
++
++  _seed(p) {
++    // The simulator mutates the same Vector3 on every physics step.
++    this._previous = { x: p.x, y: p.y, z: p.z }
++    for (const g of this._planes) {
++      const d = signed(g, p)
++      g.side = Math.abs(d) <= EPS ? 0 : Math.sign(d)
++    }
++  }
++
++  sample(position, dt) {
++    if (this.index === this._planes.length) return
++    if (!this._previous) return this._seed(position)
++    if (!Number.isFinite(dt) || dt < 0) return
++    this._ttl -= dt
++    if (this._ttl <= 0) this.message = ''
++
++    const a = this._previous
++    const hits = []
++    for (let i = this.index; i < this._planes.length; i++) {
++      const g = this._planes[i]
++      const d1 = signed(g, position)
++      if (g.side && g.side * d1 <= EPS) {
++        const d0 = signed(g, a)
++        if (d0 * g.side > EPS) {
++          const hit = crossing(g, a, position, d0, d1, this.radius)
++          hits.push({ ...hit, i })
++        }
++        g.side = 0
++      }
++      if (Math.abs(d1) >= REARM) g.side = Math.sign(d1)
++    }
++    a.x = position.x
++    a.y = position.y
++    a.z = position.z
++
++    // Process a long step in physical order. Coincident gates cannot give two
++    // credits at the same instant, including a shared start/finish plane.
++    hits.sort((a, b) => a.t - b.t)
++    const previousTime = this.elapsed
++    let start = 0
++    for (let k = 0; k < hits.length;) {
++      const first = hits[k]
++      let expected, other = false
++      do {
++        const hit = hits[k++]
++        if (hit.i === this.index) expected = hit
++        else if (hit.inside) other = true
++      } while (k < hits.length && hits[k].t - first.t < EPS)
++      if (expected?.inside && expected.forward) {
++        if (this.index === 0) start = expected.t
++        this.elapsed = previousTime + dt * (expected.t - start)
++        this.splits.push(this.elapsed)
++        this.index++
++        this.message = this.index === 1 ? 'start' : 'passed'
++        if (this.index === this._planes.length) {
++          this.message = 'finish'
++          return
++        }
++      } else if (expected?.inside) this.message = 'reverse'
++      else if (other) this.message = 'order'
++      else if (expected) this.message = 'miss'
++      else continue
++      this._ttl = 1.5
++    }
++    if (this.index > 0) this.elapsed = previousTime + dt * (1 - start)
++  }
++}
+diff --git a/map-editor/src/viewport.js b/map-editor/src/viewport.js
+index 1bf7cfb..ee56eb9 100644
+--- a/map-editor/src/viewport.js
++++ b/map-editor/src/viewport.js
+@@ -2,9 +2,54 @@ import * as T from 'three'
+ import {Ground,SIZE,RES} from './ground.js'
+ import {catalog,makeAsset} from './assets.js'
+ import {defs,clamp,rad,lim,worldBoxes} from './model.js'
++import {extraDefs} from './race/course.js'
++import {raceModel} from './race/models.js'
++import {boxes} from './race/shapes.js'
+ 
+ const V=(...a)=>new T.Vector3(...a)
+ const sunColor=0xfff1de
++// A virtual timing plane is a visual aid. It has no physical collisions.
++// Batch the two-tone dashes into one pickable mesh, shared by every instance.
++let markerMesh
++function virtualMarker(){
++  if(!markerMesh){
++    const position=[],color=[],red=new T.Color(0xe00019),white=new T.Color(0xffffff)
++    const unit=new T.BoxGeometry().toNonIndexed().attributes.position
++    function dash(x,y,w,h,tint){
++      for(let j=0;j<unit.count;j++){
++        position.push(x+w*unit.getX(j),y+h*unit.getY(j),.04*unit.getZ(j))
++        color.push(tint.r,tint.g,tint.b)
++      }
++    }
++    for(let i=0;i<16;i++){
++      const x=-1.875+i*.25,w=(i===0||i===15) ? .25 : .218
++      dash(x,.035,w,.07,i%2?white:red)
++      dash(x,2.965,w,.07,i%2?red:white)
++    }
++    for(let i=0;i<12;i++){
++      const y=.07+(i+.5)*(2.86/12)
++      dash(-1.965,y,.07,.208,i%2?red:white)
++      dash(1.965,y,.07,.208,i%2?white:red)
++    }
++    const geo=new T.BufferGeometry()
++    geo.setAttribute('position',new T.Float32BufferAttribute(position,3))
++    geo.setAttribute('color',new T.Float32BufferAttribute(color,3))
++    geo.computeBoundingBox();geo.computeBoundingSphere()
++    markerMesh=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true}))
++  }
++  const group=new T.Group()
++  group.add(markerMesh.clone())
++  return group
++}
++function raceAsset(type){
++  const marker=type==='race-marker'
++  const group=marker?virtualMarker():raceModel(type)
++  if(group){
++    group.userData.race=true
++    group.userData.boxes=marker?[]:boxes(type)
++  }
++  return group
++}
+ function light(scene){
+   scene.add(new T.HemisphereLight(0xebf4ff,0xffe6c6,1.65))
+   const sun=new T.DirectionalLight(sunColor,2.25)
+@@ -18,10 +63,14 @@ function thumbnails(renderer){
+   const cam=new T.OrthographicCamera(-1,1,1,-1,.1,1000)
+   renderer.setSize(300,196,false)
+   renderer.setClearColor(0,0)
+-  for(const d of catalog){
+-    const g=makeAsset(d.type,d.color)
++  for(const d of [...catalog,...extraDefs]){
++    const race=raceAsset(d.type),g=race??makeAsset(d.type,d.color)
+     scene.add(g)
+-    const center=V(0,d.h*.5,0),dir=V(15,13,24).normalize()
++    const center=g.children[0].geometry.boundingBox.getCenter(V())
++    const dir=race?V(7,7,24):V(15,13,24)
++    if(d.type==='14-champ-launch'||d.type==='13-champ-dive')dir.set(7,28,21)
++    if(d.type==='16-champ-offset90')dir.set(21,8,24)
++    dir.normalize()
+     cam.position.copy(center).addScaledVector(dir,300)
+     cam.lookAt(center)
+     cam.updateMatrixWorld()
+@@ -159,17 +208,30 @@ export class Viewport{
+  pick(e){
+    this.aim(e)
+    const hits=this.ray.intersectObjects(this.meshList,false)
+-   return hits.find(h=>h.object.visible)?.object.userData.id
++   const hit=hits.find(h=>h.object.visible)
++   if(hit||!this.plan)return hit?.object.userData.id
++   // In plan view most fabric is thinner than a pixel. If the ray missed
++   // everything, accept the closest race panel within five CSS pixels.
++   const p=this.ray.ray.origin
++   let best=5*(this.top.top-this.top.bottom)/Math.max(1,this.canvas.clientHeight),id
++   for(const b of this.planTargets){
++     const x=p.x-b.x,z=p.z-b.z
++     const dx=Math.max(0,Math.abs(x*b.c-z*b.s)-b.hx)
++     const dz=Math.max(0,Math.abs(z*b.c+x*b.s)-b.hz)
++     const distance=Math.hypot(dx,dz)
++     if(distance<best){best=distance;id=b.id}
++   }
++   return id
+  }
+  sync(doc){
+    const keep=new Set()
+-   this.meshList=[];this.boxes=[]
++   this.meshList=[];this.boxes=[];this.planTargets=[]
+    for(const a of doc.list){
+      let node=this.nodes.get(a.id)
+      const key=a.type+a.color
+      if(node?.key!==key){
+        if(node)this.visuals.remove(node)
+-       node=this.source?.(a.type,a.color)??makeAsset(a.type,a.color)
++       node=raceAsset(a.type)??this.source?.(a.type,a.color)??makeAsset(a.type,a.color)
+        node.key=key;node.children[0].userData.id=a.id
+        this.nodes.set(a.id,node);this.visuals.add(node)
+      }
+@@ -179,7 +241,12 @@ export class Viewport{
+      node.position.set(a.x,y,a.z);node.rotation.y=rad(a.yaw);node.scale.setScalar(a.k)
+      node.updateMatrixWorld()
+      this.meshList.push(node.children[0])
+-     this.boxes.push(...worldBoxes(a,y,node.userData.boxes))
++     const solids=worldBoxes(a,y,node.userData.boxes)
++     this.boxes.push(...solids)
++     if(a.type==='race-marker'){
++       // Only the picking list includes the virtual marker.
++       this.planTargets.push(...worldBoxes(a,y,[{x:0,y:1.5,z:0,hx:2,hy:1.5,hz:.02}]))
++     }else if(node.userData.race)this.planTargets.push(...solids)
+    }
+    for(const [id,g] of this.nodes)if(!keep.has(id)){this.visuals.remove(g);this.nodes.delete(id)}
+    const theta=rad(doc.sun)
+@@ -205,7 +272,7 @@ export class Viewport{
+      const d=defs[a.type],wire=new T.LineSegments(this.edges,this.selMat)
+      wire.scale.set(d.w*a.k+.12,d.h*a.k+.12,d.d*a.k+.12)
+      wire.rotation.y=g.rotation.y
+-     wire.position.copy(g.position).y+=d.h*a.k/2
++     g.children[0].geometry.boundingBox.getCenter(wire.position).applyMatrix4(g.matrixWorld)
+      wire.renderOrder=9;this.marks.add(wire)
+      if(a.type==='pad'){
+        this.heading.position.copy(wire.position)
+@@ -219,12 +286,17 @@ export class Viewport{
+    this.dirty=true
+  }
+  preview(type){
+-   if(this.ghost){this.ghost.children[0].material.dispose();this.tools.remove(this.ghost)}
++   if(this.ghost){
++     const mat=this.ghost.children[0].material
++     for(const m of Array.isArray(mat)?mat:[mat])m.dispose()
++     this.tools.remove(this.ghost)
++   }
+    this.ghost=null
+    if(type){
+-     const g=this.ghost=makeAsset(type)
++     const g=this.ghost=raceAsset(type)??makeAsset(type)
+      const m=g.children[0]
+-     m.material=m.material.clone();m.material.transparent=true;m.material.opacity=.63
++     const fade=mat=>Object.assign(mat.clone(),{transparent:true,opacity:.63,depthWrite:false})
++     m.material=Array.isArray(m.material)?m.material.map(fade):fade(m.material)
+      m.castShadow=false;g.visible=false;this.tools.add(g)
+    }
+    this.dirty=true
+diff --git a/map-editor/tests/course.test.js b/map-editor/tests/course.test.js
+new file mode 100644
+index 0000000..984e1e3
+--- /dev/null
++++ b/map-editor/tests/course.test.js
+@@ -0,0 +1,177 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { generate, obj, parseMap, sprint } from '../src/model.js';
++import { assign, autoRole, dropRefs, issue, reverse, route, transform, worldSteps } from '../src/race/course.js';
++import { RaceTimer } from '../src/race/timer.js';
++
++const flat = { getHeight: () => 0 };
++const validate = doc => issue(doc, worldSteps(doc, flat), .16);
++const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, actual + ' ≠ ' + expected);
++const vector = (actual, expected) => expected.forEach((v, i) => close(actual[i], v));
++
++function ladderCourse() {
++  const doc = generate('flat');
++  const gate = obj('03-open-ladder', 3, 5);
++  doc.list.push(gate);
++  assign(doc, gate, 2, 'start');
++  assign(doc, gate, 0, 'cp');
++  assign(doc, gate, 1, 'finish');
++  return { doc, gate };
++}
++
++test('Смена роли не вытесняет занятый старт или финиш и сохраняет сторону входа', () => {
++  const { doc, gate } = ladderCourse();
++  reverse(doc, doc.race.points[0]);
++  const before = route(doc);
++  for (const role of ['start', 'finish']) {
++    assert.equal(assign(doc, gate, 0, role), false);
++    assert.deepEqual(route(doc), before);
++  }
++  assert.ok(assign(doc, gate, 2, 'cp'));
++  assert.ok(assign(doc, gate, 0, 'start'));
++  assert.ok(assign(doc, gate, 0, 'start'));
++  assert.deepEqual(route(doc).map(p => [p.role, p.slot, p.reverse]), [
++    ['start', 0, true], ['cp', 2, false], ['finish', 1, false]
++  ]);
++  assert.ok(assign(doc, gate, 1, ''));
++  assert.equal(doc.race.finish, null);
++  assert.equal(autoRole(doc, '07-open-timing'), 'finish');
++});
++
++test('Каждый проём одних ворот имеет независимое направление входа', () => {
++  const { doc } = ladderCourse();
++  reverse(doc, route(doc)[1]);
++  reverse(doc, route(doc)[2]);
++  reverse(doc, route(doc)[1]);
++  const steps = worldSteps(doc, flat);
++  assert.deepEqual(steps.map(p => p.reverse), [false, false, true]);
++  assert.deepEqual(steps.map(p => p.normal[2]), [-1, -1, 1]);
++  assert.ok(steps[0].center[1] > steps[2].center[1] && steps[2].center[1] > steps[1].center[1]);
++});
++
++test('Удаление объекта убирает все его роли и перенумеровывает оставшиеся точки', () => {
++  const { doc, gate } = ladderCourse();
++  const marker = obj('race-marker', 4, 8);
++  doc.list.push(marker);
++  assign(doc, marker, 0, 'cp');
++  dropRefs(doc, new Set([gate.id]));
++  assert.deepEqual(route(doc), [{ id: marker.id, slot: 0, reverse: false, role: 'cp', number: 1 }]);
++  assert.equal(autoRole(doc, '07-open-timing'), 'start');
++});
++
++test('Скрытые и заблокированные объекты, флаги и отсутствующие проёмы нельзя назначить', () => {
++  const doc = generate('flat');
++  for (const props of [{ locked: true }, { hidden: true }]) {
++    assert.equal(assign(doc, obj('gate', 0, 0, props), 0, 'cp'), false);
++  }
++  assert.equal(assign(doc, obj('24-feather-flag', 0, 0), 0, 'cp'), false);
++  assert.equal(assign(doc, obj('race-marker', 0, 0), 1, 'cp'), false);
++  assert.deepEqual(route(doc), []);
++});
++
++test('Проверка маршрута учитывает роли, видимость, размер проёма и границы карты', () => {
++  const doc = generate('flat');
++  const gate = obj('29-whoop-gate', 0, 0);
++  const start = obj('gate', 0, 12);
++  const finish = obj('race-marker', 0, -12);
++  doc.list.push(gate, start, finish);
++  assert.match(validate(doc), /старт/);
++  assign(doc, start, 0, 'start');
++  assert.match(validate(doc), /чекпоинт/);
++  assign(doc, gate, 0, 'cp');
++  assert.match(validate(doc), /финиш/);
++  assign(doc, finish, 0, 'finish');
++  gate.hidden = true;
++  assert.match(validate(doc), /видимость/);
++  gate.hidden = false;
++  gate.k = .5;
++  assert.match(validate(doc), /мал/);
++  gate.k = 1;
++  gate.x = doc.size / 2;
++  assert.match(validate(doc), /границ/);
++  gate.x = 0;
++  gate.locked = true;
++  assert.equal(validate(doc), '');
++});
++
++test('Поворот, масштаб и высота над рельефом учитываются у обоих проёмов угловых ворот', () => {
++  const gate = obj('16-champ-offset90', 10, -3, { yaw: 90, k: 2, y: 1 });
++  const ground = { getHeight: (x, z) => x + z };
++  const top = transform(gate, { slot: 0 }, ground);
++  vector(top.center, [10, 8 + 2 * 3.3528, -3 - 2 * 1.524]);
++  vector(top.normal, [0, 0, 1]);
++  vector(top.right, [-1, 0, 0]);
++  close(top.w, 2 * 2.1336);
++  close(top.h, 2 * 1.8288);
++  const low = transform(gate, { slot: 1, reverse: true }, ground);
++  vector(low.center, [10 + 2 * 1.524, 8 + 2 * .9144, -3]);
++  vector(low.normal, [-1, 0, 0]);
++  vector(low.right, [0, 0, 1]);
++});
++
++test('Наклонный и вертикальный пролёты сохраняют единичную нормаль при масштабировании', () => {
++  const props = { yaw: 90, k: 1.5, y: 3 };
++  const dive = transform(obj('13-champ-dive', 0, 0, props), { slot: 0 }, flat);
++  vector(dive.normal, [.3, -Math.sqrt(.91), 0]);
++  vector(dive.center, [0, 3 + 1.5 * 4.1148, 0]);
++  const launch = transform(obj('14-champ-launch', 0, 0, props), { slot: 0, reverse: true }, flat);
++  vector(launch.normal, [0, -1, 0]);
++  vector(launch.center, [0, 3 + 1.5 * 4.572, 0]);
++  const open = transform(obj('12-champ-topless', 0, 0, props), { slot: 2 }, flat);
++  assert.equal(open.h, Infinity);
++  close(open.bottom, 3 + 1.5 * 2 * (1.8288 + .6096));
++});
++
++test('Повторный импорт переносит роли, порядок и стороны на новые ID объектов', () => {
++  const { doc, gate } = ladderCourse();
++  reverse(doc, doc.race.finish);
++  const marker = obj('race-marker', 7, 8);
++  doc.list.push(marker);
++  assign(doc, marker, 0, 'cp');
++  const copy = parseMap(JSON.stringify(parseMap(JSON.stringify(doc))));
++  const [, nextGate, nextMarker] = copy.list;
++  assert.notEqual(nextGate.id, gate.id);
++  assert.notEqual(nextMarker.id, marker.id);
++  const ids = new Map([[gate.id, nextGate.id], [marker.id, nextMarker.id]]);
++  assert.deepEqual(route(copy), route(doc).map(p => ({ ...p, id: ids.get(p.id) })));
++  assert.equal(validate(copy), '');
++});
++
++for (const [problem, change] of [
++  ['нет такого проёма', p => { p.slot = 3; }],
++  ['дробный индекс', p => { p.slot = .5; }],
++  ['нет объекта', p => { p.id = 'o999999999'; }],
++  ['проём уже занят стартом', p => { p.slot = 2; }],
++  ['строка вместо флага инверсии', p => { p.reverse = 'false'; }]
++]) {
++  test('Импорт отклоняет повреждённую гонку — ' + problem, () => {
++    const { doc } = ladderCourse();
++    change(doc.race.points[0]);
++    assert.throws(() => parseMap(JSON.stringify(doc)), /маршрут/);
++  });
++}
++
++test('Спринт засчитывает финиш только после двух чекпоинтов и в разрешённую сторону', () => {
++  const doc = parseMap(JSON.stringify(sprint()));
++  assert.equal(validate(doc), '');
++  const steps = worldSteps(doc, flat);
++  assert.deepEqual(steps.map(p => p.role), ['start', 'cp', 'cp', 'finish']);
++  const timer = new RaceTimer(steps);
++  const fly = (z, x = 0) => timer.sample({ x, y: 1.8, z }, 1);
++  fly(-18);
++  fly(18); // Вся трасса в обратном направлении.
++  assert.equal(timer.index, 0);
++  fly(-10);
++  assert.equal(timer.index, 3);
++  fly(-10, 5);
++  fly(-18, 5); // Облёт финиша сбоку.
++  fly(-18);
++  fly(-12);
++  assert.equal(timer.message, 'reverse');
++  assert.equal(timer.index, 3);
++  fly(-18);
++  assert.equal(timer.message, 'finish');
++  assert.equal(timer.index, 4);
++  assert.equal(timer.splits.length, 4);
++  assert.ok(timer.elapsed > 0);
++});
+diff --git a/map-editor/tests/race-accept.mjs b/map-editor/tests/race-accept.mjs
+new file mode 100644
+index 0000000..627579e
+--- /dev/null
++++ b/map-editor/tests/race-accept.mjs
+@@ -0,0 +1,108 @@
++// Run against a local Vite server. All changes stay in a fresh browser context.
++import {chromium} from 'playwright'
++import {readFile} from 'node:fs/promises'
++import assert from 'node:assert/strict'
++const browser=await chromium.launch({executablePath:process.env.FPV_CHROMIUM_PATH||undefined})
++const url=process.argv[2]||'http://127.0.0.1:5173/map-editor/index.html'
++const errors=[]
++try{
++  const p=await browser.newPage({viewport:{width:1280,height:800},acceptDownloads:true})
++  p.setDefaultTimeout(60000)
++  p.on('pageerror',e=>errors.push(String(e)))
++  p.on('response',r=>{if(r.status()>=400)errors.push(r.url())})
++  const q=s=>p.locator(s),click=s=>q(s).click(),value=s=>q(s).inputValue()
++  const save=async()=>{
++    const [d]=await Promise.all([p.waitForEvent('download'),click('#save')])
++    return JSON.parse(await readFile(await d.path(),'utf8'))
++  }
++  await p.goto(url)
++  await q('#load').waitFor({state:'hidden'})
++  await click('#files');await click('[data-new=flat]')
++  await click('[data-tab=race]')
++  assert.equal(await q('#parts button').count(),42)
++  await q('#group').selectOption('Champ')
++  assert.equal(await q('#parts button').count(),10)
++  await q('#partSearch').fill('11')
++  assert.equal(await q('#parts button').count(),1)
++  await click('#raceGo')
++  assert.ok(await q('#routePanel').isVisible())
++  assert.ok(await q('#flying').isHidden())
++  await click('#showParts')
++  const box=await q('#view').boundingBox()
++  async function place(button,x,y){
++    await click(button)
++    await p.mouse.click(box.x+box.width*x,box.y+box.height*y)
++  }
++  await place('[data-role=start]',.2,.6)
++  assert.equal(await value('#role'),'start')
++  await place('[data-type="11-champ-ladder"]',.41,.4)
++  assert.equal(await value('#role'),'cp')
++  assert.equal(await q('#slot option').count(),3)
++  await q('#slot').selectOption('2')
++  assert.equal(await value('#role'),'')
++  await q('#role').selectOption('cp')
++  await click('#flip')
++  assert.equal(await q('#flip').getAttribute('aria-pressed'),'true')
++  await click('#lock')
++  assert.ok(await q('#flip').isDisabled())
++  await click('#lock')
++  await place('[data-role=finish]',.72,.35)
++  assert.equal(await value('#role'),'finish')
++  await click('#showRoute')
++  await click('#routeList>div:nth-child(3) button:nth-child(2)')
++  const first=await save()
++  assert.deepEqual(first.race.points.map(p=>[p.slot,p.reverse]),[[2,true],[0,false]])
++  assert.equal(first.race.points[0].id,first.race.points[1].id)
++  assert.equal(first.list.length,4)
++  await click('#routeList>div:nth-child(2) .target')
++  assert.equal(await value('#slot'),'2')
++  await click('#delete')
++  assert.equal((await save()).race.points.length,0)
++  await click('#undo')
++  assert.equal((await save()).race.points.length,2)
++  await click('#files');await click('[data-new=valley]')
++  await q('#import').setInputFiles({name:'route.quadro.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(first))})
++  await q('#raceGo').waitFor()
++  const reopened=await save()
++  assert.deepEqual(reopened.race.points.map(p=>[p.slot,p.reverse]),[[2,true],[0,false]])
++  assert.equal(reopened.race.points[0].id,reopened.list[2].id)
++  await click('#example');await click('[data-new=sprint]')
++  await click('#raceGo')
++  await q('#raceHud[data-next=start]').waitFor()
++  await p.keyboard.press('f')
++  await p.waitForFunction(()=>document.querySelector('#state').textContent.includes('0%'))
++  await p.keyboard.press('r')
++  await p.waitForFunction(()=>document.querySelector('#state').textContent.includes('F '))
++  assert.equal(await q('#raceTime').textContent(),'00:00.000')
++  await p.keyboard.press('Escape')
++  await q('#flying').waitFor({state:'hidden'})
++  await click('#fly')
++  await q('#flying').waitFor()
++  assert.ok(await q('#raceHud').isHidden())
++  await click('#back')
++  // A vertical course can be flown reproducibly with the simulator's
++  // keyboard and Quad. No camera or physics state is injected.
++  const pad=first.list[0]
++  first.list=[pad,...[0,4,8].map((y,i)=>({...pad,id:'o'+(99000+i),type:'14-champ-launch',y}))]
++  const step=i=>({id:first.list[i].id,slot:0,reverse:false})
++  first.race={start:step(1),points:[step(2)],finish:step(3)}
++  await q('#import').setInputFiles({name:'vertical.quadro.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(first))})
++  await p.waitForFunction(()=>document.querySelector('#routeCount').textContent==='3')
++  await click('#raceGo')
++  await q('#raceHud[data-next=start]').waitFor()
++  await p.keyboard.press('f')
++  await p.waitForFunction(()=>document.querySelector('#state').textContent.includes('0%'))
++  await p.keyboard.down('w')
++  await q('#raceHud[data-next=done]').waitFor()
++  await p.keyboard.up('w')
++  const result=await q('#raceTime').textContent()
++  assert.notEqual(result,'00:00.000')
++  await p.waitForTimeout(200)
++  assert.equal(await q('#raceTime').textContent(),result)
++  console.log('Native flight through 3 Launch gates · '+result)
++  await p.keyboard.press('r')
++  await q('#raceHud[data-next=start]').waitFor()
++  await p.keyboard.press('Escape')
++  assert.deepEqual(errors,[])
++  console.log('PASS · models, markers, windows, reverse, lock, order, delete, undo, import, native FPV, reset, free flight')
++}finally{await browser.close()}
+diff --git a/map-editor/tests/shapes.test.js b/map-editor/tests/shapes.test.js
+new file mode 100644
+index 0000000..0ca2b8e
+--- /dev/null
++++ b/map-editor/tests/shapes.test.js
+@@ -0,0 +1,89 @@
++import test from 'node:test'
++import assert from 'node:assert/strict'
++import { blocked, worldBoxes } from '../src/model.js'
++import { parts } from '../src/race/parts.js'
++import { boxes, openings } from '../src/race/shapes.js'
++import { RaceTimer } from '../src/race/timer.js'
++
++const origin = { x: 0, z: 0, k: 1, yaw: 0 }
++const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + ' ≠ ' + b)
++function point(gate, along, across = 0) {
++  const [x,y,z] = gate.center.map((v,i) => v + along * gate.normal[i] + across * gate.right[i])
++  return {x,y,z}
++}
++
++test('Коллизии 42 моделей и проверка направления в 41 проёме', () => {
++  assert.equal(new Set(parts.map(p => p.type)).size, 42)
++  let count = 0
++  for (const {type, nominalW, nominalH} of parts) {
++    const n = parseInt(type, 10)
++    const expected = n >= 18 && n <= 27 ? 0 : [2,10,16].includes(n) ? 2 : [3,11,12].includes(n) ? 3 : 1
++    const gates = openings(type)
++    const colliders = worldBoxes(origin, 0, boxes(type))
++    assert.equal(gates.length, expected, type)
++    assert.ok(colliders.length > 0, type)
++    for (const b of colliders) {
++      assert.ok([b.x,b.y,b.z,b.hx,b.hy,b.hz,b.yaw].every(Number.isFinite), type)
++      assert.ok(Math.min(b.hx,b.hy,b.hz) > 0, type)
++    }
++    for (const [i,g] of gates.entries()) {
++      count++
++      assert.equal(g.w, nominalW, type)
++      assert.equal(g.h, n === 12 && i === 2 ? Infinity : nominalH, type)
++      near(Math.hypot(...g.normal), 1)
++      near(Math.hypot(...g.right), 1)
++      near(g.normal.reduce((sum,v,j) => sum + v*g.right[j], 0), 0)
++      if (i && n !== 16) assert.ok(g.center[1] > gates[i-1].center[1], type)
++      for (const along of [-.3, 0, .3]) assert.equal(blocked(point(g,along), colliders, .16), false, type)
++      for (const sign of [-1,1]) assert.equal(blocked(point(g,0,sign*g.w/2), colliders, .16), true, type)
++      const timer = new RaceTimer([g])
++      timer.reset(point(g,.3))
++      timer.sample(point(g,-.3), .05)
++      assert.equal(timer.message, 'reverse', type)
++      timer.sample(point(g,.3), .05)
++      assert.equal(timer.index, 1, type)
++    }
++  }
++  assert.equal(count, 41)
++  assert.deepEqual(boxes('01-unknown'), [])
++  assert.deepEqual(openings('01-unknown'), [])
++})
++
++test('У Dive и Launch разные наклоны, маршрут Offset 90 начинается с башни', () => {
++  const [dive] = openings('13-champ-dive')
++  near(dive.center[1], 4.1148)
++  near(dive.normal[1], -Math.sqrt(.91))
++  near(dive.normal[2], .3)
++  const [launch] = openings('14-champ-launch')
++  near(launch.center[1], 4.572)
++  assert.deepEqual(launch.normal, [0,1,0])
++  const [upper,lower] = openings('16-champ-offset90')
++  assert.deepEqual(upper.normal, [-1,0,0])
++  assert.deepEqual(lower.normal, [0,0,1])
++  near(upper.center[0], 1.524)
++  near(upper.center[1], 3.3528)
++  near(lower.center[2], 1.524)
++  near(lower.center[1], .9144)
++})
++
++test('У верхнего яруса без перекладины проверяется только нижний край по высоте', () => {
++  const top = openings('12-champ-topless')[2]
++  near(top.bottom, 4.8768)
++  const timer = new RaceTimer([top])
++  for (const [y, expected] of [[top.bottom + .15,0], [top.bottom + .17,1], [20,1]]) {
++    timer.reset({x:0, y, z:1})
++    timer.sample({x:0, y, z:-1}, .1)
++    assert.equal(timer.index, expected)
++  }
++})
++
++test('Барьер GQ остаётся на своей стороне после поворота, переноса и масштабирования', () => {
++  const placement = { x: 8, z: 5, yaw: 90, k: 2 }
++  for (const [type,side] of [['41-gq-combo-right',1], ['42-gq-combo-left',-1]]) {
++    const solids = worldBoxes(placement, 3, boxes(type))
++    const hit = dz => blocked({x:8, y:4, z:5 + dz}, solids, .16)
++    assert.equal(hit(-6*side), true)
++    assert.equal(hit(6*side), false)
++    assert.equal(hit(0), false)
++  }
++})
+diff --git a/map-editor/tests/timer.test.js b/map-editor/tests/timer.test.js
+new file mode 100644
+index 0000000..4371ff6
+--- /dev/null
++++ b/map-editor/tests/timer.test.js
+@@ -0,0 +1,177 @@
++import test from 'node:test'
++import assert from 'node:assert/strict'
++import { Vector3 } from 'three'
++import { RaceTimer } from '../src/race/timer.js'
++
++const point = (z, x = 0, y = 1) => new Vector3(x, y, z)
++const gate = (z, x = 0, y = 1) => ({
++  center: [x,y,z], normal: [0,0,-1], right: [1,0,0], w: 2, h: 2,
++})
++const near = (a,b) => assert.ok(Math.abs(a-b) < 1e-8, a+' ≠ '+b)
++
++test('Пересечение стартовой и финишной плоскостей интерполируется внутри шага', () => {
++  const race = new RaceTimer([gate(6),gate(0),gate(-8)])
++  race.reset(point(10))
++  race.sample(point(8),10)
++  assert.equal(race.elapsed, 0)
++  race.sample(point(4),2)
++  assert.equal(race.message,'start')
++  near(race.elapsed,1)
++  race.sample(point(-2),3)
++  assert.equal(race.message,'passed')
++  near(race.elapsed,4)
++  near(race.splits[1],3)
++  race.sample(point(-10),4)
++  assert.equal(race.message,'finish')
++  assert.equal(race.index,3)
++  near(race.elapsed,7)
++  assert.deepEqual(race.splits,[0,3,7])
++  race.sample(point(10),100)
++  assert.equal(race.message,'finish')
++  near(race.elapsed,7)
++})
++
++test('Один скоростной проход может засчитать несколько разных ворот', () => {
++  const race = new RaceTimer([gate(2), gate(1), gate(-1), gate(-3)])
++  race.reset(point(3))
++  race.sample(point(-5), .08)
++  assert.equal(race.index,4)
++  for(const [i,t] of [0,.01,.03,.05].entries()) near(race.splits[i],t)
++  near(race.elapsed,.05)
++})
++
++test('Порядок определяется временем пересечения, а не порядком в массиве', () => {
++  const race = new RaceTimer([gate(3),gate(0),gate(2)])
++  race.reset(point(4))
++  race.sample(point(-1),1)
++  assert.equal(race.index,2)
++  race.sample(point(3),1)
++  assert.equal(race.index,2)
++  assert.equal(race.message,'reverse')
++  race.sample(point(1),1)
++  assert.equal(race.index,3)
++  near(race.elapsed,2.3)
++})
++
++test('Обратный старт не засчитан, предупреждение гаснет через 1,5 с', () => {
++  const race = new RaceTimer([gate(0),gate(-2)])
++  race.reset(point(-1))
++  race.sample(point(1),.01)
++  assert.equal(race.message,'reverse')
++  assert.equal(race.index,0)
++  race.sample(point(1),1.49)
++  assert.equal(race.message,'reverse')
++  race.sample(point(1),.02)
++  assert.equal(race.message,'')
++  assert.equal(race.elapsed,0)
++  race.sample(point(0),.1)
++  assert.equal(race.index,1)
++  near(race.elapsed,0)
++  race.sample(point(-1),1)
++  near(race.elapsed,1)
++})
++
++test('При пропуске промежуточного чекпоинта финиш не засчитывается', () => {
++  const race = new RaceTimer([gate(1), gate(0,5), gate(-1)])
++  race.reset(point(2))
++  race.sample(point(-2),4)
++  assert.equal(race.index,1)
++  assert.equal(race.message,'order')
++  near(race.elapsed,3)
++  race.sample(point(2),4)
++  assert.equal(race.index,1)
++  race.sample(point(2,5),1)
++  race.sample(point(-.5,5),2.5)
++  assert.equal(race.index,2)
++  race.sample(point(-.5),1)
++  race.sample(point(-2),1.5)
++  assert.equal(race.index,3)
++  near(race.elapsed,12)
++})
++
++test('Габарит дрона в воротах UTT 19 и проверка по точке пересечения', () => {
++  const small = { ...gate(0,0,.2413), w:.4826, h:.4826 }
++  const race = new RaceTimer([small,gate(-4)])
++  race.reset(point(2,.082,.2413))
++  race.sample(point(-2,.082,.2413),.1)
++  assert.equal(race.message,'miss')
++  assert.equal(race.index,0)
++  race.reset(point(2,0,.15))
++  race.sample(point(-2,0,.15),.1)
++  assert.equal(race.index,0)
++  race.reset(point(2,-.3,.2413))
++  race.sample(point(-2,.3,.2413),.1)
++  assert.equal(race.index,1)
++  near(race.elapsed,.05)
++})
++
++test('Разворот, вход снизу и наклонные ворота работают в мировых координатах', () => {
++  const c=Math.cos(.3), s=Math.sin(.3)
++  const steps=[
++    { ...gate(4), normal:[1,0,0], right:[0,0,1] },
++    { ...gate(4,1,2), normal:[0,1,0] },
++    { ...gate(4,1,4), normal:[0,c,-s] },
++  ]
++  const race = new RaceTimer(steps)
++  race.reset(point(4,-1))
++  race.sample(point(4,1),1)
++  assert.equal(race.index,1)
++  race.sample(point(4,1,3),1)
++  assert.equal(race.index,2)
++  race.sample(point(4,1,5),1)
++  assert.equal(race.index,3)
++  near(race.elapsed,2)
++  race.reset(point(4,-1))
++  race.sample(point(4,1),1)
++  race.sample(point(4,1,3),1)
++  race.sample(point(5.15,1,3),1)
++  race.sample(point(5.15,1,5),1)
++  assert.equal(race.index,2)
++  assert.equal(race.message,'miss')
++})
++
++test('Открытая лестница использует абсолютную нижнюю границу, верхней нет', () => {
++  const race = new RaceTimer([{...gate(0,0,7), h:Infinity, bottom:6},gate(-2)])
++  race.reset(point(1,0,6.1))
++  race.sample(point(-1,0,6.1),1)
++  assert.equal(race.index,0)
++  race.reset(point(1,0,50))
++  race.sample(point(-1,0,50),1)
++  assert.equal(race.index,1)
++})
++
++test('Дрожание и движение вдоль общей плоскости не дают двойной зачёт', () => {
++  const race = new RaceTimer([gate(0),gate(0)])
++  const pos=point(1)
++  race.reset(pos)
++  race.sample(pos.setZ(0),.2)
++  assert.equal(race.index,1)
++  race.sample(pos.setX(.25),.1)
++  for(let n=0;n<10;n++)race.sample(pos.setZ((n%2?1:-1)*.0004),.01)
++  assert.equal(race.index,1)
++  race.sample(pos.setZ(-1),.1)
++  assert.equal(race.index,1)
++  race.sample(pos.setZ(1),.1)
++  race.sample(pos.setZ(-1),.1)
++  assert.equal(race.index,2)
++  near(race.elapsed,.45)
++})
++
++test('Сброс и первая выборка не создают телепортацию через старт', () => {
++  const race=new RaceTimer([gate(0),gate(-2)])
++  race.sample(point(-4),10)
++  assert.equal(race.index,0)
++  race.reset(point(0))
++  race.sample(point(-2),.2)
++  assert.equal(race.index,0)
++  race.reset(point(3))
++  race.sample(point(-4),7)
++  assert.equal(race.index,2)
++  race.reset(point(2))
++  assert.equal(race.index,0)
++  assert.equal(race.message,'')
++  assert.equal(race.elapsed,0)
++  assert.deepEqual(race.splits,[])
++  race.sample(point(1),1)
++  assert.equal(race.index,0)
++})

@@ -1,0 +1,127 @@
+/* A real-time pause overlay over the last rendered frame. */
+dialog#menu {
+  --accent:#ff213d;--line:#ffffff1a;--muted:#b7c3d6;--pad:clamp(16px,2vw,40px);
+  position:fixed;inset:0;max-width:none;max-height:none;width:100%;height:100dvh;
+  margin:0;padding:clamp(14px,4vw,82px) 3vw;background:none;color:#fff;overflow:auto;
+  border:none;box-shadow:none;color-scheme:dark;accent-color:var(--accent);overscroll-behavior:contain;
+  font:400 clamp(14px,1.12vw,20px)/1.4 UI,system-ui,sans-serif
+}
+dialog#menu[open] {display:flex}
+#menu::backdrop {background:linear-gradient(150deg,#070e1ad4,#0a1422a8);backdrop-filter:blur(13px)}
+#menu [hidden] {display:none!important}
+#menu * {box-sizing:border-box;min-width:0}
+#menu .pause-board {
+  width:min(100%,1700px);margin:auto;display:grid;grid-template-columns:30.5% minmax(0,1fr);
+  align-items:stretch;gap:1.3vw
+}
+#menu .pause-scene {grid-row:1;grid-column:2}
+#menu .panel {
+  width:100%;height:100%;display:grid;grid-template-columns:1.1fr 1fr;
+  grid-template-rows:auto 1fr;column-gap:1.3vw;
+  padding:0;background:none;color:white;border:0;border-radius:0;box-shadow:none
+}
+#menu .pause-columns {display:contents}
+#menu :is(.pause-actions,.pause-flight,.pause-controls,.pause-graphics) {
+  border-radius:15px;padding:var(--pad);background:#121822f0;border:1px solid var(--line)
+}
+#menu .pause-flight {grid-row:1;grid-column:1;border-radius:15px 15px 0 0;border-bottom:0;padding-bottom:0}
+#menu .pause-controls {grid-row:2;grid-column:1;border-radius:0 0 15px 15px;border-top:0}
+#menu .pause-graphics {grid-row:1 / 3;grid-column:2}
+#menu .pause-actions {
+  grid-row:1;grid-column:1;background:linear-gradient(155deg,#131721f0,#0c101aca);
+  display:flex;flex-direction:column;gap:clamp(9px,1.7vh,24px);min-height:min(75vh,840px)
+}
+#menu .pause-header {display:grid;gap:.45em;margin-bottom:1vh}
+#menu .pause-brand {display:flex;gap:.2em;align-items:center;font:700 1.12em Mark,UI,sans-serif;margin-bottom:2vh}
+#menu .pause-brand::before {
+  content:"";width:1.6em;height:1.6em;background:url('../pro/media/mark.svg') center/contain no-repeat;margin-right:.42em
+}
+#menu .pause-brand strong {color:#ff334a}
+#menu .pause-map {display:flex;align-items:center;gap:.85em;overflow-wrap:anywhere;font:700 .88em UI,system-ui;text-transform:uppercase;letter-spacing:.1em}
+#menu .pause-map::before {
+  content:"";width:2em;height:.95em;flex:none;transform:skew(-20deg);
+  background:repeating-linear-gradient(90deg,#ff2342 0 20%,transparent 20% 39%)
+}
+#menu #pause-heading {
+  text-transform:uppercase;font:700 clamp(46px,5.25vw,104px)/1.22 Sport,UI,sans-serif;letter-spacing:-.02em;
+  transform:skewX(-11deg);color:white;margin:.06em 0;outline:none
+}
+#menu .pause-model {font-size:1.05em;overflow-wrap:anywhere;color:#d9e3f2}
+#menu .pause-board button {
+  width:100%;display:flex;justify-content:center;align-items:center;gap:.65em;padding:.73em .65em;cursor:pointer;
+  background:linear-gradient(125deg,#2c3442,#212834);color:#fff;border:1px solid #ffffff20;border-radius:9px;
+  font:700 1em/1.26 UI,system-ui;letter-spacing:0;min-height:44px;transition:filter .15s,transform .15s
+}
+#menu .pause-board button svg {width:1.2em;height:1.2em;flex:none}
+#menu .pause-actions button {min-height:clamp(44px,6.35vh,78px)}
+#menu .pause-actions #qf-home {position:static;width:100%;height:auto;flex:none;padding:.73em .65em;letter-spacing:0;color:white;background:#252e3bd6;font:700 1em UI,system-ui}
+#menu .pause-actions #btn-resume {
+  background:linear-gradient(115deg,#ff3947,#e50927);border-color:#ff5665;box-shadow:0 7px 22px #ef102028;min-height:clamp(48px,7.3vh,88px)
+}
+#menu #pause-all {margin-top:auto}
+#menu #pause-save {margin:0;color:var(--muted);font-size:.88em}
+#menu .pause-actions kbd {font:700 .8em UI,system-ui;border:1px solid #ffffff55;padding:.23em .55em;border-radius:5px}
+#menu .pause-board button:hover {filter:brightness(1.23)}
+#menu .pause-board button:active {transform:scale(.986)}
+#menu .pause-board :is(input,button,select):focus-visible {outline:2px solid #fff;outline-offset:3px}
+#menu .panel h4 {
+  margin:0 0 1.1em;color:var(--muted);font:700 .84em UI,system-ui;letter-spacing:.1em;text-transform:uppercase
+}
+#menu .panel label {font:inherit;cursor:pointer}
+#menu .panel .pause-choice {display:grid;grid-template-columns:40% 1fr;gap:12px;align-items:center}
+#menu .panel select {
+  display:block;width:100%;padding:.69em .83em;background:#222a38;border:1px solid #ffffff25;
+  border-radius:8px;font:700 1em UI,system-ui;color:white;cursor:pointer
+}
+#menu .pause-ranges label {
+  margin-top:1.02em;display:grid;grid-template-columns:1fr auto;align-items:center;row-gap:.14em;
+}
+#menu .pause-ranges input {grid-row:2;grid-column:1/-1}
+#menu .pause-board output {color:white;font-weight:700;font-variant-numeric:tabular-nums}
+#menu .pause-board #pause-bf {margin-top:.95em;font-size:.88em}
+#menu .pause-board #set-device {display:flex;gap:1em;align-items:center;margin-bottom:1em;font-size:.9em}
+#menu #set-device svg {display:block;width:2.6em;color:var(--muted)}
+#menu #set-device .pause-pad {flex:none}
+#menu #set-device.online svg {color:#69f2cb}
+#menu #set-device.online .pad-slash {display:none}
+#menu #pause-device-name {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#menu #pause-device-hint {font-size:.89em;color:var(--muted);margin:2px 0 0}
+#menu .pause-board .pause-inverts {display:grid;grid-template-columns:1fr 1fr;gap:.86em;margin:0 0 1.25em}
+#menu .pause-inverts label,#menu .pause-audio,#menu .pause-board #pause-music label {
+  display:flex;align-items:center;gap:.65em;font-size:.89em
+}
+#menu .pause-board input[type=checkbox] {margin:0;width:1.2em;height:1.2em;flex:none;cursor:pointer;font:inherit}
+#menu .pause-language {margin:0 0 1.2em;padding:0;border:0}
+#menu .pause-language legend {font:inherit;margin:0 0 .45em}
+#menu #set-language {display:flex;gap:.21em;padding:4px;background:#0b1017;border-radius:8px}
+#menu #set-language label {flex:auto;position:relative}
+#menu #set-language input {position:absolute;inset:0;margin:0;width:100%;height:100%;opacity:0;cursor:pointer}
+#menu #set-language span {display:block;text-align:center;padding:.74em .14em;font:700 .85em UI,system-ui;border-radius:6px;color:#c5cfdf}
+#menu #set-language input:checked+span {background:#323d4d;color:white}
+#menu #set-language input:focus-visible+span {outline:2px solid #fff;outline-offset:2px}
+#menu #pause-screen {margin-top:1.12em}
+#menu .pause-board .pause-audio {margin:1.55em 0 .9em;padding-top:1.55em;border-top:1px solid var(--line);font-size:1em}
+#menu .pause-board #pause-music {display:grid;gap:1em;margin:0 0 1.2em;font-size:1em}
+#menu .pause-board #pause-music label {font-size:1em}
+#menu .pause-board #pause-music div:not([hidden]) {display:flex;align-items:center;gap:.6em}
+#menu .pause-board #pause-music output {min-width:3em;font-size:.92em}
+@media(min-width:971px) and (max-height:770px) {
+  dialog#menu {font-size:clamp(14px,1.05vw,16px);padding-block:3vh;--pad:21px}
+  #menu .pause-actions {gap:10px}
+  #menu .pause-brand {margin-bottom:1vh}
+  #menu #pause-heading {font-size:4.7em}
+}
+@media(max-width:970px) {
+  dialog#menu {padding:2vh 3vw;--pad:18px}
+  #menu .pause-board {grid-template-columns:1fr 1.25fr;gap:12px;align-items:start}
+  #menu .panel {grid-template-columns:1fr;grid-template-rows:auto;gap:0}
+  #menu .pause-graphics {grid-row:3;grid-column:1;margin-top:12px}
+  #menu .pause-actions {min-height:0}
+}
+@media(max-width:640px) {
+  #menu .pause-board {display:flex;flex-direction:column;align-items:stretch}
+  #menu .pause-brand {margin-bottom:.55em}
+  #menu .pause-header {margin-bottom:.5em}
+  #menu .pause-actions {gap:9px}
+}
+@media(prefers-reduced-motion:reduce) {#menu .pause-board button {transition:none}}

@@ -1,0 +1,53 @@
+import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+// Also runnable with --config=tests/browser, without a build or SITL host.
+if (process.env.FPV_CHROMIUM_PATH) test.use({launchOptions:{executablePath:process.env.FPV_CHROMIUM_PATH}});
+
+test('HDZero · плавная плотность цифровых помех и воспроизводимый кадр', async ({page}) => {
+  const code = await readFile(new URL('../../src/betaflight/digitalSnow.js', import.meta.url), 'utf8');
+  const result = await page.evaluate(async script => {
+    const url = URL.createObjectURL(new Blob([script], {type:'text/javascript'}));
+    const { hdPatterns, drawDigital } = await import(url);
+    URL.revokeObjectURL(url);
+    const source = document.createElement('canvas');
+    const w = source.width = 1280, h = source.height = 720;
+    const scene = source.getContext('2d');
+    scene.fillStyle = '#808080';
+    scene.fillRect(0, 0, w, h);
+    const ctx = source.cloneNode().getContext('2d', { willReadFrequently:true });
+    const patterns = hdPatterns(ctx);
+    function frame(damage, tick, lost = false) {
+      drawDigital(ctx, source, {damage, lost}, tick, patterns);
+      return new Uint32Array(ctx.getImageData(0, 0, w, h).data.buffer);
+    }
+    const clean = frame(0, 7);
+    const density = pixels => {
+      let count = 0;
+      for (let i = 0; i < pixels.length; i++) if (pixels[i] !== clean[i]) count++;
+      return count / pixels.length;
+    };
+    const coverage = Array.from({length:11}, (_, i) =>
+      (density(frame(i / 10, 7)) + density(frame(i / 10, 8)) + density(frame(i / 10, 9))) / 3);
+    const a = frame(.9, 7), b = frame(.9, 8), c = frame(.9, 7);
+    const lost = frame(1, 10, true);
+    return {
+      coverage, identical:a.every((p,i) => p === c[i]), moving:a.some((p,i) => p !== b[i]),
+      blank:lost[0] !== clean[0] && lost.every(p => p === lost[0]),
+    };
+  }, code);
+  const {coverage} = result;
+  console.log('HDZero · changed pixels (%)', coverage.map(c => (100*c).toFixed(2)).join(' '));
+  expect(coverage[0]).toBe(0);
+  expect(coverage[1]).toBeLessThan(.01);
+  expect(coverage[5]).toBeGreaterThan(.08);
+  expect(coverage[5]).toBeLessThan(.13);
+  expect(coverage[9]).toBeGreaterThan(.35);
+  expect(coverage[9]).toBeLessThan(.45);
+  expect(coverage[10]).toBeLessThan(.6);
+  for (let i = 1; i < coverage.length; i++) {
+    expect(coverage[i]).toBeGreaterThan(coverage[i - 1]);
+    expect(coverage[i] - coverage[i - 1]).toBeLessThan(.12);
+  }
+  expect(result).toMatchObject({identical:true, moving:true, blank:true});
+});

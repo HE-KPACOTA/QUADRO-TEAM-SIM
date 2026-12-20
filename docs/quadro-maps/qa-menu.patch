@@ -1,0 +1,44 @@
+diff --git a/tests/browser/main-menu.spec.js b/tests/browser/main-menu.spec.js
+index 2c46839..9eea8a0 100644
+--- a/tests/browser/main-menu.spec.js
++++ b/tests/browser/main-menu.spec.js
+@@ -41,7 +41,7 @@ async function shot(page, info, name) {
+   return buffer;
+ }
+ 
+-test('Эталон 1672×941 совпадает с исходным WebP до пикселя', async ({ page }, info) => {
++test('Исходный слой меню 1672×941 совпадает с WebP, ссылка на редактор доступна', async ({ page }, info) => {
+   await page.setViewportSize({ width: 1672, height: 941 });
+   await expect(page).toHaveTitle('QUADRO.TEAM SIM');
+   await expect(page.getByRole('button')).toHaveCount(3);
+@@ -53,7 +53,20 @@ test('Эталон 1672×941 совпадает с исходным WebP до п
+   const url = await page.locator('#qm-art').evaluate(img => img.currentSrc);
+   const bytes = await (await page.request.get(url)).body();
+   expect(createHash('sha256').update(bytes).digest('hex')).toBe(original);
+-  const actual = await shot(page, info, 'quadro-home');
++  const link = page.getByRole('link', { name: 'Редактор карт' });
++  await expect(link).toBeVisible();
++  await expect(link).toHaveAttribute('href', './map-editor/index.html');
++  await link.click({ trial: true });
++  const result = await page.request.get('/map-editor/index.html');
++  expect(result.ok()).toBe(true);
++  expect(await result.text()).not.toContain('id="qm-board"');
++  await page.mouse.move(1, 1);
++  const menu = await shot(page, info, 'quadro-home');
++  // Compare the original layer pixel for pixel underneath the new editor link.
++  const actual = await page.screenshot({
++    animations: 'disabled', style: '#qm-map-editor { visibility: hidden !important; }',
++  });
++  expect(menu.equals(actual), 'Ссылка должна быть видна на стартовом экране').toBe(false);
+   const reference = await page.context().newPage();
+   try {
+     await reference.setViewportSize({ width: 1672, height: 941 });
+@@ -63,7 +76,7 @@ test('Эталон 1672×941 совпадает с исходным WebP до п
+       await img.decode();
+     }, 'data:image/webp;base64,' + bytes.toString('base64'));
+     const expected = await reference.screenshot();
+-    expect(actual.equals(expected), 'На исходной картинке не должно быть дополнительной графики').toBe(true);
++    expect(actual.equals(expected), 'Проверка слоёв исходного меню под ссылкой на редактор').toBe(true);
+   } finally {
+     await reference.close();
+   }

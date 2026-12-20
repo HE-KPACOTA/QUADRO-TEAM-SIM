@@ -1,0 +1,68 @@
+<dialog id="rc-dialog" aria-labelledby="rc-heading">
+  <div class="rc-board">
+    <header class="rc-top">
+      <div class="rc-brand"><img alt="" width="42" height="42">QUADRO.TEAM <b>SIM</b></div>
+      <strong id="rc-section"></strong>
+      <nav data-rc-aria="control">
+        <button type="button" data-tab="monitor" data-rc="monitorTab"></button>
+        <button type="button" data-tab="channels" data-rc="assignments"></button>
+        <button type="button" data-tab="keys" data-rc="keyboard"></button>
+      </nav>
+      <button type="button" id="rc-back"><span data-rc="back"></span><kbd>Esc</kbd></button>
+    </header>
+    <div class="rc-head">
+      <h2 tabindex="-1" id="rc-heading" autofocus></h2>
+      <div class="rc-devices"><select id="rc-device" data-rc-aria="device"></select></div>
+      <button type="button" id="rc-wizard">
+        <svg viewBox="0 0 32 32" aria-hidden="true" fill="currentColor"><path d="M3 25 21 7l5 5L8 30zM22 6l4-4 5 5-4 4zM7 1l1 5 5 1-5 1-1 5-1-5-5-1 5-1zM24 18l1 5 5 1-5 1-1 5-1-5-5-1 5-1z"/></svg>
+        <span data-rc="wizard"></span>
+      </button>
+    </div>
+    <div class="rc-grid">
+      <aside class="rc-monitor">
+        <div class="rc-monitor-head"><h3 data-rc="monitor"></h3>
+          <select id="rc-mode" data-rc-aria="monitor">
+            <option value="1">Mode 1</option><option value="2">Mode 2</option>
+            <option value="3">Mode 3</option><option value="4">Mode 4</option>
+          </select>
+        </div>
+        <div class="rc-radio" aria-hidden="true"></div>
+        <p data-rc="stickHint"></p>
+        <label class="rc-dead"><span data-rc="dead"></span><input type="range" id="rc-deadband" min="0" max="30" step="1"><output for="rc-deadband"></output></label>
+        <div class="rc-tools">
+          <label><input id="rc-spring" type="checkbox"><span data-rc="spring"></span></label>
+          <button type="button" id="rc-calibrate">
+            <svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="16" cy="16" r="12"/><circle cx="16" cy="16" r="4"/>
+              <path d="M16 0v9m0 14v9M0 16h9m14 0h9"/>
+            </svg><span data-rc="calibrate"></span>
+          </button>
+        </div>
+      </aside>
+      <section class="rc-mapping">
+        <div class="rc-monitor-head"><h3 data-rc="allChannels"></h3><span id="rc-live"></span></div>
+        <div class="rc-labels rc-row">
+          <span data-rc="channel"></span><span class="rc-binding" data-rc="binding"></span><span data-rc="signal"></span>
+          <span data-rc="invert"></span><button type="button" id="rc-extra"></button>
+        </div>
+        <div id="rc-rows"></div>
+        <div class="rc-shortcut">
+          <div><strong data-rc="ten"></strong><p data-rc="detectHint"></p></div>
+          <button id="rc-assign" type="button"><span data-rc="assignments"></span> →</button>
+        </div>
+        <p class="rc-shortcut-note" data-rc="fallback"></p>
+      </section>
+    </div>
+    <div id="rc-keys"></div>
+    <footer class="rc-actions">
+      <button id="rc-defaults" type="button"><span aria-hidden="true">↺</span><span data-rc="defaults"></span></button>
+      <p data-rc="armHint"></p>
+      <button type="button" id="rc-save"><svg viewBox="0 0 42 36" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 17L15 28L38 5"/></svg><span data-rc="save"></span><kbd>Enter</kbd></button>
+    </footer>
+    <div id="rc-note" role="status" hidden></div>
+  </div>
+  <dialog id="rc-helper" aria-labelledby="rc-helper-title">
+    <h3 id="rc-helper-title"></h3><p id="rc-instruction" aria-live="polite"></p>
+    <div><button id="rc-cancel" type="button" data-rc="cancel"></button><button type="button" id="rc-next"></button></div>
+  </dialog>
+</dialog>

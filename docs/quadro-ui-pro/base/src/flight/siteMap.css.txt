@@ -1,0 +1,54 @@
+#qf-dialog button.qf-race-count {
+  min-height:24px; padding:2px 6px; margin:-3px 0 -3px auto;
+  color:#be001b; border:0; font:750 13px/1.2 system-ui,sans-serif;
+}
+#qf-dialog button.qf-race-count::after {
+  content:""; width:6px; height:6px; border:solid currentColor;
+  border-width:2px 2px 0 0; transform:rotate(45deg); flex:none;
+}
+#qs-map {
+  --line:#d6dbe0; --red:#dc001b; --ink:#101319;
+  margin:auto; width:min(836px,95vw); max-width:96vw; max-height:94dvh;
+  border:0; border-radius:17px; padding:clamp(16px,2.4vw,27px);
+  background:white; color:var(--ink); font:650 16px/1.2 system-ui,sans-serif;
+  box-shadow:0 12px 64px #0e162654; overscroll-behavior:contain;
+}
+#qs-map::backdrop { background:#08162888; backdrop-filter:blur(7px); }
+#qs-map header { display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; }
+#qs-map h2 { font:900 italic clamp(18px,3vw,26px)/1.1 system-ui,sans-serif; text-transform:uppercase; letter-spacing:-.04em; }
+#qs-map h2::before { content:'//'; color:var(--red); margin-right:9px; }
+#qs-map button {
+  min-width:0; border:1.5px solid var(--line); color:inherit; border-radius:9px;
+  background:#fff; cursor:pointer; padding:10px 6px; font:inherit; transition:background .12s,border-color .12s;
+}
+#qs-map button:focus-visible { outline:3px solid #185bb1; outline-offset:2px; }
+#qs-map .qs-close { font-size:26px; padding:0; width:34px; min-height:34px; flex:none; }
+#qs-map .qs-classes { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; margin-bottom:16px; }
+#qs-map small { display:block; font-size:12px; font-weight:550; margin-top:4px; color:#4c5664; }
+#qs-map button:is([aria-pressed=true],:hover,.qs-highlight) { background:#fff4f5; color:var(--red); border-color:var(--red); }
+#qs-map .qs-classes [aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--red); }
+#qs-map .qs-body { display:grid; grid-template-columns:1.46fr 1fr; gap:16px; align-items:center; }
+#qs-map .qs-plot { position:relative; }
+#qs-map canvas { display:block; width:100%; height:auto; border-radius:12px; }
+#qs-map .qs-plot button, #qs-map .qs-list i {
+  display:grid; place-items:center; width:35px; height:35px; padding:0; flex:none;
+  color:white; background:var(--red); border-radius:50%; font:900 italic 17px/1 system-ui,sans-serif;
+}
+#qs-map .qs-plot button {
+  position:absolute; transform:translate(-50%,-50%); border:2px solid white; box-shadow:0 3px 9px #0007;
+}
+#qs-map .qs-plot button.qs-highlight { background:white; color:var(--red); border-color:var(--red); }
+#qs-map .qs-list { display:grid; gap:9px; }
+#qs-map .qs-list button { display:flex; gap:12px; align-items:center; padding:17px 12px; text-align:left; }
+#qs-map .qs-list b { font-size:17px; letter-spacing:-.025em; }
+@media (max-width:660px) {
+  #qs-map .qs-body { grid-template-columns:1fr; gap:10px; }
+  #qs-map .qs-classes { gap:4px; margin-bottom:10px; }
+  #qs-map .qs-classes button { font-size:13px; padding:10px 0; }
+  #qs-map .qs-classes small { font-size:10px; }
+  #qs-map .qs-plot { width:min(100%,388px); margin:auto; }
+  #qs-map .qs-list { gap:5px; }
+  #qs-map .qs-list button { padding:8px; }
+  #qs-map .qs-list b { font-size:15px; }
+  #qs-map header { margin-bottom:10px; }
+}

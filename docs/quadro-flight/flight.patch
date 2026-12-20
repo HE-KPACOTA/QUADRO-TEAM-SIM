@@ -1,0 +1,1953 @@
+diff --git a/index.html b/index.html
+index c8c0b74..d7bf13a 100644
+--- a/index.html
++++ b/index.html
+@@ -38,6 +38,13 @@
+     </div>
+   </div>
+ 
++  <canvas id="guides" aria-hidden="true" hidden></canvas>
++  <div id="raceHud" hidden>
++    <div><b id="raceTarget"></b><span id="raceTime"></span></div>
++    <strong id="raceEvent" role="status"></strong>
++  </div>
++  <div id="raceCountdown" role="status" hidden></div>
++
+   <main id="start-overlay">
+     <nav id="qm-board" aria-label="QUADRO.TEAM SIM">
+       <img id="qm-art" src="./src/assets/menu/quadro-team.webp" width="1672" height="941"
+@@ -155,6 +162,7 @@
+           </svg>
+           <span data-i18n="pauseReset"></span> <kbd>R</kbd>
+         </button>
++        <button type="button" id="qf-home"></button>
+         <p id="pause-save" role="status" hidden></p>
+       </footer>
+     </div>
+diff --git a/map-editor/index.html b/map-editor/index.html
+index b247976..fe0143e 100644
+--- a/map-editor/index.html
++++ b/map-editor/index.html
+@@ -96,6 +96,7 @@
+  <div id="hints"><span>ПКМ · вращать</span><span>Shift + ЛКМ · сдвиг</span><span>Колесо · зум</span></div>
+  <div id="flying" hidden>
+    <div class="gamebar"><button id="back" class="primary" data-icon="back">В редактор <kbd>Esc</kbd></button><strong id="state"></strong><button id="restart" class="outline" data-icon="rotate">На старт</button></div>
++   <div id="raceCountdown" role="status" hidden></div>
+    <div id="raceHud" hidden><div><b id="raceTarget"></b><span id="raceTime"></span></div><strong id="raceEvent"></strong></div>
+    <div id="reticle">+</div><div class="measure" id="speed"></div><div class="measure" id="alt"></div>
+    <p id="controls"></p>
+@@ -178,7 +179,7 @@
+  </div>
+  <p class="info">Перенесите «Площадку», чтобы задать старт. Поверните её в нужную сторону. Y задаёт высоту над рельефом. Цветные линии отмечают оси объекта.</p>
+  <p class="info">Вкладка «Трасса» содержит ворота и отдельные метки. Назначьте старт, чекпоинты и финиш. Выберите проём и разверните стрелку, чтобы поменять сторону входа. Порядок меняется в разделе «Маршрут».</p>
+- <p class="info">Площадка задаёт место взлёта. Таймер включается при пересечении старта в режиме «Гонка». Для тренировки откройте «Карты» и выберите «Спринт».</p>
++ <p class="info">Площадка задаёт место взлёта. В гонке время идёт с нуля. Пролетите старт, чекпоинты и финиш по порядку. Для тренировки выберите «Спринт» в разделе «Карты».</p>
+  <button class="primary" data-close>Понятно</button>
+ </dialog>
+ <script type="module" src="./src/editor.js"></script>
+diff --git a/map-editor/src/editor.js b/map-editor/src/editor.js
+index 719412c..00f6f63 100644
+--- a/map-editor/src/editor.js
++++ b/map-editor/src/editor.js
+@@ -575,7 +575,7 @@ function fly(timed=false){
+   const b=$('grid').classList.contains('active')
+   view.ground.grid.visible=false
+   try{
+-    clock=timed?new RaceTimer(steps,bodyRadius):null
++    clock=timed?new RaceTimer(steps,bodyRadius,{countdown:3}):null
+     flight=startFlight({camera:view.pilot,ground:view.ground,boxes:view.boxes,spawn,water:doc.water,timer:clock})
+   }catch(err){
+     clock=null;view.ground.grid.visible=b;console.error(err);toast('Не удалось запустить полёт');return
+@@ -588,7 +588,7 @@ function fly(timed=false){
+ }
+ function back(){
+   if(!flight)return
+-  flight.stop();flight=null;clock=null;$('raceHud').hidden=true
++  flight.stop();flight=null;clock=null;$('raceHud').hidden=true;$('raceCountdown').hidden=true
+   view.ground.grid.visible=$('grid').classList.contains('active')
+   document.body.classList.remove('fpv');$('flying').hidden=true
+   for(const n of [$('top'),$('left'),$('right'),document.querySelector('footer')])n.inert=false
+diff --git a/map-editor/src/i18n.js b/map-editor/src/i18n.js
+index efabb96..3e1cc6d 100644
+--- a/map-editor/src/i18n.js
++++ b/map-editor/src/i18n.js
+@@ -6,8 +6,7 @@ function readLanguage() {
+   } catch { /* The editor also runs as a standalone offline file. */ }
+   return 'ru';
+ }
+-const language = readLanguage();
+-const column = { ru: 0, be: 1, en: 2 }[language];
++let language = readLanguage();
+ 
+ const strings = `
+ По прямым|Па прамых|Straight legs
+@@ -53,7 +52,7 @@ const strings = `
+ Проём слишком мал для дрона. Увеличьте масштаб.|Праём замалы для дрона. Павялічце маштаб.|Opening too small. Increase the scale.
+ Верните точки трассы в границы карты|Вярніце пункты трасы ў межы карты|Move course points inside the map
+ Повреждён маршрут гонки|Маршрут гонкі пашкоджаны|Invalid race route
+-Летите по стрелкам. Таймер запустится на старте.|Ляціце па стрэлках. Таймер уключыцца на старце.|Follow the arrows. The timer begins at the start gate.
++Таймер включится на нуле. Пролетите старт и следуйте стрелкам.|Таймер уключыцца на нулі. Праляціце старт і кіруйцеся стрэлкамі.|Timing starts at zero. Fly through the start gate and follow the arrows.
+ Загрузка моделей|Загрузка мадэляў|Loading models
+ Ошибка загрузки моделей. Проверьте файлы GLB.|Памылка загрузкі мадэляў. Праверце файлы GLB.|Models failed to load. Check the GLB files.
+ Обратный вход|Уваход з іншага боку|Wrong direction
+@@ -63,7 +62,7 @@ const strings = `
+ Время пошло|Час пайшоў|Timer started
+ Результат|Вынік|Result
+ Вкладка «Трасса» содержит ворота и отдельные метки. Назначьте старт, чекпоинты и финиш. Выберите проём и разверните стрелку, чтобы поменять сторону входа. Порядок меняется в разделе «Маршрут».|На ўкладцы «Траса» ёсць вароты і асобныя меткі. Пазначце старт, кантрольныя пункты і фініш. Выберыце праём і развярніце стрэлку, каб змяніць бок уваходу. Парадак змяняецца ў раздзеле «Маршрут».|Use Course for gates and virtual markers. Set a start, checkpoints and a finish. Choose an opening and flip its arrow to change entry direction. Reorder checkpoints under Route.
+-Площадка задаёт место взлёта. Таймер включается при пересечении старта в режиме «Гонка». Для тренировки откройте «Карты» и выберите «Спринт».|Пляцоўка задае месца ўзлёту. У рэжыме «Гонка» таймер запускаецца пры перасячэнні старту. Для трэніроўкі адкрыйце «Карты» і выберыце «Спрынт».|The launch pad sets the takeoff position. In Race, cross the start to begin timing. To practise, open Maps and choose Sprint.
++Площадка задаёт место взлёта. В гонке время идёт с нуля. Пролетите старт, чекпоинты и финиш по порядку. Для тренировки выберите «Спринт» в разделе «Карты».|Пляцоўка задае месца ўзлёту. У гонцы час ідзе з нуля. Праляціце старт, кантрольныя пункты і фініш па парадку. Для трэніроўкі адкрыйце «Карты» і выберыце «Спрынт».|The launch pad sets the takeoff position. Race timing begins at zero. Cross the start, checkpoints and finish in order. To practise, open Maps and choose Sprint.
+ Сохранённые копии|Захаваныя копіі|Saved copies
+ Сохранить копию|Захаваць копію|Save a copy
+ Удалить копию|Выдаліць копію|Delete copy
+@@ -242,7 +241,19 @@ W/S высота · A/D поворот · Стрелки движение · R 
+ Неверный размер карты высот|Няправільны памер карты вышынь|Wrong heightmap size
+ Нужен числовой уровень воды|Узровень вады мусіць быць лікам|Water level must be a number
+ `.trim().split('\n').map(line => line.split('|'));
+-const dict = new Map(strings.map(row => [row[0], row[column]]));
++const dict = new Map();
++function useLanguage(code) {
++  const column = { ru: 0, be: 1, en: 2 }[code];
++  if (column === undefined) return;
++  language = code;
++  for (const row of strings) dict.set(row[0], row[column]);
++}
++useLanguage(language);
++if (globalThis.document?.getElementById?.('start-overlay')) {
++  const sync = () => useLanguage(document.documentElement.lang);
++  sync();
++  document.addEventListener('quadro:language', sync);
++}
+ 
+ function segment(s) {
+   if (dict.has(s)) return dict.get(s);
+diff --git a/map-editor/src/native.js b/map-editor/src/native.js
+index 12b877b..a515683 100644
+--- a/map-editor/src/native.js
++++ b/map-editor/src/native.js
+@@ -81,6 +81,7 @@ export function startFlight({ camera, ground, boxes, spawn, water, timer }) {
+   const { input, clearInput } = sessionInput(cfg, quad, signal);
+   const { dt: tick, maxSubsteps, colliderRadius } = cfg.physics;
+   let elapsed = 0, paused = false, boundary = '';
++  let blurred = false, discardTime = !!timer?.counting;
+   let osd = null;
+ 
+   function sync() {
+@@ -103,15 +104,16 @@ export function startFlight({ camera, ground, boxes, spawn, water, timer }) {
+     sync();
+   }
+ 
+-  window.addEventListener('blur', () => {
+-    paused = true;
+-    clearInput();
+-  }, { signal });
+-  window.addEventListener('focus', () => {
++  function syncPause() {
++    paused = blurred || !!globalThis.document?.hidden;
++    // The first RAF after a tab switch can include minutes in the background.
++    discardTime = true;
+     input.gamepad.poll();
+     clearInput();
+-    paused = false;
+-  }, { signal });
++  }
++  window.addEventListener('blur', () => { blurred = true; syncPause(); }, { signal });
++  window.addEventListener('focus', () => { blurred = false; syncPause(); }, { signal });
++  globalThis.document?.addEventListener?.('visibilitychange', syncPause, { signal });
+ 
+   function status() {
+     if (paused) return 'Пауза';
+@@ -125,8 +127,19 @@ export function startFlight({ camera, ground, boxes, spawn, water, timer }) {
+   }
+ 
+   function update(dt) {
+-    dt = MathUtils.clamp(dt, 0, tick * maxSubsteps);
+-    if (!paused && !signal.aborted) {
++    const seconds = discardTime || !Number.isFinite(dt) ? 0 : Math.max(0, dt);
++    discardTime = false;
++    dt = paused ? 0 : Math.min(seconds, tick * maxSubsteps);
++    if (!paused && !signal.aborted && timer?.counting) {
++      // Only restart actions are live. Consume arm edges and latched throttle
++      // so releasing the countdown lock cannot launch the drone by itself.
++      const { reset: key } = input.keyboard.takeEdges();
++      input.gamepad.poll();
++      const { reset: pad, restart } = input.gamepad.takeEdges();
++      clearInput();
++      if (key || pad || restart) reset();
++      else timer.sample(quad.pos, seconds);
++    } else if (!paused && !signal.aborted) {
+       input.update(dt);
+       // Requiring a fresh switch change after a high-throttle rejection also
+       // prevents an unexpected restart after a crash, reset or reconnection.
+@@ -136,7 +149,11 @@ export function startFlight({ camera, ground, boxes, spawn, water, timer }) {
+         reset();
+       } else if (!boundary) {
+         elapsed += dt;
+-        while (elapsed >= tick) {
++        const steps = Math.min(maxSubsteps, Math.floor(elapsed / tick));
++        // Physics uses bounded substeps. The race clock uses the entire
++        // active frame, including on slow GPUs and frames shorter than tick.
++        if (!steps && !quad.crashed) timer?.sample(quad.pos, seconds);
++        for (let i = 0; i < steps; i++) {
+           quad.step(tick, input.sticks);
+           elapsed -= tick;
+           if (Math.max(Math.abs(quad.pos.x), Math.abs(quad.pos.z)) >= 192) boundary = 'Край карты';
+@@ -147,7 +164,7 @@ export function startFlight({ camera, ground, boxes, spawn, water, timer }) {
+             quad.vel.set(0, 0, 0);
+             break;
+           }
+-          if (!quad.crashed) timer?.sample(quad.pos, tick);
++          if (!quad.crashed) timer?.sample(quad.pos, seconds / steps);
+         }
+       }
+       sync();
+diff --git a/map-editor/src/race/guides.js b/map-editor/src/race/guides.js
+index 3bf0522..60b4420 100644
+--- a/map-editor/src/race/guides.js
++++ b/map-editor/src/race/guides.js
+@@ -18,7 +18,8 @@ function scoreboard(timer){
+   $('raceTarget').textContent=p?tag(p)+(p.role==='cp'?' / '+(steps.length-2):''):tr('Финиш')
+   $('raceTime').textContent=stamp(elapsed)
+   const split=message==='passed'?'  '+stamp(splits.at(-1)):''
+-  $('raceEvent').textContent=message?tr(events[message])+split:''
++  const feedback=message?tr(events[message])+split:''
++  if($('raceEvent').textContent!==feedback)$('raceEvent').textContent=feedback
+   $('raceEvent').classList.toggle('error',['reverse','order','miss'].includes(message))
+   $('raceHud').dataset.next=p?.role||'done'
+   $('raceHud').dataset.index=String(index)
+@@ -35,7 +36,15 @@ export function guides(view,doc,active,slot,flying,timer){
+   ctx.setTransform(k,0,0,k,0,0)
+   ctx.clearRect(0,0,w,h)
+   $('raceHud').hidden=!timer
++  const counter=$('raceCountdown')
++  counter.hidden=timer?.countdown==null
++  if(!counter.hidden){
++    const digit=String(timer.countdown)
++    if(counter.textContent!==digit)counter.textContent=digit
++    counter.dataset.go=String(timer.countdown===0)
++  }
+   if(timer)scoreboard(timer)
++  if(!counter.hidden)return
+   if(flying?!timer:!doc.race||!$('aids').classList.contains('active'))return
+   const cam=flying?view.pilot:view.camera
+   const list=flying?timer.steps.slice(timer.index,timer.index+1):worldSteps(doc,view.ground)
+@@ -96,11 +105,13 @@ export function guides(view,doc,active,slot,flying,timer){
+     const vertical=Math.abs(p.normal[1])>.7
+     if(vertical)text+=p.normal[1]>0?' ↑':' ↓'
+     if(flying){
+-      const meters=vec.fromArray(p.center).distanceTo(cam.position)
++      // Main FPV cameras are parented. Chase and LOS are offset from the pilot.
++      const drone=view.dronePosition??cam.position
++      const meters=vec.fromArray(p.center).distanceTo(drone)
+       if(meters<1.2)continue
+       text+='  ·  '+Math.round(meters)+' '+tr('м')
+       // Mark the approach side visibly without covering the opening.
+-      const wrong=vec.fromArray(p.center).sub(cam.position).dot(new Vector3(...p.normal))<0
++      const wrong=vec.fromArray(p.center).sub(drone).dot(new Vector3(...p.normal))<0
+       if(wrong)text=tr('Обратный вход')+'  ·  '+text
+       badge(x,Math.max(165,Math.min(y-32,top?top[1]-16:y-38)),text,wrong?black:red)
+       if(b&&dist>10&&Math.abs(x-b[0])>12)arrow(x,y+21,Math.atan2(y-b[1],x-b[0]),26,false)
+diff --git a/map-editor/src/race/panel.js b/map-editor/src/race/panel.js
+index 066060e..600564d 100644
+--- a/map-editor/src/race/panel.js
++++ b/map-editor/src/race/panel.js
+@@ -90,7 +90,7 @@ export function racePanel({view,read,active,select,focus,choose,stop,snapshot,re
+     }
+     box.scrollTop=scroll
+     const problem=issue(doc,worldSteps(doc,view.ground),radius)
+-    $('routeInfo').textContent=tr(problem||'Летите по стрелкам. Таймер запустится на старте.')
++    $('routeInfo').textContent=tr(problem||'Таймер включится на нуле. Пролетите старт и следуйте стрелкам.')
+     $('routeInfo').classList.toggle('danger',!!problem)
+   }
+   function summary(){
+diff --git a/map-editor/src/race/style.css b/map-editor/src/race/style.css
+index c5ca4fa..bc7aa0f 100644
+--- a/map-editor/src/race/style.css
++++ b/map-editor/src/race/style.css
+@@ -91,3 +91,11 @@ html[lang=en] #markers button:nth-child(2){flex:1.75}
+ #manageRoute svg{width:16px;color:var(--red)}
+ #raceSummary .footnote{margin-top:16px;padding-top:12px}
+ @media(max-width:1090px){#raceStats strong{font-size:18px}#summaryList button small{font-size:10px}#summaryList button{font-size:11px;gap:4px;padding:0 2px}}
++
++#raceCountdown {
++  position:fixed; z-index:7; top:50%; left:50%; transform:translate(-50%,-50%) skewX(-10deg);
++  pointer-events:none; color:white; background:#df0019f2; border:4px solid white;
++  font:900 clamp(60px,14vmin,136px)/1.15 system-ui,sans-serif; text-align:center; width:1.55em;
++  border-radius:.14em; box-shadow:0 8px 26px #17243961;
++}
++#raceCountdown[data-go=true] { background:#00694b; }
+diff --git a/map-editor/src/race/timer.js b/map-editor/src/race/timer.js
+index 2f430e9..ead9631 100644
+--- a/map-editor/src/race/timer.js
++++ b/map-editor/src/race/timer.js
+@@ -29,16 +29,27 @@ function crossing(g, a, b, d0, d1, radius) {
+ }
+ 
+ export class RaceTimer {
+-  constructor(steps, radius = .16) {
++  constructor(steps, radius = .16, { countdown = 0 } = {}) {
+     this.steps = steps
+     this.radius = radius
+     this._planes = steps.map(plane)
++    // Without a countdown, retain the original flying-start time trial.
++    this._delay = Math.max(0, countdown)
+     this.reset()
+   }
+ 
++  get counting() { return this._remaining > 0 }
++
++  get countdown() {
++    if (this.counting) return Math.max(1, Math.ceil(this._remaining - EPS))
++    if (this._delay && this.elapsed < .5 && this.index < this.steps.length) return 0
++    return null
++  }
++
+   reset(position) {
+     this.index = 0
+     this.elapsed = 0
++    this._remaining = this._delay
+     this.splits = []
+     this.message = ''
+     this._ttl = 0
+@@ -57,8 +68,20 @@ export class RaceTimer {
+ 
+   sample(position, dt) {
+     if (this.index === this._planes.length) return
+-    if (!this._previous) return this._seed(position)
+     if (!Number.isFinite(dt) || dt < 0) return
++    if (this.counting) {
++      // Physics is locked until zero. Reseeding prevents a teleport during
++      // the countdown from awarding a gate. Keep any time beyond zero.
++      this._seed(position)
++      this._remaining -= dt
++      if (this._remaining > EPS) return
++      this.elapsed = Math.max(0, -this._remaining)
++      this._remaining = 0
++      this._ttl = 1.5 - this.elapsed
++      this.message = this._ttl > 0 ? 'start' : ''
++      return
++    }
++    if (!this._previous) return this._seed(position)
+     this._ttl -= dt
+     if (this._ttl <= 0) this.message = ''
+ 
+@@ -95,11 +118,11 @@ export class RaceTimer {
+         else if (hit.inside) other = true
+       } while (k < hits.length && hits[k].t - first.t < EPS)
+       if (expected?.inside && expected.forward) {
+-        if (this.index === 0) start = expected.t
++        if (!this._delay && this.index === 0) start = expected.t
+         this.elapsed = previousTime + dt * (expected.t - start)
+         this.splits.push(this.elapsed)
+         this.index++
+-        this.message = this.index === 1 ? 'start' : 'passed'
++        this.message = !this._delay && this.index === 1 ? 'start' : 'passed'
+         if (this.index === this._planes.length) {
+           this.message = 'finish'
+           return
+@@ -110,6 +133,6 @@ export class RaceTimer {
+       else continue
+       this._ttl = 1.5
+     }
+-    if (this.index > 0) this.elapsed = previousTime + dt * (1 - start)
++    if (this._delay || this.index > 0) this.elapsed = previousTime + dt * (1 - start)
+   }
+ }
+diff --git a/map-editor/src/viewport.js b/map-editor/src/viewport.js
+index ee56eb9..a1eea47 100644
+--- a/map-editor/src/viewport.js
++++ b/map-editor/src/viewport.js
+@@ -56,6 +56,32 @@ function light(scene){
+   scene.add(sun)
+   return sun
+ }
++// Shared by the editor and the in-game flight scene. No editor UI required.
++export function mapLighting(scene){
++  scene.background=new T.Color(0xd0e7f6)
++  scene.fog=new T.Fog(0xd2e6f4,110,440)
++  const sun=light(scene)
++  const shadow=sun.shadow
++  shadow.mapSize.set(2048,2048)
++  Object.assign(shadow.camera,{left:-117,right:117,bottom:-117,top:117,near:1,far:500})
++  shadow.camera.updateProjectionMatrix()
++  shadow.normalBias=.035;shadow.bias=-.00015
++  sun.castShadow=true
++  return sun
++}
++export function positionSun(sun,elevation){
++  const theta=rad(elevation)
++  sun.position.set(-132*Math.cos(theta),202*Math.sin(theta),155*Math.cos(theta))
++}
++export function mapNode(a,source){
++  return raceAsset(a.type)??source?.(a.type,a.color)??makeAsset(a.type,a.color)
++}
++export function placeNode(node,a,ground){
++  const y=ground.getHeight(a.x,a.z)+a.y
++  node.position.set(a.x,y,a.z);node.rotation.y=rad(a.yaw);node.scale.setScalar(a.k)
++  node.updateMatrixWorld()
++  return worldBoxes(a,y,node.userData.boxes)
++}
+ function thumbnails(renderer){
+   // Use one WebGL context for the library and viewport.
+   const scene=new T.Scene(),res={}
+@@ -96,15 +122,7 @@ export class Viewport{
+    R.shadowMap.type=T.PCFSoftShadowMap
+    R.shadowMap.autoUpdate=false
+    const scene=this.scene=new T.Scene()
+-   scene.background=new T.Color(0xd0e7f6)
+-   scene.fog=new T.Fog(0xd2e6f4,110,440)
+-   this.sun=light(scene)
+-   const shadow=this.sun.shadow
+-   shadow.mapSize.set(2048,2048)
+-   Object.assign(shadow.camera,{left:-117,right:117,bottom:-117,top:117,near:1,far:500})
+-   shadow.camera.updateProjectionMatrix()
+-   shadow.normalBias=.035;shadow.bias=-.00015
+-   this.sun.castShadow=true
++   this.sun=mapLighting(scene)
+    this.ground=new Ground(doc.heights,doc.water);scene.add(this.ground.group)
+    this.perspective=new T.PerspectiveCamera(49,1,.1,1400)
+    this.top=new T.OrthographicCamera(-1,1,1,-1,.1,1200)
+@@ -231,26 +249,22 @@ export class Viewport{
+      const key=a.type+a.color
+      if(node?.key!==key){
+        if(node)this.visuals.remove(node)
+-       node=raceAsset(a.type)??this.source?.(a.type,a.color)??makeAsset(a.type,a.color)
++       node=mapNode(a,this.source)
+        node.key=key;node.children[0].userData.id=a.id
+        this.nodes.set(a.id,node);this.visuals.add(node)
+      }
+      keep.add(a.id);node.visible=!a.hidden
+      if(a.hidden)continue
+-     const y=this.ground.getHeight(a.x,a.z)+a.y
+-     node.position.set(a.x,y,a.z);node.rotation.y=rad(a.yaw);node.scale.setScalar(a.k)
+-     node.updateMatrixWorld()
++     const solids=placeNode(node,a,this.ground)
+      this.meshList.push(node.children[0])
+-     const solids=worldBoxes(a,y,node.userData.boxes)
+      this.boxes.push(...solids)
+      if(a.type==='race-marker'){
+        // Only the picking list includes the virtual marker.
+-       this.planTargets.push(...worldBoxes(a,y,[{x:0,y:1.5,z:0,hx:2,hy:1.5,hz:.02}]))
++       this.planTargets.push(...worldBoxes(a,node.position.y,[{x:0,y:1.5,z:0,hx:2,hy:1.5,hz:.02}]))
+      }else if(node.userData.race)this.planTargets.push(...solids)
+    }
+    for(const [id,g] of this.nodes)if(!keep.has(id)){this.visuals.remove(g);this.nodes.delete(id)}
+-   const theta=rad(doc.sun)
+-   this.sun.position.set(-132*Math.cos(theta),202*Math.sin(theta),155*Math.cos(theta))
++   positionSun(this.sun,doc.sun)
+    if(this.showBoxes)this.showBounds(true)
+    this.renderer.shadowMap.needsUpdate=true
+    this.dirty=true
+diff --git a/map-editor/tests/race-accept.mjs b/map-editor/tests/race-accept.mjs
+index 627579e..b8cdd01 100644
+--- a/map-editor/tests/race-accept.mjs
++++ b/map-editor/tests/race-accept.mjs
+@@ -69,16 +69,21 @@ try{
+   await click('#example');await click('[data-new=sprint]')
+   await click('#raceGo')
+   await q('#raceHud[data-next=start]').waitFor()
++  await q('#raceCountdown').waitFor()
++  assert.equal(await q('#raceTime').textContent(),'00:00.000')
++  await q('#raceCountdown').waitFor({state:'hidden'})
++  assert.notEqual(await q('#raceTime').textContent(),'00:00.000')
+   await p.keyboard.press('f')
+   await p.waitForFunction(()=>document.querySelector('#state').textContent.includes('0%'))
+   await p.keyboard.press('r')
+-  await p.waitForFunction(()=>document.querySelector('#state').textContent.includes('F '))
++  await q('#raceCountdown').waitFor()
+   assert.equal(await q('#raceTime').textContent(),'00:00.000')
+   await p.keyboard.press('Escape')
+   await q('#flying').waitFor({state:'hidden'})
+   await click('#fly')
+   await q('#flying').waitFor()
+   assert.ok(await q('#raceHud').isHidden())
++  assert.ok(await q('#raceCountdown').isHidden())
+   await click('#back')
+   // A vertical course can be flown reproducibly with the simulator's
+   // keyboard and Quad. No camera or physics state is injected.
+@@ -90,6 +95,8 @@ try{
+   await p.waitForFunction(()=>document.querySelector('#routeCount').textContent==='3')
+   await click('#raceGo')
+   await q('#raceHud[data-next=start]').waitFor()
++  await q('#raceCountdown').waitFor()
++  await q('#raceCountdown').waitFor({state:'hidden'})
+   await p.keyboard.press('f')
+   await p.waitForFunction(()=>document.querySelector('#state').textContent.includes('0%'))
+   await p.keyboard.down('w')
+diff --git a/map-editor/tests/timer.test.js b/map-editor/tests/timer.test.js
+index 4371ff6..8cbd128 100644
+--- a/map-editor/tests/timer.test.js
++++ b/map-editor/tests/timer.test.js
+@@ -175,3 +175,73 @@ test('Сброс и первая выборка не создают телепо
+   race.sample(point(1),1)
+   assert.equal(race.index,0)
+ })
++
++test('Отсчёт 3 → 2 → 1 → 0 не даёт зачётов и запускает часы до стартовых ворот', () => {
++  const race = new RaceTimer([gate(6), gate(0), gate(-8)], .16, {countdown: 3})
++  race.reset(point(10))
++  for (const n of [3, 2, 1]) {
++    assert.equal(race.counting, true)
++    assert.equal(race.countdown, n)
++    assert.equal(race.index, 0)
++    assert.equal(race.elapsed, 0)
++    for (let i = 0; i < 60; i++) race.sample(point(10), 1 / 60)
++  }
++  assert.equal(race.counting, false)
++  assert.equal(race.countdown, 0)
++  assert.equal(race.message, 'start')
++  near(race.elapsed, 0)
++  race.sample(point(10), .55)
++  assert.equal(race.countdown, null)
++  near(race.elapsed, .55)
++  race.sample(point(10), 2.45)
++  assert.equal(race.index, 0)
++  near(race.elapsed, 3)
++  race.sample(point(4), 3)
++  near(race.splits[0], 5)
++  near(race.elapsed, 6)
++  assert.equal(race.message, 'passed')
++  race.sample(point(-12), 8)
++  near(race.splits[1], 8)
++  near(race.splits[2], 12)
++  assert.equal(race.message, 'finish')
++  race.sample(point(10), 100)
++  near(race.elapsed, 12)
++  race.reset(point(10))
++  assert.equal(race.countdown, 3)
++  assert.equal(race.index, 0)
++  assert.equal(race.elapsed, 0)
++  assert.deepEqual(race.splits, [])
++})
++
++test('Остаток кадра после нуля учитывается, перемещение до старта игнорируется', () => {
++  const race = new RaceTimer([gate(3), gate(1), gate(-2)], .16, {countdown: 3})
++  race.reset(point(4))
++  race.sample(point(-3), 2.9)
++  assert.equal(race.index, 0)
++  assert.equal(race.countdown, 1)
++  race.sample(point(4), .25)
++  assert.equal(race.countdown, 0)
++  near(race.elapsed, .15)
++  race.sample(point(-4), .8)
++  near(race.splits[0], .25)
++  near(race.splits[1], .45)
++  near(race.splits[2], .75)
++  near(race.elapsed, .75)
++})
++
++test('После нуля нельзя закончить гонку в обход старта или контрольной точки', () => {
++  const race = new RaceTimer([gate(3, 5), gate(1), gate(-2)], .16, {countdown: 3})
++  race.reset(point(4))
++  race.sample(point(4), 3)
++  race.sample(point(-4), 1)
++  assert.equal(race.index, 0)
++  assert.equal(race.message, 'order')
++  race.sample(point(4, 5), 1)
++  race.sample(point(2, 5), 1)
++  race.sample(point(0, 5), 1)
++  race.sample(point(0), 1)
++  race.sample(point(-4), 1)
++  assert.equal(race.index, 1)
++  assert.equal(race.message, 'order')
++  near(race.elapsed, 6)
++})
+diff --git a/src/flight/map.js b/src/flight/map.js
+new file mode 100644
+index 0000000..6158c85
+--- /dev/null
++++ b/src/flight/map.js
+@@ -0,0 +1,68 @@
++import { Group, PCFSoftShadowMap } from 'three';
++import { makePropDisc } from '../world/textures.js';
++import { Ground } from '../../map-editor/src/ground.js';
++import { blocked, lim } from '../../map-editor/src/model.js';
++import { stock } from '../../map-editor/src/stock.js';
++import { mapLighting, mapNode, placeNode, positionSun } from '../../map-editor/src/viewport.js';
++import { parts } from '../../map-editor/src/race/parts.js';
++import { prepareModels } from '../../map-editor/src/race/models.js';
++
++const glbTypes = new Set(parts.map(part => part.type));
++
++function rejectPad(code) {
++  throw Object.assign(new Error(code), { code });
++}
++
++// Build from the validated map in memory. Leave the editor draft, scene and
++// WebGL context untouched until all assets and the spawn point are ready.
++export async function prepareMap(doc, cfg) {
++  const terrain = new Ground(doc.heights, doc.water);
++  const items = doc.list.filter(a => !a.hidden);
++  const pad = items.find(a => a.type === 'pad');
++  const { x, z, yaw } = pad;
++  const surface = terrain.getHeight(x, z);
++  const ground = surface + pad.y + .14 * pad.k;
++  if (ground <= doc.water || ground < surface) rejectPad('submerged');
++  if (Math.max(Math.abs(x), Math.abs(z)) > lim - 1) rejectPad('edge');
++
++  if (items.some(a => glbTypes.has(a.type))) await prepareModels();
++  const objects = new Group();
++  const colliders = [];
++  for (const a of items) {
++    const node = mapNode(a, stock);
++    colliders.push(...placeNode(node, a, terrain));
++    objects.add(node);
++  }
++  const solids = colliders.filter(b => b.id !== pad.id);
++  if ([.2, .55, .9, 1.25, 1.5].some(dy => blocked({ x, z, y: ground + dy }, solids, .22))) {
++    rejectPad('blocked');
++  }
++
++  let sun;
++  function applyQuality({ shadowSize, shadows }) {
++    sun.castShadow = shadows;
++    const shadow = sun.shadow;
++    if (shadow.mapSize.x === shadowSize) return;
++    shadow.map?.dispose();
++    shadow.map = null;
++    shadow.mapSize.set(shadowSize, shadowSize);
++  }
++
++  return {
++    doc, terrain, colliders,
++    spawn: { x, z, ground, yaw },
++    textures: { propDisc: makePropDisc() },
++    attach(scene, renderer) {
++      scene.add(terrain.group, objects);
++      sun = mapLighting(scene);
++      positionSun(sun, doc.sun);
++      renderer.shadowMap.type = PCFSoftShadowMap;
++      applyQuality(cfg.graphics.presets[cfg.graphics.quality]);
++    },
++    applyQuality,
++    update() {}, // The editor's terrain, water and props are static.
++    outside(pos) {
++      return Math.max(Math.abs(pos.x), Math.abs(pos.z)) >= lim || pos.y <= doc.water;
++    },
++  };
++}
+diff --git a/src/flight/picker.css b/src/flight/picker.css
+new file mode 100644
+index 0000000..d370a41
+--- /dev/null
++++ b/src/flight/picker.css
+@@ -0,0 +1,127 @@
++#qf-dialog {
++  --red:#df0019; --ink:#101115; --line:#d5d9de;
++  margin:auto; padding:clamp(18px,3vw,34px); border:0; border-radius:17px;
++  width:min(940px,94vw); max-width:96vw; max-height:94dvh;
++  background:#fff; color:var(--ink); font:550 16px/1.26 system-ui,sans-serif;
++  box-shadow:0 12px 64px #0e162654; overscroll-behavior:contain;
++}
++#qf-dialog::backdrop { background:#1e2d435e; backdrop-filter:blur(10px); }
++#qf-dialog header, #qf-dialog h3, #qf-dialog button {
++  display:flex; align-items:center; gap:12px;
++}
++#qf-dialog header { justify-content:space-between; border-bottom:1px solid var(--line); padding-bottom:18px; }
++#qf-dialog h2,#qf-dialog h3 {
++  font:900 clamp(22px,3.35vw,34px)/1.07 system-ui,sans-serif;
++  letter-spacing:-.04em; transform:skewX(-11deg);
++}
++#qf-dialog h2 { margin-left:6px; text-transform:uppercase; }
++#qf-dialog h2::before {
++  content:""; display:inline-block; width:.21em; height:.76em; margin-right:.6em;
++  background:var(--red); box-shadow:.32em 0 var(--red);
++}
++#qf-dialog h3 { font-size:clamp(21px,2.7vw,26px); margin:0 0 4px 3px; }
++#qf-dialog svg {
++  width:29px; height:29px; color:var(--red); flex:none;
++  fill:none; stroke:currentColor; stroke-width:2; stroke-linejoin:round; stroke-linecap:round;
++}
++#qf-dialog h3 svg { transform:skewX(11deg); }
++#qf-dialog button {
++  padding:10px 14px; background:white; color:var(--ink); justify-content:center;
++  text-align:left; font:750 16px/1.22 system-ui,sans-serif; letter-spacing:-.02em;
++  border:1.5px solid var(--line); border-radius:9px; min-height:44px;
++}
++#qf-dialog button:hover:enabled { background:#fff5f6; border-color:var(--red); }
++#qf-dialog button:focus-visible { outline:3px solid #185bb1; outline-offset:2px; }
++#qf-dialog button:disabled { background:#f4f5f6; color:#676d75; cursor:not-allowed; }
++#qf-dialog button:disabled svg { color:inherit; }
++#qf-dialog button[aria-pressed=true] { border-color:var(--red); background:#fff4f5; color:var(--red); box-shadow:inset 0 0 0 1px var(--red); }
++#qf-dialog #qf-back { border:0; padding:4px 7px; }
++#qf-back kbd { font:700 14px system-ui; border:1.6px solid currentColor; padding:2px 6px; border-radius:5px; }
++.qf-columns { display:grid; grid-template-columns:1.06fr 1fr; gap:clamp(28px,5vw,58px); margin-top:23px; }
++.qf-columns section { display:flex; flex-direction:column; gap:14px; min-width:0; position:relative; }
++.qf-columns section + section::before {
++  content:""; position:absolute; inset:0 auto 0 max(-29px,-2.5vw); border-left:1px solid var(--line);
++}
++.qf-picks { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
++#qf-card {
++  overflow:hidden; position:relative; border-radius:10px; isolation:isolate;
++  color:white; background:#242a33; aspect-ratio:2.1; display:flex; align-items:end;
++}
++#qf-card[data-stock=true] { background:url('../assets/menu/quadro-team.webp') right 53% / 165% auto; }
++#qf-preview { position:absolute; width:100%; height:100%; z-index:-1; }
++#qf-card div { width:100%; padding:34px 18px 15px; background:linear-gradient(transparent,#070f1acf 60%,#070f1ae6); }
++#qf-card b, #qf-card small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
++#qf-card b { font-size:22px; font-style:italic; font-weight:850; letter-spacing:-.02em; }
++#qf-card small { font-size:13px; margin-top:3px; opacity:.87; }
++#qf-dialog button small { display:block; font-size:13px; font-weight:500; color:#545963; margin-top:5px; letter-spacing:0; }
++#qf-dialog #qf-open { flex:auto; padding:14px; border:1.6px dashed #9ca0a8; background:#fafafa; }
++#qf-dialog.qf-over #qf-open,#qf-dialog #qf-open:hover { border-color:var(--red); background:#fff0f2; }
++#qf-dialog .qf-option { padding:18px; justify-content:start; }
++#qf-dialog .qf-option b { font-size:clamp(17px,2vw,21px); font-weight:800; }
++#qf-dialog .qf-option::after {
++  content:""; margin-left:auto; width:17px; height:17px; flex:none;
++  background:white; border:2px solid #c6c8cb; border-radius:50%;
++}
++#qf-dialog .qf-option[aria-pressed=true]::after {
++  background:var(--red); border-color:var(--red); box-shadow:inset 0 0 0 3px white;
++}
++#qf-msg { line-height:1.5; font-size:15px; color:#464c55; margin:4px 0; }
++#qf-msg.qf-error { color:#b30012; font-weight:700; }
++#qf-dialog #qf-start {
++  margin-top:auto; min-height:74px; border:0; color:white; background:linear-gradient(#f00920,#d70112);
++  font:900 italic clamp(20px,2.55vw,25px)/1 system-ui,sans-serif;
++  clip-path:polygon(0 11px,11px 0,calc(100% - 14px) 0,100% 14px,100% calc(100% - 14px),calc(100% - 14px) 100%,11px 100%,0 calc(100% - 11px));
++}
++#qf-dialog #qf-start svg { color:white; fill:currentColor; }
++#qf-dialog #qf-start:disabled { background:#868c97; }
++#qf-dialog #qf-start:focus-visible { box-shadow:inset 0 0 0 5px #1557af; }
++#qf-dialog #qf-start:hover:enabled { filter:brightness(.91); }
++#menu #qf-home {
++  position:absolute; left:3.5%; width:14%; height:5.14cqw; justify-content:center;
++  cursor:pointer; padding:0; font-size:1.4cqw; color:var(--ink); background:#ffffffed;
++}
++@media (max-width:940px) and (max-aspect-ratio:3/2), (max-width:740px) {
++  #menu #qf-home { position:static; flex:0 0 100%; height:35px; font-size:16px; }
++}
++@media (max-width:730px) {
++  #qf-dialog { max-height:96dvh; padding:17px; }
++  #qf-dialog header { padding-bottom:12px; }
++  #qf-dialog h2 { font-size:clamp(16px,4.35vw,24px); }
++  #qf-dialog h3 { font-size:19px; }
++  #qf-dialog h3 svg { width:22px; height:22px; }
++  #qf-dialog #qf-back { padding:2px; min-height:32px; }
++  #qf-back kbd, #qf-back span { display:none; }
++  .qf-columns { grid-template-columns:minmax(0,1fr); gap:16px; margin-top:13px; }
++  .qf-columns section { gap:8px; }
++  .qf-columns section + section::before { display:none; }
++  #qf-card[data-stock=true] { aspect-ratio:auto; height:clamp(94px,27vw,160px); }
++  #qf-card:not([data-stock=true]) { max-height:218px; }
++  #qf-preview { object-fit:contain; }
++  #qf-card div { padding:26px 13px 10px; }
++  #qf-card b { font-size:18px; }
++  #qf-dialog .qf-option, #qf-dialog #qf-open { padding:10px; }
++  #qf-dialog button { font-size:14px; padding:7px; }
++  #qf-dialog button small { font-size:12px; margin-top:2px; }
++  #qf-dialog #qf-start { min-height:56px; }
++  #qf-msg { font-size:14px; }
++}
++
++#guides { position:fixed; z-index:5; inset:0; width:100%; height:100%; pointer-events:none; }
++#raceHud {
++  position:fixed; z-index:6; top:clamp(72px,12vh,118px); left:50%; transform:translateX(-50%);
++  pointer-events:none; text-align:center; font:750 15px/1.1 system-ui,sans-serif; color:white;
++}
++#raceHud>div { display:flex; background:#131920ee; border-radius:9px; overflow:hidden; box-shadow:0 3px 12px #0f141f55; }
++#raceTarget,#raceTime { padding:9px 16px; font-size:clamp(16px,1.8vw,22px); font-variant-numeric:tabular-nums; white-space:nowrap; }
++#raceTarget { background:#e00019; font-style:italic; font-weight:900; }
++#raceEvent { display:inline-block; background:white; color:#111820; border-radius:5px; padding:5px 12px; margin:6px auto; }
++#raceEvent:empty { display:none; }
++#raceEvent.error { background:#c40117; color:white; }
++#raceHud[data-next=done] #raceTarget { background:#00694b; }
++#raceCountdown {
++  position:fixed; z-index:7; top:50%; left:50%; transform:translate(-50%,-50%) skewX(-10deg);
++  pointer-events:none; color:white; background:#df0019f2; border:4px solid white;
++  font:900 clamp(60px,14vmin,136px)/1.15 system-ui,sans-serif; text-align:center; width:1.55em;
++  border-radius:.14em; box-shadow:0 8px 26px #17243961;
++}
++#raceCountdown[data-go=true] { background:#00694b; }
+diff --git a/src/flight/picker.js b/src/flight/picker.js
+new file mode 100644
+index 0000000..ef24fa1
+--- /dev/null
++++ b/src/flight/picker.js
+@@ -0,0 +1,162 @@
++import './picker.css';
++import { t } from '../i18n/index.js';
++
++const copy = {
++  title: ['Подготовка к полёту', 'Падрыхтоўка да палёту', 'Flight setup'],
++  back: ['Назад', 'Назад', 'Back'],
++  home: ['Главное меню', 'Галоўнае меню', 'Main menu'],
++  map: ['Карта', 'Карта', 'Map'],
++  stock: ['Промзона', 'Прамзона', 'Industrial park'],
++  sprint: ['Спринт', 'Спрынт', 'Sprint'],
++  custom: ['Выбрать карту с компьютера', 'Выбраць карту з камп’ютара', 'Choose a map from your computer'],
++  drop: ['Или перетащите сюда файл .quadro.json', 'Або перацягніце сюды файл .quadro.json', 'Or drop a .quadro.json file here'],
++  mode: ['Режим полёта', 'Рэжым палёту', 'Flight mode'],
++  free: ['Свободный полёт', 'Свабодны палёт', 'Free flight'],
++  explore: ['Без маршрута и секундомера', 'Без маршруту і секундамера', 'Explore without a timer'],
++  race: ['Гонка', 'Гонка', 'Race'],
++  route: ['Старт → чекпоинты → финиш', 'Старт → кантрольныя пункты → фініш', 'Start → checkpoints → finish'],
++  begin: ['Начать полёт', 'Пачаць палёт', 'Start flight'],
++  go: ['Начать гонку', 'Пачаць гонку', 'Start race'],
++  clock: ['На нуле включится таймер. Пролетите стартовые ворота, затем следуйте стрелкам.',
++    'На нулі ўключыцца таймер. Праляціце стартавыя вароты, потым кіруйцеся стрэлкамі.',
++    'Timing starts at zero. Fly through the start gate, then follow the arrows.'],
++  only: ['Эта карта только для свободного полёта.', 'Гэта карта толькі для свабоднага палёту.', 'This map is for free flight only.'],
++  ready: ['Чекпоинтов на трассе', 'Кантрольных пунктаў на трасе', 'Checkpoints on the course'],
++  source: ['Встроенная карта', 'Убудаваная карта', 'Built-in map'],
++  error: ['Выберите другую карту', 'Выберыце іншую карту', 'Choose another map'],
++  invalid: ['Не удалось прочитать карту. Выберите JSON из редактора QUADRO.', 'Не ўдалося прачытаць карту. Выберыце JSON з рэдактара QUADRO.', 'Select a valid JSON map exported by the QUADRO editor.'],
++  size: ['Файл больше 3 МБ.', 'Файл большы за 3 МБ.', 'The file exceeds 3 MB.'],
++  blocked: ['Освободите место над площадкой в редакторе.', 'Вызваліце месца над пляцоўкай у рэдактары.', 'Clear the space above the launch pad in the editor.'],
++  submerged: ['Площадка под водой или землёй. Поднимите её в редакторе.', 'Пляцоўка пад вадой або зямлёй. Падыміце яе ў рэдактары.', 'The pad is under water or underground. Raise it in the editor.'],
++  edge: ['Переместите площадку дальше от края карты.', 'Перасуньце пляцоўку далей ад краю карты.', 'Move the pad away from the map edge.'],
++  models: ['Не удалось открыть карту. Проверьте файлы моделей трассы.', 'Не ўдалося адкрыць карту. Праверце файлы мадэляў трасы.', 'Could not open this map. Check the course model files.'],
++};
++const text = key => copy[key][{ru:0,be:1,en:2}[document.documentElement.lang] ?? 0];
++const paths = {
++  map:'M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3z M9 2v17 M15 5v17',
++  folder:'M2 8V5a1 1 0 0 1 1-1h6l3 3h8v3 M2 8v12h17l3-10H5l-3 10',
++  free:'M2 11L22 2 14 22l-3-8z M11 14L22 2',
++  race:'M4 22V3m0 1c6-5 10 5 17 0v11c-7 5-11-5-17 0M10 4v10m6-9v10M4 9c6-5 10 5 17 0',
++  back:'M20 12H3m8-8-8 8 8 8', play:'M6 3v18l15-9z',
++};
++const icon = name => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[name]+'"/></svg>';
++const $ = id => document.getElementById('qf-'+id);
++
++export function installPicker(cfg, launch) {
++  const root = document.createElement('dialog');
++  root.id = 'qf-dialog';
++  root.setAttribute('aria-labelledby','qf-title');
++  root.innerHTML = `
++    <header><h2 id="qf-title" data-qf="title"></h2>
++      <button id="qf-back">${icon('back')}<span data-qf="back"></span><kbd>Esc</kbd></button>
++    </header>
++    <div class="qf-columns">
++      <section>
++        <h3>${icon('map')}<span data-qf="map"></span></h3>
++        <div class="qf-picks"><button id="qf-stock" data-qf="stock"></button>
++          <button id="qf-sprint" data-qf="sprint"></button></div>
++        <div id="qf-card">
++          <canvas width="840" height="400" id="qf-preview" aria-hidden="true" hidden></canvas>
++          <div><b id="qf-name"></b><small id="qf-source"></small></div>
++        </div>
++        <input type="file" id="qf-file" hidden accept=".json,application/json">
++        <button id="qf-open" autofocus>${icon('folder')}<span><b data-qf="custom"></b><small data-qf="drop"></small></span></button>
++      </section>
++      <section>
++        <h3>${icon('free')}<span data-qf="mode"></span></h3>
++        ${['free','race'].map(mode=>`<button id="qf-${mode}" class="qf-option" aria-describedby="qf-msg">
++          ${icon(mode)}<span><b data-qf="${mode}"></b><small data-qf="${mode==='race'?'route':'explore'}"></small></span></button>`).join('')}
++        <p id="qf-msg" role="status"></p>
++        <button id="qf-start">${icon('play')}<span></span></button>
++      </section>
++    </div>`;
++  document.getElementById('start-overlay').append(root);
++  const opener = document.getElementById('btn-start');
++  opener.setAttribute('aria-controls', root.id);
++  opener.setAttribute('aria-haspopup','dialog');
++
++  let choice = {type:'stock'}, ticket = 0, pending = false, fault = '';
++  let race = false;
++  function paint() {
++    const {type,doc,filename,course} = choice;
++    const valid = !fault && !pending;
++    const allowed = valid && course?.valid;
++    if (!allowed) race = false;
++    for (const id of ['sprint','stock','free','race']) {
++      const selected = id==='free' ? !race : id==='race' ? race : id===type;
++      $(id).setAttribute('aria-pressed',String(selected && valid));
++    }
++    $('race').disabled = !allowed;
++    $('free').disabled = $('start').disabled = !valid;
++    $('start').querySelector('span').textContent = text(race?'go':'begin');
++    $('name').textContent = pending ? t('loading') : fault ? text('error') : type==='file' ? doc.name : text(type);
++    $('source').textContent = filename || (valid ? text('source') : '');
++    $('card').dataset.stock = String(type==='stock' && valid);
++    $('preview').hidden = !valid || !doc;
++    $('msg').classList.toggle('qf-error',!!fault);
++    $('msg').textContent = pending ? t('loading') : fault ? text(fault) : !allowed ? text('only') :
++      race ? text('clock') : text('ready')+' · '+doc.race.points.length;
++  }
++  async function select(type,file) {
++    const mine = ++ticket;
++    choice = {type,filename:file?.name};
++    fault = ''; pending = type!=='stock'; race = false;
++    if (file?.size>3000000) { fault='size'; pending=false; }
++    paint();
++    if (!pending) return;
++    try {
++      const [{readChoice,drawPlan},raw] = await Promise.all([import('./plan.js'),file?.text()]);
++      if (mine!==ticket) return;
++      const selection = readChoice(type, raw, cfg.physics.colliderRadius, text('sprint'));
++      drawPlan($('preview'), selection);
++      Object.assign(choice,selection);
++    } catch {
++      if (mine!==ticket) return;
++      fault = 'invalid';
++    }
++    pending=false;
++    paint();
++  }
++  $('open').onclick = () => $('file').click();
++  $('file').onchange = e => {
++    const file = e.target.files[0];
++    e.target.value = '';
++    if (file) select('file',file);
++  };
++  root.ondragover = e => { e.preventDefault(); root.classList.add('qf-over'); };
++  root.ondragleave = e => { if (!root.contains(e.relatedTarget)) root.classList.remove('qf-over'); };
++  root.ondrop = e => {
++    e.preventDefault(); root.classList.remove('qf-over');
++    const file = e.dataTransfer?.files[0];
++    if (file) select('file',file);
++  };
++  for (const id of ['stock','sprint']) $(id).onclick = () => select(id);
++  for (const id of ['free','race']) $(id).onclick = () => { race=id==='race'; paint(); };
++  $('back').onclick = () => root.close();
++  root.onclose = () => {
++    root.classList.remove('qf-over');
++    if (pending) select('stock');
++  };
++  $('start').onclick = () => {
++    if (!root.open || pending || fault) return;
++    root.close();
++    launch({doc:choice.doc,race});
++  };
++  function localize() {
++    root.querySelectorAll('[data-qf]').forEach(n => n.textContent = text(n.dataset.qf));
++    $('back').setAttribute('aria-label', text('back'));
++    $('home').textContent = '← '+text('home');
++    paint();
++  }
++  $('home').onclick = () => location.reload();
++  document.addEventListener('quadro:language',localize);
++  localize();
++  function open(issue='') {
++    fault = issue || fault;
++    paint();
++    root.showModal();
++    root.scrollTop=0;
++  }
++  opener.addEventListener('click',() => { if (!opener.closest('[inert]') && !root.open) open(); });
++  return open;
++}
+diff --git a/src/flight/plan.js b/src/flight/plan.js
+new file mode 100644
+index 0000000..4ce66df
+--- /dev/null
++++ b/src/flight/plan.js
+@@ -0,0 +1,59 @@
++import { defs, parseMap, sprint, rad } from '../../map-editor/src/model.js';
++import { issue, worldSteps } from '../../map-editor/src/race/course.js';
++import { Ground } from '../../map-editor/src/ground.js';
++
++export function readChoice(type, raw, radius, label) {
++  const doc = type === 'sprint' ? sprint(label) : parseMap(raw);
++  // Match the exact triangles used by the editor without creating a GPU scene.
++  const steps = worldSteps(doc, { heights:doc.heights, getHeight:Ground.prototype.getHeight });
++  return { doc, course:{ steps, valid:!issue(doc,steps,radius) } };
++}
++
++// Draw a north-up plan from this file. Fit the course and pad inside the
++// unobscured region, leaving room below the preview for the title and filename.
++export function drawPlan(canvas, {doc,course}) {
++  const ctx=canvas.getContext('2d'), w=canvas.width, h=canvas.height;
++  const items=doc.list.filter(o=>!o.hidden), pad=items.find(o=>o.type==='pad');
++  const points=course.valid ? course.steps.map(p=>({x:p.center[0],z:p.center[2]})) : [];
++  const focus=points.length ? [pad,...points] : items;
++  const range=k=>[Math.min(...focus.map(o=>o[k])),Math.max(...focus.map(o=>o[k]))];
++  const [x0,x1]=range('x'), [z0,z1]=range('z');
++  const zoom=Math.min((w-94)/Math.max(x1-x0,80),(h-148)/Math.max(z1-z0,44));
++  const X=x=>w/2+(x-(x0+x1)/2)*zoom, Z=z=>h*.39+(z-(z0+z1)/2)*zoom;
++  ctx.fillStyle='#192e35';
++  ctx.fillRect(0,0,w,h);
++  const step=doc.size/(doc.res-1), half=doc.size/2;
++  for(let i=0;i<doc.heights.length;i++) {
++    const x=X((i%doc.res)*step-half), z=Z(Math.floor(i/doc.res)*step-half);
++    if(x < -step*zoom || x>w || z < -step*zoom || z>h) continue;
++    const y=doc.heights[i];
++    ctx.fillStyle = y<doc.water ? '#287193' : 'hsl(165 24% '+(29+Math.floor(y/3)*1.6)+'%)';
++    ctx.fillRect(x,z,step*zoom+1,step*zoom+1);
++  }
++  ctx.fillStyle='#c2dfd52b';
++  for(let i=-190;i<=190;i+=10) {
++    ctx.fillRect(X(i),0,1.2,h);
++    ctx.fillRect(0,Z(i),w,1.2);
++  }
++  for(const a of items){
++    const d=defs[a.type], tree=['pine','bush'].includes(a.type);
++    const dx=Math.max(4,d.w*a.k*zoom),dz=Math.max(4,d.d*a.k*zoom);
++    ctx.save();ctx.translate(X(a.x),Z(a.z));ctx.rotate(-rad(a.yaw));
++    ctx.fillStyle=tree?'#17392e':a.color;
++    if(tree){ctx.beginPath();ctx.arc(0,0,dx/2,0,2*Math.PI);ctx.fill();}
++    else ctx.fillRect(-dx/2,-dz/2,dx,dz);
++    ctx.restore();
++  }
++  ctx.lineWidth=5; ctx.strokeStyle='#ff4957';
++  ctx.beginPath();ctx.moveTo(X(pad.x),Z(pad.z));
++  for(const p of points) ctx.lineTo(X(p.x),Z(p.z));
++  ctx.stroke();
++  function mark(p,color,label){
++    ctx.beginPath();ctx.arc(X(p.x),Z(p.z),16,0,2*Math.PI);
++    ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.stroke();
++    ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';
++    ctx.font='bold 19px system-ui';ctx.fillText(label,X(p.x),Z(p.z)-1,28);
++  }
++  mark(pad,'#14212a','P');
++  points.forEach((p,i)=>mark(p,'#e30019', i===0?'S':i===points.length-1?'F':String(i)));
++}
+diff --git a/src/flight/session.js b/src/flight/session.js
+new file mode 100644
+index 0000000..a8b5dab
+--- /dev/null
++++ b/src/flight/session.js
+@@ -0,0 +1,21 @@
++import { prepareMap } from './map.js';
++import { worldSteps, issue } from '../../map-editor/src/race/course.js';
++import { RaceTimer } from '../../map-editor/src/race/timer.js';
++import { guides } from '../../map-editor/src/race/guides.js';
++
++export async function prepareSession({doc, race}, cfg) {
++  const world = await prepareMap(doc, cfg);
++  if (!race) return { world };
++  const steps = worldSteps(doc, world.terrain);
++  const problem = issue(doc, steps, cfg.physics.colliderRadius);
++  if (problem) throw new Error(problem);
++  const timer = new RaceTimer(steps, cfg.physics.colliderRadius, {countdown:3});
++  const layer = document.getElementById('guides');
++  return {
++    world, timer,
++    draw(canvas, pilot, dronePosition) {
++      layer.hidden = false;
++      guides({ canvas, pilot, dronePosition }, doc, null, null, true, timer);
++    },
++  };
++}
+diff --git a/src/input/InputManager.js b/src/input/InputManager.js
+index e240875..4881495 100644
+--- a/src/input/InputManager.js
++++ b/src/input/InputManager.js
+@@ -42,7 +42,7 @@ export class InputManager {
+     this.quad.mode = order[(order.indexOf(this.quad.mode) + 1) % order.length];
+   }
+ 
+-  update(dt, paused = false) {
++  update(dt, paused = false, countdown = false) {
+     this.keyboard.update(dt);
+     this.gamepad.poll();
+ 
+@@ -64,7 +64,13 @@ export class InputManager {
+     const ge = gp.takeEdges();
+     // Monitoring and calibration must not trigger actions in the simulator.
+     // Consume edges during pause, including any switch moved by the wizard.
+-    if (paused) {
++    if (countdown) {
++      // Ignore held keyboard controls and require a fresh arming edge at zero.
++      this.keyboard.keys.clear();
++      this.keyboard.throttle = this.keyboard.pitch = this.keyboard.roll = this.keyboard.yaw = 0;
++      if (!paused && (ke.reset || ge.reset || ge.restart)) this.resetRequested = true;
++    }
++    if (paused || countdown) {
+       this._prevArmLevel = !!gp.armLevel;
+       this._prevModeLevel = gp.modeLevel;
+       this._rcArmPending = false;
+diff --git a/src/main.js b/src/main.js
+index 406a036..c454158 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -12,53 +12,63 @@ import { Menu } from './ui/Menu.js';
+ 
+ // Imported only by the explicit flight action. No game objects exist on the title screen.
+ 
+-const canvas = document.getElementById('view');
+-const scene = new THREE.Scene();
+-const rendering = new Rendering(canvas, scene, config);
+-const world = new World(scene, rendering.renderer, config);
+-const quad = new Quad(config, world.terrain, world.colliders);
+-quad.mode = config.defaultMode || 'angle';
+-const input = new InputManager(config, quad);
+-const model = new DroneModel(world.textures);
+-scene.add(model.group);
+-const rig = new CameraRig(config, model.group, world.terrain);
+-rendering.setCamera(rig.active);
+-const hud = new HUD();
+-let audio, menu;
++export function startFlight(audio, session = null) {
++  const canvas = document.getElementById('view');
++  const scene = new THREE.Scene();
++  const rendering = new Rendering(canvas, scene, config);
++  const world = session?.world ?? new World(scene, rendering.renderer, config);
++  const timer = session?.timer ?? null;
++  session?.world.attach(scene, rendering.renderer);
++  const quad = new Quad(config, world.terrain, world.colliders);
++  quad.mode = config.defaultMode || 'angle';
++  const input = new InputManager(config, quad);
++  const model = new DroneModel(world.textures);
++  scene.add(model.group);
++  const rig = new CameraRig(config, model.group, world.terrain);
++  rendering.setCamera(rig.active);
++  const hud = new HUD();
++  const PDT = config.physics.dt;
++  let prevArmed = false;
++  let acc = 0, last = null, boundary = false;
++  let warmup = !!timer;
+ 
+-const spawnGroundY = config.world.plateauHeight + 0.12; // launch pad top
+-let checkpoint = null;
+-let feedbackTimer;
+-function notify(key) {
+-  const box = document.getElementById('rc-feedback');
+-  box.textContent = controllerText(config, key);
+-  box.hidden = false;
+-  clearTimeout(feedbackTimer);
+-  feedbackTimer = setTimeout(() => { box.hidden = true; }, 2200);
+-}
+-function trainingAction(action) {
+-  if (action === 'restart') {
+-    checkpoint = null;
+-    resetDrone();
+-    notify('restarted');
+-  } else if (action === 'point') {
+-    if (!quad.onGround || quad.crashed) return notify('land');
+-    const { x, y, z } = quad.pos;
+-    const yaw = new THREE.Euler().setFromQuaternion(quad.quat, 'YXZ').y * 180 / Math.PI;
+-    checkpoint = { x, z, ground: y - 0.12, yaw };
+-    notify('savedPoint');
++  const spawnGroundY = config.world.plateauHeight + 0.12; // launch pad top
++  let checkpoint = null;
++  let feedbackTimer;
++  function notify(key) {
++    const box = document.getElementById('rc-feedback');
++    box.textContent = controllerText(config, key);
++    box.hidden = false;
++    clearTimeout(feedbackTimer);
++    feedbackTimer = setTimeout(() => { box.hidden = true; }, 2200);
+   }
+-}
+-function resetDrone() {
+-  const { x, z, ground = spawnGroundY, yaw } = checkpoint || config.spawn;
+-  quad.reset(x, z, ground, yaw);
+-  rig.setLosPosition(x + 5, ground + 1.75, z + 6);
+-}
+-resetDrone();
++  function trainingAction(action) {
++    if (action === 'restart') {
++      checkpoint = null;
++      resetDrone();
++      notify('restarted');
++    } else if (action === 'point' && !timer) {
++      if (!quad.onGround || quad.crashed) return notify('land');
++      const { x, y, z } = quad.pos;
++      const yaw = new THREE.Euler().setFromQuaternion(quad.quat, 'YXZ').y * 180 / Math.PI;
++      checkpoint = { x, z, ground: y - 0.12, yaw };
++      notify('savedPoint');
++    }
++  }
++  function resetDrone() {
++    const { x, z, ground = spawnGroundY, yaw } = checkpoint || session?.world.spawn || config.spawn;
++    quad.reset(x, z, ground, yaw);
++    if (session && !checkpoint) quad.pos.y = ground + config.physics.colliderRadius;
++    quad.osdReset = (quad.osdReset ?? 0) + 1;
++    boundary = false;
++    acc = 0;
++    last = null;
++    timer?.reset(quad.pos);
++    rig.setLosPosition(x + 5, ground + 1.75, z + 6);
++  }
++  resetDrone();
+ 
+-export function startFlight(engine) {
+-  audio = engine;
+-  menu = new Menu(config, {
++  const menu = new Menu(config, {
+     quad, input, rig, audio,
+     onQuality: (preset) => {
+       world.applyQuality(preset);
+@@ -69,68 +79,87 @@ export function startFlight(engine) {
+   canvas.classList.remove('hidden');
+   hud.show();
+   onResize();
+-  last = performance.now();
+   requestAnimationFrame(frame);
+-}
+ 
+-function onResize() { rig.resize(window.innerWidth / window.innerHeight); }
+-window.addEventListener('resize', onResize);
++  function onResize() { rig.resize(window.innerWidth / window.innerHeight); }
++  window.addEventListener('resize', onResize);
+ 
+-let prevArmed = false;
+-const PDT = config.physics.dt;
+-let acc = 0;
+-let last;
++  // Do not charge a background tab, a paused race or the first shader compile.
++  if (timer) {
++    document.addEventListener('visibilitychange', () => {
++      last = null;
++      if (document.hidden && !menu.open) menu.show();
++    });
++    new MutationObserver(() => { last = null; }).observe(menu.root, {
++      attributes: true, attributeFilter: ['open'],
++    });
++  }
+ 
+-function frame(now) {
+-  requestAnimationFrame(frame);
+-  const dt = Math.min((now - last) / 1000, 0.1);
+-  last = now;
++  function frame(now) {
++    requestAnimationFrame(frame);
++    const seconds = last === null ? 0 : Math.max(0, (now - last) / 1000);
++    const dt = Math.min(seconds, 0.1);
++    last = menu.open || warmup ? null : now;
++    warmup = false;
+ 
+-  input.update(dt, menu.open);
+-  if (menu.open) {
+-    menu.sync();
+-    if (menu.controller.open) {
+-      audio.update(dt, quad, true);
+-      return;
++    input.update(dt, menu.open, timer?.counting);
++    if (menu.open) {
++      menu.sync();
++      if (menu.controller.open) {
++        audio.update(dt, quad, true);
++        return;
++      }
++    }
++    trainingAction(input.takeTrainingAction());
++    if (input.takeReset()) resetDrone();
++    if (input.takeCameraCycle()) {
++      rig.cycle();
++      rendering.setCamera(rig.active);
+     }
+-  }
+-  trainingAction(input.takeTrainingAction());
+-  if (input.takeReset()) resetDrone();
+-  if (input.takeCameraCycle()) {
+-    rig.cycle();
+-    rendering.setCamera(rig.active);
+-  }
+ 
+-  if (!menu.open) {
+-    acc += dt;
+-    let steps = 0;
+-    while (acc >= PDT && steps < config.physics.maxSubsteps) {
+-      quad.step(PDT, input.sticks);
+-      acc -= PDT;
+-      steps++;
++    if (!menu.open && timer?.counting) {
++      timer.sample(quad.pos, last === null ? 0 : seconds);
++    } else if (!menu.open && !boundary) {
++      acc += dt;
++      const steps = Math.min(config.physics.maxSubsteps, Math.floor(acc / PDT));
++      // Keep physics bounded while measuring all active race time. Sample each
++      // substep so a fast crossing is credited at the intersection of the plane.
++      if (!steps && !quad.crashed) timer?.sample(quad.pos, seconds);
++      for (let i = 0; i < steps; i++) {
++        quad.step(PDT, input.sticks);
++        acc -= PDT;
++        if (session && world.outside(quad.pos)) {
++          boundary = quad.crashed = quad.justCrashed = true;
++          quad.disarm();
++          quad.vel.set(0, 0, 0);
++          break;
++        }
++        if (!quad.crashed) timer?.sample(quad.pos, seconds / steps);
++      }
++      if (steps === config.physics.maxSubsteps) acc = 0;
+     }
+-    if (steps === config.physics.maxSubsteps) acc = 0; // don't spiral after tab-switch
+-  }
+ 
+-  if (quad.armed !== prevArmed) {
+-    audio.armBeep(quad.armed);
+-    prevArmed = quad.armed;
+-  }
+-  if (quad.justCrashed) {
+-    audio.crash();
+-    quad.justCrashed = false;
+-  }
++    if (quad.armed !== prevArmed) {
++      audio.armBeep(quad.armed);
++      prevArmed = quad.armed;
++    }
++    if (quad.justCrashed) {
++      audio.crash();
++      quad.justCrashed = false;
++    }
+ 
+-  model.update(quad, dt);
+-  model.group.visible = rig.mode !== 'fpv' || quad.crashed;
+-  world.update(now / 1000, quad.pos);
+-  rig.update(dt, quad);
+-  rendering.update(now / 1000, quad.speed, rig.mode === 'fpv');
+-  hud.update(dt, quad, input, rig.mode);
+-  audio.update(dt, quad, menu.open);
++    model.update(quad, dt);
++    model.group.visible = rig.mode !== 'fpv' || quad.crashed;
++    world.update(now / 1000, quad.pos);
++    rig.update(dt, quad);
++    rendering.update(now / 1000, quad.speed, rig.mode === 'fpv');
++    hud.update(dt, quad, input, rig.mode);
++    audio.update(dt, quad, menu.open);
+ 
+-  rendering.render();
+-}
++    rendering.render();
++    session?.draw?.(canvas, rig.active, quad.pos);
++  }
+ 
+-// dev/debug hook (used by automated tests too)
+-window.__sim = { quad, input, config, world, rig, rendering, resetDrone };
++  // dev/debug hook (used by automated tests too)
++  window.__sim = { quad, input, config, world, rig, rendering, resetDrone, timer };
++}
+diff --git a/src/music/music.css b/src/music/music.css
+new file mode 100644
+index 0000000..bfece92
+--- /dev/null
++++ b/src/music/music.css
+@@ -0,0 +1,59 @@
++#qm-dialog #qm-music {
++  display:flex;
++  align-items:center;
++  gap:8px 18px;
++  flex-wrap:wrap;
++  margin-top:12px;
++  font:650 14px/1.45 system-ui,sans-serif;
++}
++#qm-music label, #qm-music div:not([hidden]) {
++  display:flex;
++  align-items:center;
++  gap:12px;
++}
++#qm-music label { cursor:pointer }
++#qm-music div:not([hidden]) { flex:1 1 124px }
++#qm-music output { font-variant-numeric:tabular-nums; min-width:44px; text-align:right }
++#qm-music input[type=range] { min-width:0 }
++#qm-music input:disabled, #qm-music input:disabled + output { opacity:.5 }
++#qm-music small { color:#555e68; font:500 12px/1.4 system-ui,sans-serif }
++/* Keep the action row visible at laptop heights when the language selector,
++   controller shortcut and OSD controls are installed together. */
++@media (min-width:451px) and (max-height:840px) {
++  #qm-dialog:has(#qm-options:not([hidden]) #qm-music) { padding-block:16px }
++  #qm-dialog:has(#qm-options:not([hidden]) #qm-music) .qm-head { margin-bottom:13px }
++  #qm-options .language-field { margin-bottom:12px }
++  #qm-options .qm-sound, #qm-options .qm-note, #qm-options .qm-range { margin-top:10px }
++  #qm-options .qe-shortcuts { margin-top:10px }
++  #qm-options summary { margin-top:10px }
++  #qm-dialog:has(#qm-options:not([hidden]) #qm-music) footer { margin-top:12px; padding-top:11px }
++}
++
++#pause-music {
++  display:flex;
++  align-items:center;
++  gap:.85cqw;
++  flex-wrap:wrap;
++  margin:.6cqw .07cqw 0;
++  font-size:1.29cqw;
++}
++#pause-music label, #pause-music div:not([hidden]) {
++  display:flex;
++  align-items:center;
++  gap:.93cqw;
++}
++#pause-music label { cursor:pointer }
++#pause-music div:not([hidden]) { flex:1 1 9cqw }
++#pause-music input[type=range] { width:100%; min-width:0; accent-color:var(--red); cursor:pointer }
++#pause-music output { font-variant-numeric:tabular-nums; min-width:3.4em; text-align:right; color:var(--red) }
++#pause-music input:disabled, #pause-music input:disabled + output { opacity:.5 }
++#pause-music small { color:#555e68; font-size:max(12px,.9cqw); font-weight:500; letter-spacing:0 }
++@media (min-width:941px), (min-width:741px) and (min-aspect-ratio:3/2) {
++  #pause-music + .pause-drone::before { width:83%; justify-self:center }
++  #pause-music:has(small:not([hidden])) + .pause-drone::before { width:62% }
++}
++@media (max-width:940px) and (max-aspect-ratio:3/2), (max-width:740px) {
++  #pause-music { margin:8px 0; font-size:16px; gap:4px 12px }
++  #pause-music label, #pause-music div:not([hidden]) { min-height:38px; gap:12px }
++  #pause-music div:not([hidden]) { flex:1 1 146px }
++}
+diff --git a/src/music/music.js b/src/music/music.js
+new file mode 100644
+index 0000000..9cbbe2c
+--- /dev/null
++++ b/src/music/music.js
+@@ -0,0 +1,160 @@
++import soundtrack from './Slipstream.wav?url';
++import './music.css';
++
++const key = 'quadro.menu.music.v1';
++const initial = 18;
++const labels = {
++  ru: ['Музыка меню', 'Громкость музыки', 'Не удалось воспроизвести музыку. Нажмите ещё раз.', 'Громкость меняется на устройстве'],
++  be: ['Музыка меню', 'Гучнасць музыкі', 'Не ўдалося прайграць музыку. Націсніце яшчэ раз.', 'Гучнасць змяняецца на прыладзе'],
++  en: ['Menu music', 'Music volume', 'Music could not play. Tap again to retry.', 'Adjust volume on your device'],
++};
++
++export function installMusic() {
++  const byId = id => document.getElementById(id);
++  const overlay = byId('start-overlay');
++  const pause = byId('menu');
++  if (!overlay || !pause || byId('qm-music-track')) return;
++
++  // Both menus share a single looping player independent of the motors.
++  const player = document.createElement('audio');
++  player.id = 'qm-music-track';
++  player.loop = true;
++  player.preload = 'none';
++  player.hidden = true;
++  document.body.append(player);
++
++  // Some devices only allow hardware volume control. Require explicit opt-in there.
++  try { player.volume = 0; } catch {}
++  const adjustable = player.volume === 0;
++  let stored;
++  try { stored = JSON.parse(localStorage.getItem(key)); } catch {}
++  let on = typeof stored?.on === 'boolean' ? stored.on : adjustable;
++  let level = Number.isFinite(stored?.level) ? Math.min(100, Math.max(0, stored.level)) : initial;
++  let unlocked = false;
++  let unavailable = false;
++  let target = 0;
++  let raf = 0;
++  let token = 0;
++  let leaving = false;
++
++  function controls(after, prefix) {
++    const row = document.createElement('div');
++    row.id = prefix;
++    row.innerHTML = '<label><input id="' + prefix + '-enable" type="checkbox"><span></span></label>' +
++      '<div><input id="' + prefix + '-volume" type="range" min="0" max="100" step="1">' +
++      '<output for="' + prefix + '-volume"></output></div><small role="status" hidden></small>';
++    byId(after).closest('label').after(row);
++    const toggle = byId(prefix + '-enable');
++    const volume = byId(prefix + '-volume');
++    const readout = row.querySelector('output');
++    const status = row.querySelector('small');
++    toggle.addEventListener('change', () => {
++      on = toggle.checked;
++      if (on && !level) level = initial;
++      save();
++    });
++    volume.addEventListener('input', () => {
++      level = volume.valueAsNumber;
++      save();
++    });
++    return { row, toggle, volume, readout, status };
++  }
++  const panels = [controls('qm-audio', 'qm-music'), controls('set-audio', 'pause-music')];
++
++  function paint() {
++    const lang = document.documentElement.lang;
++    const words = Object.hasOwn(labels, lang) ? labels[lang] : labels.ru;
++    for (const { row, toggle, volume, readout, status } of panels) {
++      toggle.checked = on;
++      volume.value = level;
++      row.querySelector('label span').textContent = words[0];
++      volume.setAttribute('aria-label', words[1]);
++      volume.setAttribute('aria-valuetext', level + '%');
++      readout.value = level + '%';
++      volume.disabled = !on;
++      readout.parentElement.hidden = !adjustable;
++      status.hidden = adjustable && !unavailable;
++      status.textContent = unavailable ? words[2] : words[3];
++    }
++  }
++
++  function stop() {
++    ++token;
++    cancelAnimationFrame(raf);
++    target = 0;
++    if (adjustable) player.volume = 0;
++    player.pause();
++  }
++
++  function fade(to, milliseconds) {
++    cancelAnimationFrame(raf);
++    target = to;
++    if (!adjustable) {
++      if (!to) stop();
++      return;
++    }
++    const start = performance.now(), from = player.volume;
++    function step(time) {
++      const t = Math.min(1, Math.max(0, (time - start) / milliseconds));
++      player.volume = from + (to - from) * t * t * (3 - 2 * t);
++      if (t < 1) raf = requestAnimationFrame(step);
++      else if (!to) stop();
++    }
++    raf = requestAnimationFrame(step);
++  }
++
++  function inMenu() {
++    return pause.open || (!overlay.hidden && !overlay.classList.contains('hidden'));
++  }
++
++  async function play() {
++    const id = ++token;
++    try {
++      if (!player.getAttribute('src') || player.error) player.src = soundtrack;
++      await player.play();
++      if (id !== token) return;
++      unavailable = false;
++    } catch (error) {
++      if (id !== token) return;
++      unavailable = error?.name !== 'AbortError';
++      stop();
++    }
++    paint();
++  }
++
++  function sync() {
++    if (document.hidden || leaving) { stop(); return; }
++    const to = unlocked && on && inMenu() ? (adjustable ? level / 100 : 1) : 0;
++    if (!to) {
++      if (target > 0) fade(0, 230);
++      return;
++    }
++    if (target !== to) fade(to, target ? 65 : 450);
++    if (player.paused) void play();
++  }
++
++  function save() {
++    try { localStorage.setItem(key, JSON.stringify({ on, level })); } catch {}
++    paint();
++    sync();
++  }
++
++  function gesture(event) {
++    if (!event.isTrusted || event.repeat || event.metaKey || event.altKey || event.ctrlKey) return;
++    if (!inMenu() || event.target.closest?.('a[href]')) return;
++    if (event.type === 'keydown' && ['Escape', 'Tab', 'Shift'].includes(event.key)) return;
++    unlocked = true;
++    sync();
++  }
++
++  document.addEventListener('click', gesture, true);
++  document.addEventListener('keydown', gesture, true);
++  document.addEventListener('visibilitychange', sync);
++  document.addEventListener('quadro:language', paint);
++  const watch = new MutationObserver(sync);
++  watch.observe(overlay, { attributes: true, attributeFilter: ['hidden', 'class'] });
++  watch.observe(pause, { attributes: true, attributeFilter: ['open'] });
++  window.addEventListener('pagehide', () => { leaving = true; stop(); });
++  window.addEventListener('pageshow', () => { leaving = false; sync(); });
++  paint();
++}
+diff --git a/src/start.js b/src/start.js
+index 464dc7e..4575508 100644
+--- a/src/start.js
++++ b/src/start.js
+@@ -1,4 +1,5 @@
+ import { installOSD } from './osd/editor.js'; // QUADRO-OSD
++import { installMusic } from './music/music.js';
+ import { config } from './config.js';
+ import { loadSettings } from './ui/Menu.js';
+ import { mountMainMenu } from './ui/MainMenu.js';
+@@ -6,13 +7,23 @@ import { AudioEngine } from './audio/AudioEngine.js';
+ 
+ loadSettings(config);
+ 
+-mountMainMenu(config, async () => {
++mountMainMenu(config, async choice => {
+   // AudioContext needs the original user gesture, including in Safari.
+   const audio = new AudioEngine(config);
+   try {
+     audio.start();
++    let session;
++    if (choice.doc) {
++      try {
++        const { prepareSession } = await import('./flight/session.js');
++        session = await prepareSession(choice, config);
++      } catch (cause) {
++        const reason = ['blocked','submerged','edge'].includes(cause?.code) ? cause.code : 'models';
++        throw Object.assign(new Error('Map loading failed', {cause}), { mapError:reason });
++      }
++    }
+     const { startFlight } = await import('./main.js');
+-    startFlight(audio);
++    startFlight(audio, session);
+   } catch (error) {
+     await audio.ctx?.close().catch(() => {});
+     throw error;
+@@ -20,3 +31,4 @@ mountMainMenu(config, async () => {
+ });
+ 
+ installOSD(); // QUADRO-OSD
++installMusic();
+diff --git a/src/ui/MainMenu.js b/src/ui/MainMenu.js
+index 30ae12a..01e3df8 100644
+--- a/src/ui/MainMenu.js
++++ b/src/ui/MainMenu.js
+@@ -2,6 +2,7 @@ import { installController } from './Controller.js';
+ import { GamepadInput } from '../input/gamepad.js';
+ import { saveSettings, storePreferences } from './Menu.js';
+ import { deviceName, installLanguages, t } from '../i18n/index.js';
++import { installPicker } from '../flight/picker.js';
+ import panel from './preflight.html?raw';
+ 
+ const axes = ['roll', 'pitch', 'yaw', 'throttle'];
+@@ -127,17 +128,23 @@ export function mountMainMenu(cfg, fly) {
+     opener?.focus({ preventScroll: true });
+   });
+ 
+-  $('btn-start').addEventListener('click', async () => {
++  const reopen = installPicker(cfg, async choice => {
+     if (busy || dialog.open) return;
+     busy = true;
+     board.inert = true;
+     status.hidden = false;
+     status.textContent = t('loading');
+     try {
+-      await fly();
++      await fly(choice);
+       overlay.classList.add('hidden');
+       $('view').focus({ preventScroll: true });
+     } catch (error) {
++      if (error?.mapError) {
++        busy = board.inert = false;
++        status.hidden = true;
++        reopen(error.mapError);
++        return;
++      }
+       console.error('Flight startup failed', error);
+       status.textContent = t('failure') + ' ';
+       const retry = document.createElement('button');
+diff --git a/src/world/textures.js b/src/world/textures.js
+index b3adc9e..82a4c87 100644
+--- a/src/world/textures.js
++++ b/src/world/textures.js
+@@ -39,6 +39,21 @@ function stains(ctx, size, rand, count, color, maxR = 60, alpha = 0.14) {
+   ctx.globalAlpha = 1;
+ }
+ 
++export function makePropDisc() {
++  // prop-disc blur (radial streaks)
++  return canvasTexture(128, (ctx, s) => {
++    ctx.clearRect(0, 0, s, s);
++    const c = s / 2;
++    for (let a = 0; a < 360; a += 4) {
++      const rad = (a * Math.PI) / 180;
++      ctx.strokeStyle = `rgba(30,30,34,${0.25 + 0.35 * Math.abs(Math.sin(rad * 1.5))})`;
++      ctx.lineWidth = 2;
++      ctx.beginPath(); ctx.moveTo(c + Math.cos(rad) * 8, c + Math.sin(rad) * 8);
++      ctx.lineTo(c + Math.cos(rad) * (c - 2), c + Math.sin(rad) * (c - 2)); ctx.stroke();
++    }
++  }, { repeat: false });
++}
++
+ export function makeTextures(seed) {
+   const T = {};
+ 
+@@ -214,18 +229,7 @@ export function makeTextures(seed) {
+     ctx.globalAlpha = 1;
+   }, { repeat: false });
+ 
+-  // prop-disc blur (radial streaks)
+-  T.propDisc = canvasTexture(128, (ctx, s) => {
+-    ctx.clearRect(0, 0, s, s);
+-    const c = s / 2;
+-    for (let a = 0; a < 360; a += 4) {
+-      const rad = (a * Math.PI) / 180;
+-      ctx.strokeStyle = `rgba(30,30,34,${0.25 + 0.35 * Math.abs(Math.sin(rad * 1.5))})`;
+-      ctx.lineWidth = 2;
+-      ctx.beginPath(); ctx.moveTo(c + Math.cos(rad) * 8, c + Math.sin(rad) * 8);
+-      ctx.lineTo(c + Math.cos(rad) * (c - 2), c + Math.sin(rad) * (c - 2)); ctx.stroke();
+-    }
+-  }, { repeat: false });
++  T.propDisc = makePropDisc();
+ 
+   // tileable water normal map from summed periodic waves
+   T.waterNormals = canvasTexture(256, (ctx, s) => {
+diff --git a/tests/browser/controller.spec.js b/tests/browser/controller.spec.js
+index 5950702..8d121dd 100644
+--- a/tests/browser/controller.spec.js
++++ b/tests/browser/controller.spec.js
+@@ -30,6 +30,7 @@ test('TX16S · отмена, назначение оси, инверсия и с
+ 
+   async function fly() {
+     await page.locator('#btn-start').click();
++    await page.locator('#qf-start').click();
+     await expect.poll(time, { timeout: 60_000 }).toBeGreaterThan(0);
+     await expect(page.locator('#input-device')).toContainText('TX16S');
+   }
+diff --git a/tests/browser/flight-choice.spec.js b/tests/browser/flight-choice.spec.js
+new file mode 100644
+index 0000000..900730b
+--- /dev/null
++++ b/tests/browser/flight-choice.spec.js
+@@ -0,0 +1,93 @@
++import { test, expect } from '@playwright/test';
++import { generate, sprint } from '../../map-editor/src/model.js';
++
++const load = (page, map) => page.locator('#qf-file').setInputFiles({
++  name: 'local.quadro.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(map)),
++});
++
++test('Карта с компьютера · смена трассы, повреждённый файл и выход по Esc', async ({ page }) => {
++  await page.goto('/');
++  await page.locator('#btn-start').click();
++  await page.locator('#qf-sprint').click();
++  await expect(page.locator('#qf-msg')).toHaveText('Чекпоинтов на трассе · 2');
++  await expect(page.locator('#qf-preview')).toBeVisible();
++  await page.locator('#qf-race').click();
++  await expect(page.locator('#qf-start')).toHaveText('Начать гонку');
++  await load(page, { format: 'quadro.map', version: 1 });
++  await expect(page.locator('#qf-msg')).toContainText('Не удалось прочитать карту');
++  await expect(page.locator('#qf-start')).toBeDisabled();
++  await expect(page.locator('#qf-preview')).toBeHidden();
++  await load(page, generate('flat', 'Поляна'));
++  await expect(page.locator('#qf-name')).toHaveText('Поляна');
++  await expect(page.locator('#qf-source')).toHaveText('local.quadro.json');
++  await expect(page.locator('#qf-msg')).toHaveText('Эта карта только для свободного полёта.');
++  await expect(page.locator('#qf-race')).toBeDisabled();
++  await expect(page.locator('#qf-free')).toHaveAttribute('aria-pressed', 'true');
++  await expect(page.locator('#qf-start')).toBeEnabled();
++  await page.keyboard.press('Escape');
++  await expect(page.locator('#qf-dialog')).toBeHidden();
++  await expect(page.locator('#btn-start')).toBeFocused();
++  expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
++});
++
++test('Неполная трасса на узком экране · смена языка без перезагрузки', async ({ page }) => {
++  await page.setViewportSize({ width: 360, height: 680 });
++  await page.goto('/');
++  const map = sprint('Без чекпоинтов');
++  map.race.points = [];
++  for (const [lang, text] of [['be', 'Гэта карта толькі для свабоднага палёту.'], ['en', 'This map is for free flight only.']]) {
++    await page.locator('#qm-options-btn').click();
++    await page.locator('#qm-language-' + lang).check();
++    await page.locator('#qm-done').click();
++    await page.locator('#btn-start').click();
++    await load(page, map);
++    await expect(page.locator('#qf-name')).toHaveText(map.name);
++    await expect(page.locator('#qf-msg')).toHaveText(text);
++    await expect(page.locator('#qf-race')).toBeDisabled();
++    expect(await page.locator('#qf-dialog').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
++    await page.locator('#qf-start').click({ trial: true });
++    await page.locator('#qf-back').click();
++  }
++});
++
++test('Свободный полёт на своей трассе · музыка меню и паузы, громкость после перезагрузки', async ({ page }) => {
++  await page.goto('/');
++  const player = page.locator('#qm-music-track');
++  const playing = () => player.evaluate(a => !a.paused && a.loop && a.volume > 0 && a.currentTime > 0);
++  const quiet = () => player.evaluate(a => a.paused && a.volume === 0);
++  await expect(player).toHaveJSProperty('paused', true);
++  await page.locator('#qm-options-btn').click();
++  await expect.poll(playing).toBe(true);
++  await expect(player).toHaveAttribute('src', /Slipstream.*\.wav/i);
++  await page.locator('#qm-audio').uncheck();
++  await page.locator('#qm-quality').selectOption('low');
++  await page.locator('#qm-music-volume').press('ArrowRight');
++  await page.locator('#qm-done').click();
++  await page.locator('#btn-start').click();
++  const map = sprint('Моя трасса');
++  await load(page, map);
++  await expect(page.locator('#qf-name')).toHaveText(map.name);
++  await page.locator('#qf-race').click();
++  await page.locator('#qf-free').click();
++  await expect.poll(playing).toBe(true);
++  await page.locator('#qf-start').click();
++  await expect.poll(() => page.evaluate(() => window.__sim?.quad.time ?? 0), { timeout: 60_000 }).toBeGreaterThan(0);
++  expect(await page.evaluate(() => [window.__sim.world.doc.name, window.__sim.quad.pos.z])).toEqual([map.name, map.list[0].z]);
++  expect(await page.evaluate(() => window.__sim.timer)).toBeNull();
++  await expect(page.locator('#raceHud')).toBeHidden();
++  await expect.poll(quiet).toBe(true);
++  await page.keyboard.press('Escape');
++  await expect.poll(playing).toBe(true);
++  await expect(page.locator('#pause-music-volume')).toHaveValue('19');
++  await page.locator('#pause-music-enable').uncheck();
++  await expect.poll(quiet).toBe(true);
++  await page.locator('#pause-music-enable').check();
++  await expect.poll(playing).toBe(true);
++  await page.locator('#btn-resume').click();
++  await expect.poll(quiet).toBe(true);
++  await page.reload();
++  await page.locator('#qm-options-btn').click();
++  await expect(page.locator('#qm-music-enable')).toBeChecked();
++  await expect(page.locator('#qm-music-volume')).toHaveValue('19');
++  await expect(page.locator('#qm-audio')).not.toBeChecked();
++});
+diff --git a/tests/browser/flight-race.spec.js b/tests/browser/flight-race.spec.js
+new file mode 100644
+index 0000000..ac10fe2
+--- /dev/null
++++ b/tests/browser/flight-race.spec.js
+@@ -0,0 +1,115 @@
++import { test, expect } from '@playwright/test';
++import { generate, obj } from '../../map-editor/src/model.js';
++import { assign } from '../../map-editor/src/race/course.js';
++
++test('Гонка на карте из файла · отсчёт, пауза, старт, КП, финиш и перезапуск', async ({page}) => {
++  const errors = [];
++  page.on('pageerror', e => errors.push(e.message));
++  await page.setViewportSize({width:860,height:540});
++  await page.addInitScript(() => {
++    localStorage.setItem('fpvsim.settings.v1', JSON.stringify({quality:'low'}));
++    localStorage.setItem('quadro.editor.v1.draft','unchanged');
++  });
++  const doc = generate('flat','Вертикальный спринт');
++  for (const [i, role] of ['start','cp','finish'].entries()) {
++    const gate = obj('14-champ-launch',0,0,{y:i*4});
++    doc.list.push(gate);
++    assign(doc,gate,0,role);
++  }
++  const q = s=>page.locator(s);
++  const upload = map => q('#qf-file').setInputFiles({
++    name:'race.quadro.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(map)),
++  });
++  await page.goto('/');
++  await q('#btn-start').click();
++  await upload({...doc,water:1});
++  await expect(q('#qf-race')).toBeEnabled();
++  await q('#qf-start').click();
++  await expect(q('#qf-msg')).toContainText('под водой');
++  await expect(q('#qf-start')).toBeDisabled();
++  await upload(doc);
++  await q('#qf-race').click();
++  await page.evaluate(() => {
++    const counter = document.getElementById('raceCountdown');
++    window.digits = [];
++    new MutationObserver(() => window.digits.push(counter.textContent))
++      .observe(counter, {childList:true});
++  });
++  await q('#qf-start').click();
++  await expect(q('#raceCountdown')).toHaveText('3',{timeout:60000});
++  await page.keyboard.press('f');
++  await expect(q('#raceCountdown')).toHaveText('2');
++  await expect(q('#raceTime')).toHaveText('00:00.000');
++  expect(await page.evaluate(()=>window.__sim.quad.armed)).toBe(false);
++  await expect(q('#raceCountdown')).toBeHidden();
++  expect(await page.evaluate(()=>window.digits)).toEqual(['3','2','1','0']);
++  await expect(q('#raceHud')).toHaveAttribute('data-next','start');
++  await expect(q('#raceTime')).not.toHaveText('00:00.000');
++  await page.keyboard.press('Escape');
++  await expect(q('#menu')).toBeVisible();
++  const elapsed = () => page.evaluate(()=>window.__sim.timer.elapsed);
++  const paused = await elapsed();
++  await page.waitForTimeout(500);
++  expect(await elapsed()).toBe(paused);
++  await page.keyboard.press('Escape');
++  await expect.poll(elapsed).toBeGreaterThan(paused);
++  await page.keyboard.press('f');
++  await page.waitForFunction(()=>window.__sim.quad.armed);
++  await page.keyboard.down('w');
++  await expect(q('#raceHud')).toHaveAttribute('data-next','done',{timeout:45000});
++  await page.keyboard.up('w');
++  const end = await elapsed();
++  const splits = await page.evaluate(()=>window.__sim.timer.splits);
++  expect(splits).toHaveLength(3);
++  expect(splits[0]).toBeGreaterThan(paused);
++  expect(splits[1]).toBeGreaterThan(splits[0]);
++  expect(splits[2]).toBeGreaterThan(splits[1]);
++  expect(splits[2]).toBe(end);
++  await page.waitForTimeout(400);
++  expect(await elapsed()).toBe(end);
++  await page.keyboard.press('r');
++  await expect(q('#raceCountdown')).toHaveText('3');
++  await expect(q('#raceTime')).toHaveText('00:00.000');
++  await expect(q('#raceHud')).toHaveAttribute('data-next','start');
++  expect(await page.evaluate(()=>localStorage.getItem('quadro.editor.v1.draft'))).toBe('unchanged');
++  await page.keyboard.press('Escape');
++  await q('#qf-home').click();
++  await expect(q('#btn-start')).toBeVisible();
++  expect(errors).toEqual([]);
++});
++
++test('Спринт · расстояние и сторона входа считаются от дрона в FPV, Chase и LOS', async ({page}) => {
++  await page.setViewportSize({width:840,height:510});
++  await page.addInitScript(() => {
++    localStorage.setItem('fpvsim.settings.v1', JSON.stringify({quality:'low'}));
++    const fill = CanvasRenderingContext2D.prototype.fillText;
++    window.gateHints = {};
++    CanvasRenderingContext2D.prototype.fillText = function(text,...args) {
++      if (this.canvas.id==='guides' && window.__sim) {
++        window.gateHints[window.__sim.rig.mode]=text;
++      }
++      return fill.call(this,text,...args);
++    };
++  });
++  await page.goto('/');
++  for (const id of ['btn-start','qf-sprint','qf-race','qf-start']) {
++    await page.locator('#'+id).click();
++  }
++  await expect(page.locator('#raceCountdown')).toBeVisible({timeout:60000});
++  await page.keyboard.press('Escape');
++  await expect(page.locator('#menu')).toBeVisible();
++  const remaining = () => page.evaluate(()=>window.__sim.timer.countdown);
++  const frozen = await remaining();
++  await page.waitForTimeout(1150);
++  expect(await remaining()).toBe(frozen);
++  await page.keyboard.press('Escape');
++  for (const mode of ['fpv','chase','los']) {
++    if (mode!=='fpv') await page.keyboard.press('c');
++    await expect.poll(()=>page.evaluate(k=>window.gateHints[k],mode)).toMatch(/^СТАРТ\s+·\s+7 м$/);
++  }
++  await page.keyboard.press('Escape');
++  await page.locator('#set-language-en').check();
++  await page.keyboard.press('r');
++  await expect(page.locator('#raceTarget')).toHaveText('Start');
++  await expect(page.locator('#raceCountdown')).toHaveText('3');
++});
+diff --git a/tests/browser/languages.spec.js b/tests/browser/languages.spec.js
+index 4716bb1..66d7ad3 100644
+--- a/tests/browser/languages.spec.js
++++ b/tests/browser/languages.spec.js
+@@ -89,11 +89,13 @@ test('Текстовые кнопки и обработка ошибки заг
+   await page.route('**/*.webp', route => route.abort());
+   await page.goto('/');
+   await expect(page.locator('#qm-board')).toHaveClass(/qm-no-art/);
++  await page.getByRole('button', { name: 'Палёт', exact: true }).click();
++  await expect(page.locator('#qf-start')).toBeEnabled();
+   let stop;
+   const waiting = new Promise(resolve => { stop = resolve; });
+   await page.route('**/*.js', async route => { await waiting; await route.abort(); });
+-  await page.getByRole('button', { name: 'Палёт' }).click();
+   try {
++    await page.locator('#qf-start').click();
+     await expect(page.locator('#qm-status')).toHaveText('Загрузка трасы…');
+   } finally { stop(); }
+   await expect(page.locator('#qm-status')).toContainText('Не ўдалося пачаць палёт');
+diff --git a/tests/browser/osd.spec.js b/tests/browser/osd.spec.js
+index bf7be17..9f30852 100644
+--- a/tests/browser/osd.spec.js
++++ b/tests/browser/osd.spec.js
+@@ -129,6 +129,7 @@ test('OSD · сохранённый профиль в полёте, живая 
+   await page.locator('#qm-done').click();
+   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('fpvsim.settings.v1')).gamepadRC.pitchInvert)).toBe(true);
+   await page.locator('#btn-start').click();
++  await page.locator('#qf-start').click();
+   await expect(live(page, 'pilot')).toBeVisible({ timeout: 60_000 });
+   await expect(live(page, 'pilot')).toHaveText('PILOT-42');
+   await expect(page.locator('#hud')).toBeHidden();
+diff --git a/tests/browser/pause.spec.js b/tests/browser/pause.spec.js
+index 4729261..48f1710 100644
+--- a/tests/browser/pause.spec.js
++++ b/tests/browser/pause.spec.js
+@@ -35,6 +35,7 @@ test('Пауза QUADRO.TEAM SIM, настройки, подключение RC
+   await page.setViewportSize({ width: 1440, height: 720 });
+   await page.goto('/');
+   await page.locator('#btn-start').click();
++  await page.locator('#qf-start').click();
+   await expect(page.locator('#hud')).toBeVisible({ timeout: 60_000 });
+   await expect.poll(simTime, { timeout: 60_000 }).toBeGreaterThan(0);
+   await pause();
+diff --git a/tests/browser/simulator.spec.js b/tests/browser/simulator.spec.js
+index 1780a13..2b74e16 100644
+--- a/tests/browser/simulator.spec.js
++++ b/tests/browser/simulator.spec.js
+@@ -46,10 +46,14 @@ async function snapshot(page, info, name) {
+ }
+ 
+ async function start(page, repeat = false) {
++  await page.locator('#btn-start').click();
++  await expect(page.locator('#qf-dialog')).toBeVisible();
++  await expect(page.locator('#qf-start')).toBeEnabled();
++  expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
+   if (repeat) {
+-    await page.locator('#btn-start').evaluate(button => { button.click(); button.click(); });
++    await page.locator('#qf-start').evaluate(button => { button.click(); button.click(); });
+   } else {
+-    await page.locator('#btn-start').click();
++    await page.locator('#qf-start').click();
+   }
+   await expect.poll(() => page.evaluate(() => (window.__sim?.quad.time ?? 0) > 0),
+     { timeout: 60_000, message: 'Симулятор должен загрузиться и сделать шаг физики' }).toBe(true);

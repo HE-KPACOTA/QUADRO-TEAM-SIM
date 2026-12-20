@@ -1,0 +1,59 @@
+#qm-dialog #qm-music {
+  display:flex;
+  align-items:center;
+  gap:8px 18px;
+  flex-wrap:wrap;
+  margin-top:12px;
+  font:650 14px/1.45 system-ui,sans-serif;
+}
+#qm-music label, #qm-music div:not([hidden]) {
+  display:flex;
+  align-items:center;
+  gap:12px;
+}
+#qm-music label { cursor:pointer }
+#qm-music div:not([hidden]) { flex:1 1 124px }
+#qm-music output { font-variant-numeric:tabular-nums; min-width:44px; text-align:right }
+#qm-music input[type=range] { min-width:0 }
+#qm-music input:disabled, #qm-music input:disabled + output { opacity:.5 }
+#qm-music small { color:#555e68; font:500 12px/1.4 system-ui,sans-serif }
+/* Keep the action row visible at laptop heights when the language selector,
+   controller shortcut and OSD controls are installed together. */
+@media (min-width:451px) and (max-height:840px) {
+  #qm-dialog:has(#qm-options:not([hidden]) #qm-music) { padding-block:16px }
+  #qm-dialog:has(#qm-options:not([hidden]) #qm-music) .qm-head { margin-bottom:13px }
+  #qm-options .language-field { margin-bottom:12px }
+  #qm-options .qm-sound, #qm-options .qm-note, #qm-options .qm-range { margin-top:10px }
+  #qm-options .qe-shortcuts { margin-top:10px }
+  #qm-options summary { margin-top:10px }
+  #qm-dialog:has(#qm-options:not([hidden]) #qm-music) footer { margin-top:12px; padding-top:11px }
+}
+
+#pause-music {
+  display:flex;
+  align-items:center;
+  gap:.85cqw;
+  flex-wrap:wrap;
+  margin:.6cqw .07cqw 0;
+  font-size:1.29cqw;
+}
+#pause-music label, #pause-music div:not([hidden]) {
+  display:flex;
+  align-items:center;
+  gap:.93cqw;
+}
+#pause-music label { cursor:pointer }
+#pause-music div:not([hidden]) { flex:1 1 9cqw }
+#pause-music input[type=range] { width:100%; min-width:0; accent-color:var(--red); cursor:pointer }
+#pause-music output { font-variant-numeric:tabular-nums; min-width:3.4em; text-align:right; color:var(--red) }
+#pause-music input:disabled, #pause-music input:disabled + output { opacity:.5 }
+#pause-music small { color:#555e68; font-size:max(12px,.9cqw); font-weight:500; letter-spacing:0 }
+@media (min-width:941px), (min-width:741px) and (min-aspect-ratio:3/2) {
+  #pause-music + .pause-drone::before { width:83%; justify-self:center }
+  #pause-music:has(small:not([hidden])) + .pause-drone::before { width:62% }
+}
+@media (max-width:940px) and (max-aspect-ratio:3/2), (max-width:740px) {
+  #pause-music { margin:8px 0; font-size:16px; gap:4px 12px }
+  #pause-music label, #pause-music div:not([hidden]) { min-height:38px; gap:12px }
+  #pause-music div:not([hidden]) { flex:1 1 146px }
+}

@@ -1,0 +1,689 @@
+diff --git a/map-editor/src/i18n.js b/map-editor/src/i18n.js
+index 3e1cc6d3c428dbedc5135ae99f3a10aeb6abbbb1..09a83757d0d6874e9d59a649874a90ae86d4284b 100644
+--- a/map-editor/src/i18n.js
++++ b/map-editor/src/i18n.js
+@@ -223,11 +223,11 @@ Esc для отмены|Esc для адмены|Esc to cancel
+ Локальный черновик|Мясцовы чарнавік|Local draft
+ Не удалось открыть 3D-сцену. Проверьте поддержку WebGL 2 в браузере.|Не ўдалося адкрыць 3D-сцэну. Праверце падтрымку WebGL 2 у браўзеры.|Could not load the 3D scene. Check WebGL 2 support in your browser.
+-F моторы · W/S газ · A/D поворот · Стрелки наклон · M режим · R на старт|F рухавікі · W/S газ · A/D паварот · Стрэлкі нахіл · M рэжым · R на старт|F motors · W/S throttle · A/D yaw · Arrows tilt · M mode · R restart
++P/F моторы · W/S газ · A/D поворот · Стрелки наклон · M режим · R на старт|P/F рухавікі · W/S газ · A/D паварот · Стрэлкі нахіл · M рэжым · R на старт|P/F motors · W/S throttle · A/D yaw · Arrows tilt · M mode · R restart
+ Пауза|Паўза|Paused
+ Авария|Аварыя|Crash
+ Снизь газ|Знізь газ|Lower throttle
+ Выключи тумблер|Выключы тумблер|Switch off
+-Включи тумблер|Уключы тумблер|Switch on
+-F старт|F старт|F start
++Включи тумблер или нажми P|Уключы тумблер ці націсні P|Switch on or press P
++P/F старт|P/F старт|P/F start
+ Край карты|Край карты|Map edge
+ Вода|Вада|Water
+diff --git a/map-editor/src/native.js b/map-editor/src/native.js
+index d7ff1050eec24196581617fa8535433d6184f60c..e1f52430742d9f7ea08b84d277a393f9b4133cd7 100644
+--- a/map-editor/src/native.js
++++ b/map-editor/src/native.js
+@@ -12,5 +12,5 @@ import { loadSettings } from '../../src/ui/Menu.js';
+ import { mountMapOSD } from '../../src/osd/flight.js';
+ 
+-export const hint = 'F моторы · W/S газ · A/D поворот · Стрелки наклон · M режим · R на старт';
++export const hint = 'P/F моторы · W/S газ · A/D поворот · Стрелки наклон · M режим · R на старт';
+ 
+ const axes = new Set([
+@@ -18,5 +18,5 @@ const axes = new Set([
+   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+ ]);
+-const actions = { KeyF: 'arm', KeyR: 'reset', KeyM: 'mode' };
++const actions = { KeyP: 'arm', KeyF: 'arm', KeyR: 'reset', KeyM: 'mode' };
+ const neutral = () => ({ throttle: 0, roll: 0, yaw: 0, pitch: 0 });
+ 
+@@ -126,7 +126,7 @@ export function startFlight({ camera, ground, boxes, spawn, water, timer }) {
+     if (quad.armed) return quad.mode.toUpperCase() + ' · ' + Math.round(input.sticks.throttle * 100) + '%';
+     if (input.gamepad.armLevel != null) {
+-      return input.gamepad.armLevel ? 'Выключи тумблер' : 'Включи тумблер';
++      return input.gamepad.armLevel ? 'Выключи тумблер' : 'Включи тумблер или нажми P';
+     }
+-    return quad.mode.toUpperCase() + ' · F старт';
++    return quad.mode.toUpperCase() + ' · P/F старт';
+   }
+ 
+diff --git a/src/i18n/be.js b/src/i18n/be.js
+index 3a6a130138a0986df8c520b95c302c71a415e179..d37cd173377ed5d46da214d339b9833e7aa8b905 100644
+--- a/src/i18n/be.js
++++ b/src/i18n/be.js
+@@ -30,5 +30,5 @@ export default {
+   keys: 'Кіраванне з клавіятуры',
+   keyAxes: 'W / S — газ, A / D — паварот, стрэлкі — тангаж і крэн.',
+-  keyActions: 'F — запуск і спыненне, R — вяртанне на старт, M — рэжым, C — камера, Esc — паўза.',
++  keyActions: 'P або F — запуск і спыненне, R — вяртанне на старт, M — рэжым, C — камера, Esc — паўза.',
+   flightMode: 'Рэжым палёту',
+   angle: 'Выраўноўванне',
+diff --git a/src/i18n/en.js b/src/i18n/en.js
+index 150ee1e3837b4a71e9c974174eaf848e3639ab34..0e2cd4c6ff122ddebe6c9a6ee913a164ed405d4d 100644
+--- a/src/i18n/en.js
++++ b/src/i18n/en.js
+@@ -30,5 +30,5 @@ export default {
+   keys: 'Keyboard controls',
+   keyAxes: 'W / S for throttle, A / D for yaw, arrow keys for pitch and roll.',
+-  keyActions: 'F to arm or disarm, R to reset, M to change mode, C to switch cameras, Esc to pause.',
++  keyActions: 'P or F to arm or disarm, R to reset, M to change mode, C to switch cameras, Esc to pause.',
+   flightMode: 'Flight mode',
+   angle: 'Angle',
+diff --git a/src/i18n/ru.js b/src/i18n/ru.js
+index f80efe6e939516571ffa26a30454970d28ea838c..e8cc37e11f8aa9b6d3ad96c359ea1f1e66cfd4f0 100644
+--- a/src/i18n/ru.js
++++ b/src/i18n/ru.js
+@@ -30,5 +30,5 @@ export default {
+   keys: 'Управление с клавиатуры',
+   keyAxes: 'W / S — газ, A / D — рыскание, стрелки — тангаж и крен.',
+-  keyActions: 'F — запуск и остановка, R — сброс, M — режим, C — камера, Esc — пауза.',
++  keyActions: 'P или F — запуск и остановка, R — сброс, M — режим, C — камера, Esc — пауза.',
+   flightMode: 'Режим полёта',
+   angle: 'Стабилизация',
+diff --git a/src/input/InputManager.js b/src/input/InputManager.js
+index 4881495cc211f989f3d25ce116dfde7804a62b4c..75c0f13561f4939bd6cbf205fab2681998646f23 100644
+--- a/src/input/InputManager.js
++++ b/src/input/InputManager.js
+@@ -17,4 +17,5 @@ export class InputManager {
+     this.cameraCycle = false;
+     this._rcArmPending = false;
++    this._armSource = undefined;
+     this._prevArmLevel = false;
+     this._prevModeLevel = null;
+@@ -43,4 +44,36 @@ export class InputManager {
+   }
+ 
++  _updateArm(toggle, blocked) {
++    const gp = this.gamepad;
++    const source = gp.connected ? gp.name : null;
++    const changed = this._armSource !== undefined && source !== this._armSource;
++    this._armSource = source;
++    const on = !!gp.armLevel;
++    const rise = on && !this._prevArmLevel;
++    const fall = !on && this._prevArmLevel;
++    this._prevArmLevel = on;
++
++    // A real OFF edge always wins. A stationary OFF switch must not undo
++    // a deliberate keyboard toggle. Hot-plug samples never start the motors.
++    if (changed || fall || blocked) {
++      if ((changed || fall) && this.quad.armed) this.quad.disarm();
++      this._rcArmPending = false;
++      this.warn = '';
++      return;
++    }
++
++    if (toggle) {
++      this._rcArmPending = false;
++      if (this.quad.armed) this.quad.disarm();
++      else this._tryArm();
++    } else if (on && !this.quad.armed && (rise || this._rcArmPending)) {
++      // Only a held RC switch may wait for low throttle. Never queue a
++      // key press, a crash or a reset for automatic arming later.
++      this._rcArmPending = !this._tryArm() && !this.quad.crashed;
++    }
++    if (this.warn === 'THROTTLE HIGH' && this.sticks.throttle <= this.cfg.input.armThrottleMax) this.warn = '';
++    if (this.warn === 'RESET FIRST (R)' && !this.quad.crashed) this.warn = '';
++  }
++
+   update(dt, paused = false, countdown = false) {
+     this.keyboard.update(dt);
+@@ -71,40 +104,15 @@ export class InputManager {
+       if (!paused && (ke.reset || ge.reset || ge.restart)) this.resetRequested = true;
+     }
++    this._updateArm(ke.arm || ge.arm, paused || countdown || ke.reset || ge.reset || ge.restart);
+     if (paused || countdown) {
+-      this._prevArmLevel = !!gp.armLevel;
+       this._prevModeLevel = gp.modeLevel;
+-      this._rcArmPending = false;
+       return;
+     }
+     if (ge.restart) this.trainingAction = 'restart';
+     else if (ge.point) this.trainingAction = 'point';
+-    if (ke.arm || ge.arm) {
+-      if (this.quad.armed) this.quad.disarm();
+-      else this._tryArm();
+-    }
+     if (ke.mode || ge.mode) this._cycleMode();
+     if (ke.reset || ge.reset) this.resetRequested = true;
+     if (ke.camera || ge.camera) this.cameraCycle = true;
+ 
+-    // ---- RC transmitter switches (level-triggered) ----
+-    if (gp.connected && gp.armLevel !== null) {
+-      if (gp.armLevel && !this._prevArmLevel) {
+-        // switch flipped on: arm if safe, else latch until throttle drops
+-        if (!this._tryArm()) this._rcArmPending = true;
+-      }
+-      if (!gp.armLevel) {
+-        if (this.quad.armed) this.quad.disarm();
+-        this._rcArmPending = false;
+-        if (this.warn === 'THROTTLE HIGH') this.warn = '';
+-      }
+-      if (this._rcArmPending && gp.armLevel && !this.quad.armed) {
+-        if (this._tryArm()) this._rcArmPending = false;
+-      }
+-      this._prevArmLevel = gp.armLevel;
+-
+-    } else {
+-      this._rcArmPending = this._prevArmLevel = false;
+-    }
+-
+     if (gp.connected && gp.modeLevel !== null) {
+       // mode follows the switch on every flip; a menu-selected mode (e.g.
+@@ -115,6 +123,4 @@ export class InputManager {
+       }
+     }
+-
+-    if (this.quad.armed && this.warn === 'THROTTLE HIGH') this.warn = '';
+   }
+ 
+diff --git a/src/input/keyboard.js b/src/input/keyboard.js
+index dd09b1fd78a5399106729a3823946626cab501ab..e4b06258dfd6b824bdf6f76f4aa3ebe6568962a2 100644
+--- a/src/input/keyboard.js
++++ b/src/input/keyboard.js
+@@ -13,6 +13,10 @@ export class KeyboardInput {
+ 
+     window.addEventListener('keydown', (e) => {
+-      if (e.repeat) return;
++      if (e.repeat || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
++      if (e.target?.isContentEditable || e.target?.closest?.('input, textarea, select, [role="textbox"]')) return;
++      if (window.document?.querySelector('dialog[open], #start-overlay:not(.hidden)')) return;
+       switch (e.code) {
++        // Physical keys work with both Latin and Cyrillic keyboard layouts.
++        case 'KeyP':
+         case 'KeyF': this.edges.arm = true; break;
+         case 'KeyM': this.edges.mode = true; break;
+@@ -24,5 +28,8 @@ export class KeyboardInput {
+     });
+     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+-    window.addEventListener('blur', () => this.keys.clear());
++    window.addEventListener('blur', () => {
++      this.keys.clear();
++      this.edges.arm = false;
++    });
+   }
+ 
+diff --git a/src/osd/overlay.css b/src/osd/overlay.css
+index 51b8dbce777f41fadd5f771d3188615340b842b2..3c7b0e9ee45f5b4aa144fd5cc24d172ef688925f 100644
+--- a/src/osd/overlay.css
++++ b/src/osd/overlay.css
+@@ -1,2 +1,3 @@
++@import './pixel/flight-font.css';
+ #hud.qosd-replaced{display:none!important}
+ #qosd-flight{pointer-events:none;position:fixed;inset:0;overflow:hidden;user-select:none;container-type:size}
+diff --git a/src/osd/pixel/flight-font.css b/src/osd/pixel/flight-font.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..fd02417915e804895d5965f7e270b2b3f8b858ca
+--- /dev/null
++++ b/src/osd/pixel/flight-font.css
+@@ -0,0 +1,69 @@
++/* QUADRO OSD. Narrow square glyphs and tabular digits, hosted by the game. */
++@font-face {
++  font-family: 'QUADRO OSD';
++  src: url('./quadro-osd.woff') format('woff');
++  font-weight: 400;
++  font-style: normal;
++  font-display: swap;
++}
++
++/* The original HUD is used until the player saves a custom OSD. Keep
++   translated text and telemetry in the DOM. Only symbols are generated. */
++#hud :is(#osd-top, #osd-left, #osd-right, #osd-bottom, #crosshair),
++#flying :is(.measure, #state, #reticle),
++.qosd-layer[data-font=fpv] .qosd-item {
++  font-family: 'QUADRO OSD', monospace;
++  font-style: normal;
++  font-weight: 400;
++  font-synthesis: none;
++  font-kerning: none;
++  letter-spacing: 0;
++  line-height: 1;
++  -webkit-text-stroke: 0;
++  -webkit-font-smoothing: none;
++  --rim: max(1px, .054em);
++  --neg: calc(-1 * var(--rim));
++  text-shadow: var(--neg) 0 #090b0d, var(--rim) 0 #090b0d, 0 var(--neg) #090b0d, 0 var(--rim) #090b0d,
++               var(--neg) var(--neg) #090b0d, var(--rim) var(--neg) #090b0d,
++               var(--neg) var(--rim) #090b0d, var(--rim) var(--rim) #090b0d;
++}
++#hud :is(#osd-left, #osd-right, #osd-top, #osd-bottom, #crosshair) { color: #fff; }
++#hud #osd-top { font-size:clamp(16px,1.875vw,30px); gap:.3em 1em; }
++#hud #osd-bottom { font-size:clamp(16px,1.875vw,30px); gap:1em; }
++#hud :is(#osd-left, #osd-right) { font-size:clamp(21px,2.81vw,42px); white-space:nowrap; }
++#hud :is(#osd-left, #osd-right) small { font-size:.72em; opacity:1; margin-left:-.3em; }
++#hud #crosshair { font-size:clamp(30px,3.8vw,60px); opacity:1; transform:translate(-50%,-50%); }
++#hud #osd-batt::before { content:'\e004' / ''; margin-right:.15em; }
++#hud #osd-timer::before { content:'\e000' / ''; margin-right:.2em; }
++@media (max-width: 600px) {
++  #hud #osd-bottom { flex-direction:column; align-items:flex-end; gap:.5em; right:4%; left:auto; transform:none; }
++  #hud #osd-top { font-size:clamp(12px,4vw,16px); }
++  #hud #osd-left { left:3%; }
++  #hud #osd-right { right:3%; }
++}
++#flying #state { font-size:clamp(16px,1.6vw,24px); }
++#flying :is(.measure, #reticle) { font-size:clamp(21px,2.5vw,36px); }
++
++/* Same rules in the profile editor, free flight, races and map preview.
++   Other presets use their own vector icons and typography. */
++.qosd-layer[data-font=fpv] .qosd-item b { font-weight:400; }
++.qosd-layer[data-font=fpv] .qosd-item:not([data-field=horizon]) svg { display:none; }
++.qosd-layer[data-font=fpv] [data-field=horizon] svg { shape-rendering:crispEdges; }
++.qosd-layer[data-font=fpv] [data-field=timer1]::before { content:'\e000' / ''; }
++.qosd-layer[data-font=fpv] [data-field=speed]::before { content:'\e001' / ''; }
++.qosd-layer[data-font=fpv] [data-field=alt]::before { content:'\e002' / ''; }
++.qosd-layer[data-font=fpv] [data-field=home]::before { content:'\e003' / ''; }
++.qosd-layer[data-font=fpv] [data-field=voltage]::before { content:'\e004' / ''; }
++.qosd-layer[data-font=fpv] [data-field=throttle]::before { content:'\e005' / ''; }
++.qosd-layer[data-font=fpv] [data-field=distance]::before { content:'\e006' / ''; }
++.qosd-layer[data-font=fpv] [data-field=heading]::before { content:'\e007' / ''; }
++.qosd-layer[data-font=fpv] [data-field=vario]::before { content:'\e008' / ''; }
++.qosd-layer[data-font=fpv] [data-field=warning]::before { content:'\e009' / ''; }
++.qosd-layer[data-font=fpv] [data-field=cross]::before { content:'\e00a' / ''; font-size:1.13em; }
++.qosd-layer[data-font=fpv] [data-field=battery]::before { content:'\e010' / ''; }
++.qosd-layer[data-font=fpv] [data-field=battery][data-level="1"]::before { content:'\e011' / ''; }
++.qosd-layer[data-font=fpv] [data-field=battery][data-level="2"]::before { content:'\e012' / ''; }
++.qosd-layer[data-font=fpv] [data-field=battery][data-level="3"]::before { content:'\e013' / ''; }
++.qosd-layer[data-font=fpv] [data-field=battery][data-level="4"]::before { content:'\e014' / ''; }
++.qosd-layer[data-font=fpv] [data-field=battery][data-level="5"]::before { content:'\e015' / ''; }
++.qosd-layer[data-font=fpv] [data-field=battery][data-level="6"]::before { content:'\e016' / ''; }
+diff --git a/src/osd/pixel/quadro-osd.woff b/src/osd/pixel/quadro-osd.woff
+new file mode 100644
+index 0000000000000000000000000000000000000000..2741356de30c93d3b6063ad247b48a90c2cdb751
+GIT binary patch
+literal 4904
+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
+Lu;Jko`uF-@GE?&r
+
+literal 0
+HcmV?d00001
+
+diff --git a/src/osd/render.js b/src/osd/render.js
+index 8bf1644790cb311d2b0ac9708bba47c7e64d3377..f1acca70360e034a25a4918e96237c2d1efb975c 100644
+--- a/src/osd/render.js
++++ b/src/osd/render.js
+@@ -66,4 +66,8 @@ export function createOverlay(layer,interactive=false){
+       if(node.hidden!==hide)node.hidden=hide;
+       if(hide)continue;
++      if(id==='battery' && profile.font==='fpv'){
++        const level=String(Math.round(Math.min(1,Math.max(0,snapshot.battery))*6));
++        if(node.dataset.level!==level)node.dataset.level=level;
++      }
+       if(node.lastChild.textContent!==val)node.lastChild.textContent=val;
+       node.classList.toggle('qosd-alert',alarms.has(id));
+diff --git a/src/osd/text.js b/src/osd/text.js
+index aa069273dbb4f4d076d5c2e957bb063e7589755e..3a28155a02420fc980836a5134aa921eaa359c4e 100644
+--- a/src/osd/text.js
++++ b/src/osd/text.js
+@@ -17,5 +17,5 @@ const text={
+  back:['Назад','Назад','Back'],save:['Сохранить','Захаваць','Save'],
+  screen:['Экран','Экран','Display'],timers:['Таймеры','Таймеры','Timers'],alarms:['Оповещения','Апавяшчэнні','Alerts'],
+- font:['Шрифт','Шрыфт','Font'],fpv:['Классический FPV','Класічны FPV','Classic FPV'],digital:['Моноширинный','Монашырынны','Monospace'],sport:['Спортивный','Спартыўны','Sport'],
++ font:['Шрифт','Шрыфт','Font'],fpv:['FPV · Пиксельный','FPV · Піксельны','FPV · Pixel'],digital:['Моноширинный','Монашырынны','Monospace'],sport:['Спортивный','Спартыўны','Sport'],
+  scale:['Размер текста','Памер тэксту','Text size'],aspect:['Формат экрана','Фармат экрана','Screen format'],
+  auto:['Авто','Аўта','Auto'],units:['Единицы измерения','Адзінкі вымярэння','Units'],metric:['Метрические','Метрычныя','Metric'],imperial:['Британские','Брытанскія','Imperial'],
+diff --git a/tests/browser/arm-keys.spec.js b/tests/browser/arm-keys.spec.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..f57b96959011e17061b71ba7847eab79c05c7c8d
+--- /dev/null
++++ b/tests/browser/arm-keys.spec.js
+@@ -0,0 +1,57 @@
++import { test, expect } from '@playwright/test';
++
++test('Свободный полёт · клавиша P при выключенном CH5, взлёт и возврат управления тумблеру', async ({ page }) => {
++  const errors = [];
++  page.on('pageerror', err => errors.push(err.message));
++  await page.addInitScript(() => {
++    localStorage.setItem('quadro.intro.enabled.v1', '0');
++    localStorage.setItem('fpvsim.settings.v1', JSON.stringify({ quality: 'low', audio: false, language: 'en' }));
++    window.testPad = {
++      id: 'RadioMaster TX16S (simulated)', index: 1, connected: true, mapping: '',
++      axes: [0, 0, -1, 0, -1, 1, 0, 0], buttons: [],
++    };
++    Object.defineProperty(navigator, 'getGamepads', { value: () => [null, window.testPad] });
++  });
++  const axis = (i, v) => page.evaluate(([i, v]) => { window.testPad.axes[i] = v; }, [i, v]);
++  const clock = () => page.evaluate(() => window.__sim?.quad.time ?? 0);
++  const status = page.locator('#osd-arm');
++  await page.goto('/');
++  await page.locator('#btn-start').click();
++  await page.locator('#qf-sprint').click();
++  await page.locator('#qf-free').click();
++  await page.locator('#qf-start').click();
++  await expect.poll(clock, { timeout: 60_000 }).toBeGreaterThan(0);
++  await expect(page.locator('#input-device')).toContainText('TX16S');
++  await expect(status).toHaveCSS('font-family', /QUADRO OSD/);
++  expect(await page.evaluate(() => window.__sim.timer)).toBeNull();
++  expect(await page.evaluate(() => window.__sim.input.gamepad.armLevel)).toBe(false);
++  await expect(status).toHaveText('DISARMED');
++
++  await page.keyboard.press('Escape');
++  await expect(page.locator('#menu')).toBeVisible();
++  const frozen = await clock();
++  await page.keyboard.press('KeyP');
++  await page.keyboard.press('Escape');
++  await expect.poll(clock).toBeGreaterThan(frozen + 0.1);
++  await expect(status).toHaveText('DISARMED');
++
++  // The keyboard must remain in control for more than one poll of a low CH5.
++  await page.keyboard.press('KeyP');
++  await expect(status).toHaveText('ARMED');
++  await expect.poll(() => page.evaluate(() => window.__sim.quad.flightTime)).toBeGreaterThan(0.1);
++  const ground = await page.evaluate(() => window.__sim.quad.pos.y);
++  await axis(2, 0);
++  await expect.poll(() => page.evaluate(() => window.__sim.quad.pos.y)).toBeGreaterThan(ground + 0.2);
++  expect(await page.evaluate(() => window.__sim.quad.motor)).toBeGreaterThan(0.1);
++  await page.keyboard.press('KeyP');
++  await expect(status).toHaveText('DISARMED');
++
++  await axis(2, -1);
++  await page.keyboard.press('KeyR');
++  await expect.poll(() => page.evaluate(() => window.__sim.quad.flightTime)).toBe(0);
++  await axis(4, 1);
++  await expect(status).toHaveText('ARMED');
++  await axis(4, -1);
++  await expect(status).toHaveText('DISARMED');
++  expect(errors).toEqual([]);
++});
+diff --git a/tests/browser/osd-pixel.spec.js b/tests/browser/osd-pixel.spec.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..06e4399771a00506c884166856a37c574b59f181
+--- /dev/null
++++ b/tests/browser/osd-pixel.spec.js
+@@ -0,0 +1,42 @@
++import { test, expect } from '@playwright/test';
++
++test('OSD · пиксельные цифры, кириллица, заряд и сохранение выбранного шрифта', async ({ page }) => {
++  await page.addInitScript(() => {
++    localStorage.setItem('quadro.intro.enabled.v1', '0');
++    localStorage.setItem('fpvsim.settings.v1', JSON.stringify({ language:'ru', quality:'low', audio:false }));
++  });
++  await page.goto('/');
++  const open = async () => {
++    await page.locator('#qm-options-btn').click();
++    await page.locator('#qe-open').click();
++  };
++  await open();
++  const field = id => page.locator('#qe-overlay [data-field="' + id + '"]');
++  const fpv = /QUADRO OSD/;
++  await expect(page.locator('#qe-font')).toHaveValue('fpv');
++  await expect(field('timer1')).toHaveCSS('font-family', fpv);
++  await expect(field('timer1')).toHaveText('01:24');
++  expect(await page.evaluate(async () => {
++    const faces = await document.fonts.load('24px "QUADRO OSD"', 'АГЁЙІЎ0123456789');
++    return faces.some(face => face.status === 'loaded');
++  })).toBe(true);
++  await expect(field('battery')).toHaveAttribute('data-level', '5');
++  const mark = await field('battery').evaluate(n => getComputedStyle(n, '::before').content);
++  expect(mark).toContain(String.fromCodePoint(0xe015));
++  await page.locator('#qe-pilot').fill('ПІЛОТ-ЁЖ');
++  await expect(field('pilot')).toHaveText('ПІЛОТ-ЁЖ');
++  await expect(field('pilot')).toHaveCSS('font-family',fpv);
++  await expect(page.locator('#qe-title')).not.toHaveCSS('font-family',fpv);
++  await page.locator('#qe-font').selectOption('sport');
++  await expect(field('speed')).not.toHaveCSS('font-family',fpv);
++  await expect(field('speed').locator('svg')).toBeVisible();
++  await page.locator('#qe-font').selectOption('digital');
++  await expect(field('speed')).not.toHaveCSS('font-family',fpv);
++  await page.locator('#qe-font').selectOption('fpv');
++  await expect(field('speed').locator('svg')).toBeHidden();
++  await page.locator('#qe-save').click();
++  await page.reload();
++  await open();
++  await expect(field('pilot')).toHaveText('ПІЛОТ-ЁЖ');
++  await expect(field('speed')).toHaveCSS('font-family',fpv);
++});
+diff --git a/tests/unit/arm-keys.test.js b/tests/unit/arm-keys.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..f2dc6bdb7e227d69ad1196e9941910522d9dbc68
+--- /dev/null
++++ b/tests/unit/arm-keys.test.js
+@@ -0,0 +1,162 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { config } from '../../src/config.js';
++import { InputManager } from '../../src/input/InputManager.js';
++import { Quad } from '../../src/physics/Quad.js';
++
++function flight(t, connected = true) {
++  const pad = { id: 'Mock TX16S', index: 0, connected, mapping: '',
++    axes: [0, 0, -1, 0, -1, -1, 0, 0], buttons: [] };
++  const globals = { window: new EventTarget(), navigator: { getGamepads: () => [pad] } };
++  for (const [key, value] of Object.entries(globals)) {
++    const old = Object.getOwnPropertyDescriptor(globalThis, key);
++    Object.defineProperty(globalThis, key, { configurable: true, value });
++    t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]);
++  }
++  const cfg = structuredClone(config);
++  const terrain = { getHeight: () => 0, getNormal: () => ({ x: 0, y: 1, z: 0 }) };
++  const quad = new Quad(cfg, terrain, []);
++  quad.reset(0, 0, 0, 0);
++  const input = new InputManager(cfg, quad);
++  const tick = (paused = false, countdown = false) => input.update(1 / 60, paused, countdown);
++  const press = (code = 'KeyP', extra = {}) => {
++    for (const type of ['keydown', 'keyup']) {
++      window.dispatchEvent(Object.assign(new Event(type), { code, ...extra }));
++    }
++  };
++  tick();
++  return { pad, input, quad, tick, press };
++}
++
++test('P и F работают без пульта, включая русскую раскладку и удержание P', t => {
++  const { quad, tick, press } = flight(t, false);
++  press('KeyP', { key: 'з' });
++  tick();
++  assert.ok(quad.armed);
++  press('KeyP', { repeat: true });
++  tick();
++  assert.ok(quad.armed);
++  press('KeyF');
++  tick();
++  assert.equal(quad.armed, false);
++});
++
++test('TX16S с CH5 в OFF позволяет включить моторы с P и взлететь стиком газа', t => {
++  const { input, pad, quad, tick, press } = flight(t);
++  press();
++  tick();
++  assert.ok(quad.armed);
++  pad.axes[2] = 1;
++  for (let frame = 0; frame < 30; frame++) {
++    tick();
++    for (let i = 0; i < 4; i++) quad.step(config.physics.dt, input.sticks);
++  }
++  assert.ok(quad.armed && !quad.onGround && quad.altitude > 1);
++  press();
++  tick();
++  assert.equal(quad.armed, false);
++});
++
++test('Переключение CH5 в OFF важнее нажатия P, выключение через P сохраняется при CH5 в ON', t => {
++  const { pad, quad, tick, press } = flight(t);
++  press('KeyF');
++  tick();
++  assert.ok(quad.armed);
++  pad.axes[4] = 1;
++  tick();
++  assert.ok(quad.armed);
++  press();
++  tick();
++  tick();
++  assert.equal(quad.armed, false);
++  pad.axes[4] = -1;
++  press();
++  tick();
++  assert.equal(quad.armed, false);
++  pad.axes[4] = 1;
++  tick();
++  assert.ok(quad.armed);
++  pad.axes[4] = -1;
++  tick(true);
++  tick();
++  assert.equal(quad.armed, false);
++});
++
++test('Высокий газ блокирует P до нового нажатия, сброс отменяет ожидание CH5', t => {
++  const { input, pad, quad, tick, press } = flight(t);
++  pad.axes[2] = 0;
++  press();
++  tick();
++  assert.equal(input.warn, 'THROTTLE HIGH');
++  assert.equal(quad.armed, false);
++  pad.axes[2] = -1;
++  tick();
++  assert.equal(input.warn, '');
++  assert.equal(quad.armed, false);
++  pad.axes[2] = pad.axes[4] = 1;
++  tick();
++  assert.equal(input.warn, 'THROTTLE HIGH');
++  press('KeyR');
++  tick();
++  assert.ok(input.takeReset());
++  quad.reset(0, 0, 0, 0);
++  pad.axes[2] = -1;
++  tick();
++  assert.equal(quad.armed, false);
++});
++
++test('После аварии, отключения и возврата пульта нужен новый сигнал запуска', t => {
++  const { input, pad, quad, tick, press } = flight(t);
++  quad.crashed = true;
++  press();
++  tick();
++  assert.equal(input.warn, 'RESET FIRST (R)');
++  assert.equal(quad.armed, false);
++  pad.axes[4] = 1;
++  tick();
++  quad.reset(0, 0, 0, 0);
++  tick();
++  assert.equal(quad.armed, false);
++  press();
++  tick();
++  assert.ok(quad.armed);
++  pad.connected = false;
++  tick();
++  assert.equal(quad.armed, false);
++  pad.connected = true;
++  tick();
++  tick();
++  assert.equal(quad.armed, false);
++  press();
++  tick();
++  assert.ok(quad.armed);
++});
++
++test('Сочетания, ввод текста, потеря фокуса, пауза и отсчёт не откладывают запуск', t => {
++  const { quad, tick, press } = flight(t);
++  for (const modifier of ['metaKey', 'ctrlKey', 'altKey', 'isComposing']) {
++    press('KeyP', { [modifier]: true });
++    tick();
++    assert.equal(quad.armed, false);
++  }
++  window.isContentEditable = true;
++  press();
++  window.isContentEditable = false;
++  window.document = { querySelector: () => ({ open: true }) };
++  press();
++  tick();
++  assert.equal(quad.armed, false);
++  delete window.document;
++  press();
++  window.dispatchEvent(new Event('blur'));
++  tick();
++  assert.equal(quad.armed, false);
++  press();
++  tick(true);
++  tick();
++  assert.equal(quad.armed, false);
++  press();
++  tick(false, true);
++  tick();
++  assert.equal(quad.armed, false);
++});

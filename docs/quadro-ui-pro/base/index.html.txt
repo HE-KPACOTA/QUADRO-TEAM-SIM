@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='13' font-size='13'>🛸</text></svg>" />
+  <title>QUADRO.TEAM SIM</title>
+  <link rel="stylesheet" href="./src/style.css">
+  <link rel="stylesheet" href="./src/ui/main-menu.css">
+  <style id="qa-boot">#start-overlay{visibility:hidden!important}</style>
+</head>
+<body>
+  <canvas id="view" class="hidden" tabindex="-1" data-i18n-aria="play"></canvas>
+
+  <!-- OSD / HUD -->
+  <div id="hud" class="hidden">
+    <div id="osd-top">
+      <span id="osd-arm"></span>
+      <span id="osd-mode"></span>
+      <span id="osd-warn"></span>
+    </div>
+    <div id="osd-left"><span id="osd-speed">0</span> <small data-i18n="speedUnit"></small></div>
+    <div id="osd-right"><span id="osd-alt"></span> <small data-i18n="meter"></small></div>
+    <div id="osd-bottom">
+      <span id="osd-batt"></span>
+      <span id="osd-timer">00:00</span>
+      <span id="osd-cam"></span>
+    </div>
+    <div id="crosshair">+</div>
+    <div id="input-debug">
+      <div id="input-device"></div>
+      <div id="input-raw"></div>
+      <div id="input-mapped">
+        <div class="chan"><span data-i18n="roll"></span><div class="bar"><div id="bar-roll" class="fill mid"></div></div></div>
+        <div class="chan"><span data-i18n="pitch"></span><div class="bar"><div id="bar-pitch" class="fill mid"></div></div></div>
+        <div class="chan"><span data-i18n="yaw"></span><div class="bar"><div id="bar-yaw" class="fill mid"></div></div></div>
+        <div class="chan"><span data-i18n="throttle"></span><div class="bar"><div id="bar-thr" class="fill"></div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="guides" aria-hidden="true" hidden></canvas>
+  <div id="raceHud" hidden>
+    <div><b id="raceTarget"></b><span id="raceTime"></span></div>
+    <strong id="raceEvent" role="status"></strong>
+  </div>
+  <div id="raceCountdown" role="status" hidden></div>
+
+  <main id="start-overlay">
+    <nav id="qm-board" aria-label="QUADRO.TEAM SIM">
+      <img id="qm-art" src="./src/assets/menu/quadro-team.webp" width="1672" height="941"
+           alt="" fetchpriority="high" draggable="false">
+      <button type="button" class="qm-hit" id="btn-start" data-i18n-aria="play"></button>
+      <button type="button" class="qm-hit" id="qm-controls-btn" data-i18n-aria="controls"
+              aria-haspopup="dialog" aria-controls="qm-dialog"></button>
+      <button type="button" class="qm-hit" id="qm-options-btn" data-i18n-aria="settings"
+              aria-haspopup="dialog" aria-controls="qm-dialog"></button>
+      <a id="qm-map-editor" href="./map-editor/index.html">
+        <span class="qm-editor-face">
+          <svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor"
+               stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 18 23 10 41 18 59 10V46L41 54 23 46 5 54ZM23 10V46M41 18V54"/>
+            <path d="m9 39 5-9 4 5m10-6 7 4m11 1 7-5"/>
+          </svg>
+          <span lang="ru">Редактор карт</span>
+          <span lang="be">Рэдактар карт</span>
+          <span lang="en">Map editor</span>
+        </span>
+      </a>
+    </nav>
+    <p id="qm-status" role="status" hidden></p>
+  </main>
+  <dialog id="qm-dialog" aria-labelledby="qm-heading"></dialog>
+
+  <p id="rc-feedback" role="status" hidden></p>
+
+  <!-- Pause menu -->
+  <dialog id="menu" class="hidden" aria-labelledby="pause-heading">
+    <div class="pause-board">
+      <header class="pause-header">
+        <span class="pause-brand" role="img" aria-label="QUADRO.TEAM SIM"></span>
+        <h2 id="pause-heading" tabindex="-1" autofocus data-i18n="pause"></h2>
+      </header>
+      <div class="pause-scene">
+        <div class="panel">
+          <div class="pause-title">
+            <h3><span data-i18n="pauseTitle"></span></h3>
+            <div class="pause-rule"></div>
+            <fieldset class="pause-language">
+              <legend data-i18n="language"></legend>
+              <div id="set-language" data-languages="pause-save"></div>
+            </fieldset>
+          </div>
+          <div class="pause-columns">
+            <section class="pause-flight">
+              <h4><span data-i18n="pauseFlight"></span></h4>
+              <label class="pause-choice">
+                <span data-i18n="pauseMode"></span>
+                <span class="pause-select">
+                  <select id="set-mode">
+                    <option value="acro" data-i18n="pauseAcro"></option>
+                    <option value="angle" data-i18n="pauseAngle"></option>
+                    <option value="horizon" data-i18n="horizon"></option>
+                    <option value="hover" data-i18n="pauseHover"></option>
+                  </select>
+                </span>
+              </label>
+              <div class="pause-ranges">
+                <label><span>RC Rate</span><input id="set-rcrate" type="range" min="0.5" max="2.5" step="0.01"><output for="set-rcrate"></output></label>
+                <label><span>Super Rate</span><input id="set-super" type="range" min="0" max="0.95" step="0.01"><output for="set-super"></output></label>
+                <label><span>Expo</span><input id="set-expo" type="range" min="0" max="0.9" step="0.01"><output for="set-expo"></output></label>
+                <label><span data-i18n="pauseTilt"></span><input id="set-tilt" type="range" min="0" max="50" step="1"><output for="set-tilt"></output></label>
+                <label><span data-i18n="pauseFov"></span><input id="set-fov" type="range" min="80" max="140" step="1"><output for="set-fov"></output></label>
+              </div>
+            </section>
+            <section class="pause-controls">
+              <h4><span data-i18n="input"></span></h4>
+              <div id="set-device" role="status" aria-atomic="true">
+                <span class="pause-pad" aria-hidden="true">
+                  <svg viewBox="0 0 84 68" fill="none" stroke="currentColor" stroke-width="4.6" stroke-linecap="round">
+                    <path d="M42 17C31 17 26 10 16 15C8 19 3 48 6 54C9 61 19 58 26 48C29 44 31 44 42 44S55 44 58 48C65 58 75 61 78 54C81 48 76 19 68 15C58 10 53 17 42 17Z"/>
+                    <path d="M22 25V37M16 31H28M56 31H56.1M62 25H62.1M68 31H68.1M62 37H62.1"/>
+                    <path class="pad-slash" d="M14 64L69 4" stroke="#e10619"/>
+                  </svg>
+                </span>
+                <div><strong id="pause-device-name"></strong><p id="pause-device-hint"></p></div>
+              </div>
+              <div class="pause-inverts">
+                <label><input id="inv-roll" type="checkbox"><span data-i18n="invRoll"></span></label>
+                <label><input id="inv-pitch" type="checkbox"><span data-i18n="invPitch"></span></label>
+                <label><input id="inv-yaw" type="checkbox"><span data-i18n="invYaw"></span></label>
+                <label><input id="inv-thr" type="checkbox"><span data-i18n="invThrottle"></span></label>
+              </div>
+              <button type="button" id="open-controller" data-controller data-rc="title" aria-haspopup="dialog" aria-controls="rc-dialog">Настройка пульта</button>
+            </section>
+            <section class="pause-graphics">
+              <h4><span data-i18n="pauseGraphics"></span></h4>
+              <label class="pause-choice">
+                <span data-i18n="pauseQuality"></span>
+                <span class="pause-select">
+                  <select id="set-quality">
+                    <option value="low" data-i18n="low"></option>
+                    <option value="medium" data-i18n="medium"></option>
+                    <option value="high" data-i18n="high"></option>
+                    <option value="ultra" data-i18n="ultra"></option>
+                  </select>
+                </span>
+              </label>
+              <label class="pause-audio"><input id="set-audio" type="checkbox"><span data-i18n="pauseAudio"></span></label>
+              <div class="pause-drone" aria-hidden="true"></div>
+            </section>
+          </div>
+        </div>
+      </div>
+      <footer class="pause-actions">
+        <button id="btn-resume" type="button">
+          <svg viewBox="0 0 54 54" aria-hidden="true"><path d="M10 6L46 27L10 48Z" fill="currentColor" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/></svg>
+          <span data-i18n="pauseResume"></span> <kbd>Esc</kbd>
+        </button>
+        <button id="btn-reset" type="button">
+          <svg viewBox="0 0 60 60" aria-hidden="true">
+            <path d="M7 31A24 24 0 1 0 31 8H22" stroke="currentColor" stroke-width="6" fill="none" stroke-linecap="round"/>
+            <path d="M26 0L10 10L28 18L24 9Z" fill="currentColor"/>
+          </svg>
+          <span data-i18n="pauseReset"></span> <kbd>R</kbd>
+        </button>
+        <button type="button" id="qf-home"></button>
+        <p id="pause-save" role="status" hidden></p>
+      </footer>
+    </div>
+  </dialog>
+
+  <script type="module" src="./src/start.js"></script>
+</body>
+</html>

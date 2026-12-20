@@ -1,0 +1,256 @@
+/* Options share the system dialog with the controller. Scope its frame only
+   while the options pane owns the dialog. Content remains reachable by Tab. */
+#qm-dialog:has(#qm-options:not([hidden])) {
+  --accent:#ff233d; --line:#ffffff1a; --muted:#b9c3d2; --pad:clamp(16px,2vw,40px);
+  width:min(94vw,1740px); max-width:none; height:min(95dvh,1090px); max-height:none;
+  padding:0; border:none; overflow:hidden; background:none; box-shadow:none; border-radius:0;
+  color:#fafbfd; color-scheme:dark; font:400 clamp(14px,1.08vw,19px)/1.45 UI,system-ui,sans-serif;
+}
+#qm-dialog[open]:has(#qm-options:not([hidden])) {display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#qm-dialog:has(#qm-options:not([hidden]))::backdrop {
+  background:radial-gradient(ellipse at 60% -30%,#273142f8,#090e15fa 72%);backdrop-filter:blur(16px)
+}
+#qm-dialog:has(#qm-options:not([hidden])) :is(button,input,select):focus-visible {
+  outline:2px solid #fff;outline-offset:2px
+}
+#qm-dialog:has(#qm-options:not([hidden])) .qm-head {
+  display:flex;align-items:center;margin:0 0 1.5vh;padding:0 0 1.2vh;border-bottom:1px solid var(--line)
+}
+#qm-dialog:has(#qm-options:not([hidden])) .qm-head>div {display:flex;align-items:center;gap:2vw}
+#qm-dialog:has(#qm-options:not([hidden])) .qm-mark {
+  display:flex;align-items:center;margin:0;gap:.22em;letter-spacing:0;font:italic 700 1.35em Mark,UI,sans-serif
+}
+#qm-dialog:has(#qm-options:not([hidden])) .qm-mark::before {
+  content:"";width:1.55em;height:1.55em;margin-right:.45em;background:url('./media/mark.svg') center/contain no-repeat
+}
+#qm-dialog:has(#qm-options:not([hidden])) #qm-heading {
+  margin:0;padding-left:2vw;border-left:1px solid var(--line);
+  font:700 1.55em/1.1 Sport,UI,sans-serif;letter-spacing:.022em;text-transform:uppercase
+}
+#qm-dialog:has(#qm-options:not([hidden])) .qm-close {
+  width:40px;height:40px;color:white;background:#ffffff0b;border:1px solid var(--line);
+  font:400 27px/1 UI,system-ui;cursor:pointer
+}
+#qm-dialog:has(#qm-options:not([hidden])) .qm-close:hover {background:#ffffff24}
+#qm-dialog:has(#qm-options:not([hidden])) footer {
+  display:flex;align-items:center;gap:15px;margin-top:1.45vh;padding:1.1vh 0 0;border-top:1px solid var(--line)
+}
+#qm-dialog:has(#qm-options:not([hidden])) #qm-save {max-width:none;color:var(--muted);font:inherit;font-size:.88em}
+#qm-dialog:has(#qm-options:not([hidden])) #qm-save:not([data-i18n=temporary])::before {
+  content:"✓";color:#6bf1c9;margin-right:10px;font-size:1.23em
+}
+#qm-dialog:has(#qm-options:not([hidden])) #qm-done {
+  min-width:128px;border:1px solid #ff5162;cursor:pointer;font:700 1em UI,system-ui;
+  background:linear-gradient(120deg,#ff3946,#e60826);padding:.68em 1.2em
+}
+#qm-dialog:has(#qm-options:not([hidden])) #qm-done:hover {filter:brightness(1.13)}
+#qm-options:not([hidden]) {
+  display:grid;grid-template-columns:18.8% minmax(0,1fr);gap:1vw;min-height:0;
+}
+#qm-options * {box-sizing:border-box;min-width:0}
+#qm-options :is(#pref-nav,#pref-pages) {
+  border-radius:15px;border:1px solid var(--line);position:relative;
+  background:#10141aeb;overflow:auto;scrollbar-color:#485365 transparent;scrollbar-width:thin;
+}
+#qm-options #pref-nav {
+  padding:var(--pad) .95vw;display:flex;flex-direction:column;gap:.65em;
+  background:linear-gradient(140deg,#1a1f29,#0d1218)
+}
+#qm-dialog #qm-options button {
+  font:700 .94em/1.2 UI,system-ui,sans-serif;padding:.88em .98em;min-height:40px;
+  color:#f8fafd;border:1px solid var(--line);background:#ffffff0b;border-radius:8px;
+  cursor:pointer;white-space:normal;overflow-wrap:anywhere;letter-spacing:0;transition:background .15s,transform .15s,border-color .15s
+}
+#qm-dialog #pref-nav>button {
+  background:none;text-align:left;display:flex;align-items:center;gap:.85em;
+  border:1px solid transparent;color:#c9d0dc;min-height:clamp(44px,6.35vh,78px);position:relative
+}
+#qm-dialog #pref-nav svg {
+  width:1.36em;height:1.36em;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;
+  stroke-linejoin:round;stroke-linecap:round
+}
+#qm-dialog #pref-nav>button[aria-current] {
+  background:linear-gradient(110deg,#ff263b24,#ff263b08);color:white;border-color:#ef31443d
+}
+#qm-dialog #pref-nav>button[aria-current] svg {color:#ff4053}
+#qm-dialog #pref-nav>button[aria-current]::before {
+  content:"";position:absolute;inset:26% auto 26% -1px;width:3px;background:var(--accent);border-radius:1px
+}
+#qm-dialog #pref-nav .qe-shortcuts {grid-template-columns:1fr;margin-top:1vh}
+#qm-dialog #pref-nav .qe-shortcuts button {
+  justify-content:space-between;font-size:.92em;min-height:44px;background:#ffffff07
+}
+#qm-dialog #pref-nav .qe-shortcuts button::after {
+  content:"›";background:none;border:none;transform:none;width:auto;height:auto;color:#bec6d2;font-size:1.25em
+}
+#qm-dialog #qm-options button:not([aria-current]):hover:enabled {background:#343e4c;border-color:#ffffff30}
+#qm-dialog #qm-options button:active:enabled {transform:scale(.976)}
+#qm-dialog #qm-options button:disabled {opacity:.55;cursor:default}
+#pref-pages {overscroll-behavior:contain}
+#pref-pages>section {min-height:100%;padding:var(--pad);display:flow-root}
+#pref-pages>section+section {border-top:1px solid var(--line)}
+#pref-pages header {
+  display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);
+  padding-bottom:1.85vh;margin-bottom:2.55vh
+}
+#pref-pages h3 {margin:0;font:700 clamp(26px,2.4vw,48px)/1.04 Sport,UI,sans-serif;letter-spacing:.02em;text-transform:uppercase}
+#pref-pages :is(small,.pref-card h4),#pref-page-sound .pref-fields h4 {
+  font:700 .77em/1.3 UI,system-ui;color:var(--muted);letter-spacing:.105em;text-transform:uppercase
+}
+#pref-pages .pref-grid {display:grid;grid-template-columns:minmax(0,44%) 1fr;gap:clamp(20px,2.65vw,56px);align-items:start}
+#pref-pages .pref-fields {padding:.35vh 0}
+#pref-pages .pref-fields :is(.pref-select>span,h4,legend) {
+  font-size:1.21em;font-weight:700;line-height:1.2
+}
+#pref-pages .pref-fields h4:not(:first-child) {
+  margin:3vh 0 2.8vh;padding-top:3vh;border-top:1px solid var(--line)
+}
+#pref-pages .pref-fields h4:first-child {margin:0}
+#pref-pages .pref-select {display:flex;align-items:center;justify-content:space-between;gap:.8em}
+#pref-pages :is(.pref-select,h4) {counter-increment:pref-counter}
+#pref-pages section {counter-reset:pref-counter}
+#pref-pages .pref-fields :is(.pref-select>span,h4,legend)::before {
+  content:counter(pref-counter, decimal-leading-zero);color:#ff4051;margin-right:.65em;
+  font:700 .9em/1 Sport,UI
+}
+#pref-pages fieldset {counter-increment:pref-counter}
+#pref-pages .pref-card {border-radius:12px;overflow:hidden;border:1px solid var(--line);background:linear-gradient(135deg,#212631,#161b23);position:relative}
+#pref-pages .pref-card h4 {display:flex;align-items:center;gap:.85em;padding:1.3em 1.75em;margin:0}
+#pref-pages .pref-card h4::before {content:"";width:1em;height:.8em;transform:skew(-20deg);background:var(--accent)}
+#pref-pages .pref-picture {position:relative;aspect-ratio:16/9;overflow:hidden;background:#131821}
+#pref-pages .pref-picture img {height:100%;width:100%;display:block;object-fit:cover}
+#pref-pages #pref-info {
+  position:absolute;left:1.2em;bottom:1.2em;color:white;background:#090e15ce;
+  padding:.55em .82em;border-radius:6px;white-space:pre;font-size:.85em;font-weight:700
+}
+#pref-pages .pref-note {padding:1.25em 1.4em;font-size:.93em}
+#pref-pages .pref-fields p,#qm-dialog #pref-pages .qm-note {
+  font-size:.96em;line-height:1.48;color:var(--muted);margin:1em 0
+}
+#qm-dialog #pref-pages .qm-note {margin:0}
+#pref-pages kbd {font:700 .95em UI,system-ui;padding:.25em .6em;border:1px solid var(--line);border-radius:5px;background:#ffffff0d}
+#pref-pages select {
+  font:700 .92em UI,sans-serif;color:white;background:#252d39;border:1px solid var(--line);border-radius:8px;
+  max-width:52%;cursor:pointer;padding:.62em .7em
+}
+#pref-pages .pref-choices {display:grid;grid-template-columns:1fr 1fr;background:#090d13;border-radius:10px;padding:4px;gap:5px;margin:1.05em 0}
+#qm-dialog #pref-pages .pref-choices button {border:1px solid transparent;background:none;color:var(--muted)}
+#qm-dialog #pref-pages .pref-choices button[aria-pressed=true] {
+  background:#323b4a;color:white;border-color:var(--line)
+}
+#qm-dialog #pref-pages .pref-choices button[aria-pressed=true]::before {content:"•";font-size:1.2em;color:#ff334a;margin-right:.48em}
+#qm-dialog #pref-pages .pref-choices button:hover {background:#ffffff1a}
+#qm-dialog #pref-pages .qm-range {display:flex;align-items:center;justify-content:space-between;margin:1.8vh 0 .45vh;font:inherit}
+#qm-dialog #pref-pages output:not(#pref-info) {
+  font:700 .95em UI,sans-serif;color:white;padding:.38em .75em;background:#252c36;border-radius:7px;min-width:4.85em;
+  text-align:center;font-variant-numeric:tabular-nums
+}
+#qm-dialog #pref-pages input[type=range],#menu .pause-board input[type=range] {
+  appearance:none;display:block;width:100%;height:24px;
+  margin:0;background:linear-gradient(90deg,var(--accent) var(--fill),#3b4554 var(--fill)) center/100% 5px no-repeat;cursor:pointer
+}
+#qm-dialog #pref-pages input[type=range]::-webkit-slider-thumb,#menu .pause-board input[type=range]::-webkit-slider-thumb {
+  appearance:none;width:16px;height:16px;background:#fff;border-radius:50%;box-shadow:0 1px 5px #000b
+}
+#qm-dialog #pref-defaults {margin-top:2.25vh}
+#pref-pages dl {display:grid;grid-template-columns:1fr auto;margin:1.8em 0}
+#pref-pages :is(dt,dd) {margin:0;padding:.85em 0;border-top:1px solid var(--line)}
+#pref-pages dd {font-weight:700;text-align:right}
+#pref-pages dt {color:var(--muted)}
+#qm-options .language-field {font:inherit;padding:0;margin:0}
+#qm-options #qm-language {margin-top:.7em;background:#090d13;padding:4px}
+#qm-options #qm-language span {font:700 .9em UI,system-ui;padding:1em .12em}
+#qm-options #qm-language input:checked+span {background:#333e51}
+#qm-options #qm-language label:hover span {background:#ffffff14}
+#qm-options #qm-language input:focus-visible+span {outline:2px solid #fff;outline-offset:1px}
+#qm-options #pref-startup .qa-show {display:grid;gap:1em}
+#qm-dialog #pref-startup #qa-replay {display:flex;gap:.6em;align-items:center;justify-content:center;color:white;background:#252c36}
+body:has(#menu[open]) #qm-dialog #pref-startup #qa-replay {display:none}
+
+#qm-dialog #qm-options #qa-mix {
+  display:grid;gap:0;background:none;margin:0;padding:0;border:none;font:inherit
+}
+#qm-dialog #qm-options :is(.qa-strip label,.qa-row label,.qm-sound) {
+  display:flex;align-items:center;justify-content:space-between;flex-direction:row-reverse;
+  cursor:pointer;gap:.8em;margin:0;white-space:normal;font:700 1em UI,system-ui;min-height:38px
+}
+#qm-dialog #qm-options input[type=checkbox] {
+  margin:0;appearance:none;display:block;position:relative;width:2.6em;height:1.55em;flex:none;
+  font:inherit;background:#434b5b;border-radius:20px;cursor:pointer;border:none
+}
+#qm-dialog #qm-options input[type=checkbox]::before {
+  content:"";height:1.1em;width:1.1em;background:#fff;position:absolute;left:.22em;top:.22em;
+  border-radius:50%;box-shadow:0 2px 6px #0005;transition:transform .15s
+}
+#qm-dialog #qm-options input[type=checkbox]:checked {background:var(--accent)}
+#qm-dialog #qm-options input[type=checkbox]:checked::before {transform:translateX(1.05em)}
+#qm-options #qa-mix .qa-strip {display:grid;grid-template-columns:1fr;gap:.55em;padding:.9em 0;border-top:1px solid var(--line)}
+#qm-options #qa-mix .qa-strip div {padding-left:0}
+#qm-options #qa-mix small {color:#ffd39e}
+#qm-options #pref-page-sound .qm-sound {margin-bottom:.75em}
+#qm-options #pref-page-sound h4 {margin-top:0;font:700 .79em UI,sans-serif;letter-spacing:.085em;text-transform:uppercase;color:#b9c3d2}
+#qm-options #pref-page-sound .pref-fields h4 {margin:0 0 .85em;padding-top:1.35em}
+#qm-options #pref-page-sound .pref-fields h4::before {display:none}
+#qm-options .pref-sfx {display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+#qm-dialog #qm-options .pref-sfx button {font-size:.77em;padding:.4em .25em;min-height:2.95em}
+#qm-options .pref-player {display:grid;grid-template-columns:1fr auto;align-items:center;gap:.8em;padding:1.45em;background:linear-gradient(125deg,#10131d 20%,#2a141e)}
+#qm-options .pref-player strong {font:700 1.94em/1.05 Sport,UI;text-transform:uppercase}
+#qm-options .pref-player>div {grid-column:1/-1;border-radius:2px;height:5px;background:#ffffff30;overflow:hidden}
+#qm-options #pref-progress {display:block;background:var(--accent);height:100%}
+#qm-dialog #qm-options #pref-play {background:var(--accent);min-width:3.6em}
+#qm-options #pref-list {padding:1em 1.4em}
+#qm-options #pref-list .pref-choices {grid-template-columns:1fr;background:none;padding:0;counter-reset:songs}
+#qm-options #pref-list .pref-choices button {
+  text-align:left;padding:.8em .98em;font-size:.92em;counter-increment:songs;border-color:var(--line);
+  display:flex;align-items:center;gap:1em;color:white
+}
+#qm-dialog #qm-options #pref-list .pref-choices button::before {content:counter(songs,decimal-leading-zero);font:700 .83em UI;color:var(--muted);margin:0}
+#qm-dialog #qm-options #pref-list .pref-choices button[aria-pressed=true] {border-color:#f8364755;background:#f8364711}
+#qm-dialog #qm-options #pref-list .pref-choices button[aria-pressed=true]::after {content:"✓";margin-left:auto;color:#ff415a}
+#qm-options #pref-list .qa-row {position:relative}
+#qm-options #pref-list select {width:100%;max-width:none}
+@media (max-width:999px) {
+  #qm-options:not([hidden]) {grid-template-columns:188px 1fr}
+  #pref-pages .pref-grid {grid-template-columns:1fr 1fr}
+  #qm-options .pref-sfx {grid-template-columns:repeat(3,1fr)}
+}
+@media (max-width:880px), (max-height:480px) {
+  #qm-options:not([hidden]) {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:10px}
+  #qm-options #pref-nav {flex-direction:row;padding:5px;align-items:center;border-radius:11px;gap:4px}
+  #qm-dialog #qm-options #pref-nav button {flex:none;min-height:40px;padding:.6em 1em;white-space:nowrap;gap:.5em}
+  #qm-dialog #qm-options #pref-nav .qe-shortcuts {display:flex;margin:0;flex:none;gap:4px}
+  #qm-dialog:has(#qm-options:not([hidden])) .qm-mark {font-size:1.05em}
+  #qm-dialog:has(#qm-options:not([hidden])) #qm-heading {font-size:1.42em}
+  #qm-dialog:has(#qm-options:not([hidden])) #qm-done {min-width:100px;padding:.75em}
+}
+@media (max-width:690px) {
+  #pref-pages .pref-grid {grid-template-columns:minmax(0,1fr);gap:22px}
+  #qm-dialog:has(#qm-options:not([hidden])) .qm-mark {display:none}
+  #qm-dialog:has(#qm-options:not([hidden])) #qm-heading {border:none;padding:0;font-size:1.7em}
+}
+@media (prefers-reduced-motion:reduce) {
+  #qm-dialog #qm-options button,#qm-dialog #qm-options input[type=checkbox]::before {transition:none}
+}
+/* Desktop playlist buttons and the compact native picker are two views
+   of a single control. Keyboard users can always focus the native select. */
+@media (min-width:1000px) {
+  #qm-dialog #pref-list select:not(:focus-visible) {
+    position:absolute;padding:0;width:1px;height:1px;opacity:0;pointer-events:none
+  }
+  #qm-dialog #pref-list .pref-choices {margin:0 0 .7em}
+}
+@media (max-width:999px) {
+  #qm-dialog #pref-list .pref-choices {display:none}
+  #qm-dialog #pref-list .qa-row {display:grid;gap:12px}
+}
+@media (min-width:1000px) and (max-height:795px) {
+  #qm-dialog:has(#qm-options:not([hidden])) {--pad:clamp(16px,2.4vh,24px);font-size:clamp(14px,1.98vh,16px)}
+  #qm-dialog:has(#qm-options:not([hidden])) .qm-head {padding-bottom:.8vh;margin-bottom:.9vh}
+  #qm-dialog:has(#qm-options:not([hidden])) footer {margin-top:.8vh;padding-top:.8vh}
+  #pref-pages .pref-fields h4:not(:first-child) {margin:1.8vh 0;padding-top:1.8vh}
+  #pref-pages header {padding-bottom:1.3vh;margin-bottom:1.5vh}
+  #pref-pages .pref-picture {max-height:41vh;width:100%}
+  #pref-pages .pref-fields p {margin:.8em 0}
+  #qm-dialog #qm-options #pref-list .pref-choices button {padding:.58em .9em}
+  #qm-dialog #qm-options .pref-player {padding:1em 1.4em}
+}

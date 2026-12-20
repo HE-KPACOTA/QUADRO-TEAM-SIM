@@ -1,0 +1,84 @@
+{
+  "catalog": "https://xn--80adhqgqmpt.xn--p1ai/index.php?route=product/category&path=139",
+  "accessed": "2026-12-16",
+  "attribution": "КВАДРОТИМ.РФ",
+  "models": [
+    {
+      "id": "type-r",
+      "name": "TYPE-R",
+      "product": "https://xn--80adhqgqmpt.xn--p1ai/index.php?route=product/product&path=139&product_id=212",
+      "sourceImages": [
+        "https://xn--80adhqgqmpt.xn--p1ai/image/catalog/Type-R/img2773-jpg%5B1%5D.jpg",
+        "https://xn--80adhqgqmpt.xn--p1ai/image/catalog/Type-R/img2769-jpg%5B1%5D.jpg",
+        "https://xn--80adhqgqmpt.xn--p1ai/image/catalog/Type-R/gonochnyj-kvadrokopter-quadro-team-type-r-pnp-t-motor%5B1%5D.jpg"
+      ],
+      "menuPhotoURL": "https://xn--80adhqgqmpt.xn--p1ai/image/cache/catalog/Type-R/img2773-jpg%5B1%5D-auto_width_1000.jpg",
+      "localPhoto": "images/type-r.jpg",
+      "model": "models/type-r.glb"
+    },
+    {
+      "id": "void",
+      "name": "VOID",
+      "product": "https://xn--80adhqgqmpt.xn--p1ai/index.php?route=product/product&path=139&product_id=425",
+      "sourceImages": [
+        "https://xn--80adhqgqmpt.xn--p1ai/image/catalog/2222.jpg",
+        "https://xn--80adhqgqmpt.xn--p1ai/image/catalog/1111.jpg",
+        "https://xn--80adhqgqmpt.xn--p1ai/image/catalog/3333.jpg"
+      ],
+      "menuPhotoURL": "https://xn--80adhqgqmpt.xn--p1ai/image/cache/catalog/2222-auto_width_1000.jpg",
+      "localPhoto": "images/void.jpg",
+      "model": "models/void.glb"
+    },
+    {
+      "id": "pyro",
+      "name": "PYRO",
+      "product": "https://xn--80adhqgqmpt.xn--p1ai/index.php?route=product/product&path=139&product_id=426",
+      "sourceImages": [
+        "https://xn--80adhqgqmpt.xn--p1ai/image/catalog/photo_2025-12-15_15-18-41%20%283%29.jpg",
+        "https://xn--80adhqgqmpt.xn--p1ai/image/catalog/photo_2025-12-15_15-18-41%20%284%29.jpg",
+        "https://xn--80adhqgqmpt.xn--p1ai/image/catalog/photo_2025-12-15_15-18-41%20%285%29.jpg"
+      ],
+      "menuPhotoURL": "https://xn--80adhqgqmpt.xn--p1ai/image/cache/catalog/photo_2025-12-15_15-18-41%20%283%29-auto_width_1000.jpg",
+      "localPhoto": "images/pyro.jpg",
+      "model": "models/pyro.glb"
+    },
+    {
+      "id": "moth26",
+      "name": "MOTH26",
+      "product": "https://xn--80adhqgqmpt.xn--p1ai/index.php?route=product/product&path=139&product_id=440",
+      "sourceImages": [
+        "https://xn--80adhqgqmpt.xn--p1ai/image/catalog/photo_2026-06-19_12-13-37.jpg",
+        "https://xn--80adhqgqmpt.xn--p1ai/image/catalog/photo_2026-06-19_12-13-38.jpg"
+      ],
+      "menuPhotoURL": "https://xn--80adhqgqmpt.xn--p1ai/image/cache/catalog/photo_2026-06-19_12-13-37-auto_width_1000.jpg",
+      "localPhoto": "images/moth26.jpg",
+      "model": "models/moth26.glb"
+    },
+    {
+      "id": "solovey",
+      "name": "Соловей",
+      "product": "https://xn--80adhqgqmpt.xn--p1ai/index.php?route=product/product&path=139&product_id=305",
+      "sourceImages": [
+        "https://xn--80adhqgqmpt.xn--p1ai/image/catalog/%D0%93%D0%BE%D1%82%D0%BE%D0%B2%D1%8B%D0%B5%20%D0%B4%D1%80%D0%BE%D0%BD%D1%8B/New1.png",
+        "https://xn--80adhqgqmpt.xn--p1ai/image/catalog/%D0%93%D0%BE%D1%82%D0%BE%D0%B2%D1%8B%D0%B5%20%D0%B4%D1%80%D0%BE%D0%BD%D1%8B/New2.png",
+        "https://xn--80adhqgqmpt.xn--p1ai/image/catalog/%D0%93%D0%BE%D1%82%D0%BE%D0%B2%D1%8B%D0%B5%20%D0%B4%D1%80%D0%BE%D0%BD%D1%8B/New4.png",
+        "https://xn--80adhqgqmpt.xn--p1ai/image/catalog/%D0%93%D0%BE%D1%82%D0%BE%D0%B2%D1%8B%D0%B5%20%D0%B4%D1%80%D0%BE%D0%BD%D1%8B/New7.png"
+      ],
+      "menuPhotoURL": "https://xn--80adhqgqmpt.xn--p1ai/image/cache/catalog/%D0%93%D0%BE%D1%82%D0%BE%D0%B2%D1%8B%D0%B5%20%D0%B4%D1%80%D0%BE%D0%BD%D1%8B/New1-auto_width_1000.png",
+      "localPhoto": "images/solovey.png",
+      "model": "models/solovey.glb"
+    },
+    {
+      "id": "vader",
+      "name": "VADER",
+      "product": "https://xn--80adhqgqmpt.xn--p1ai/index.php?route=product/product&path=139&product_id=428",
+      "sourceImages": [
+        "https://xn--80adhqgqmpt.xn--p1ai/image/catalog/photo_2025-12-15_15-18-41%20%286%29.jpg",
+        "https://xn--80adhqgqmpt.xn--p1ai/image/catalog/photo_2025-12-15_15-18-41%20%287%29.jpg"
+      ],
+      "menuPhotoURL": "https://xn--80adhqgqmpt.xn--p1ai/image/cache/catalog/photo_2025-12-15_15-18-41%20%286%29-auto_width_1000.jpg",
+      "localPhoto": "images/vader.jpg",
+      "model": "models/vader.glb"
+    }
+  ]
+}

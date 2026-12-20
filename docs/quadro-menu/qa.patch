@@ -1,0 +1,231 @@
+diff --git a/tests/browser/main-menu.spec.js b/tests/browser/main-menu.spec.js
+new file mode 100644
+index 0000000..2c46839
+--- /dev/null
++++ b/tests/browser/main-menu.spec.js
+@@ -0,0 +1,161 @@
++import { test, expect } from '@playwright/test';
++import { createHash } from 'node:crypto';
++
++const original = '6a14d55343c832f914868743c0d0ad876234f866cc079c5fc7d85aa550363718';
++const key = 'fpvsim.settings.v1';
++
++test.beforeEach(async ({ page }) => {
++  await page.addInitScript(() => {
++    window.qmErrors = [];
++    window.qmAudioCount = 0;
++    window.qmWebGLCount = 0;
++    const OriginalAudio = window.AudioContext;
++    window.AudioContext = class extends OriginalAudio {
++      constructor(...args) {
++        super(...args);
++        window.qmAudioCount++;
++      }
++    };
++    const getContext = HTMLCanvasElement.prototype.getContext;
++    HTMLCanvasElement.prototype.getContext = function(type, ...args) {
++      if (type.startsWith('webgl')) window.qmWebGLCount++;
++      return getContext.call(this, type, ...args);
++    };
++    window.addEventListener('error', event => window.qmErrors.push(event.message));
++    window.addEventListener('unhandledrejection', event => window.qmErrors.push(String(event.reason)));
++    Object.defineProperty(navigator, 'getGamepads', { value: () => [window.fakeRC ?? null] });
++  });
++  await page.goto('/');
++  await page.locator('#qm-art').evaluate(img => img.decode());
++});
++
++test.afterEach(async ({ page }) => {
++  expect(await page.evaluate(() => window.qmErrors)).toEqual([]);
++  expect(await page.evaluate(() => [window.qmAudioCount, window.qmWebGLCount])).toEqual([0, 0]);
++});
++
++async function shot(page, info, name) {
++  const path = info.outputPath(name + '.png');
++  const buffer = await page.screenshot({ path, animations: 'disabled' });
++  info.attachments.push({ name, path, contentType: 'image/png' });
++  return buffer;
++}
++
++test('Эталон 1672×941 совпадает с исходным WebP до пикселя', async ({ page }, info) => {
++  await page.setViewportSize({ width: 1672, height: 941 });
++  await expect(page).toHaveTitle('QUADRO.TEAM SIM');
++  await expect(page.getByRole('button')).toHaveCount(3);
++  for (const id of ['view', 'hud', 'menu', 'qm-dialog', 'qm-status']) {
++    await expect(page.locator('#' + id)).toBeHidden();
++  }
++  for (const code of ['KeyF', 'KeyM', 'Escape', 'KeyR', 'KeyC']) await page.keyboard.press(code);
++  expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
++  const url = await page.locator('#qm-art').evaluate(img => img.currentSrc);
++  const bytes = await (await page.request.get(url)).body();
++  expect(createHash('sha256').update(bytes).digest('hex')).toBe(original);
++  const actual = await shot(page, info, 'quadro-home');
++  const reference = await page.context().newPage();
++  try {
++    await reference.setViewportSize({ width: 1672, height: 941 });
++    await reference.setContent('<body style="margin:0"><img style="display:block" alt=""></body>');
++    await reference.locator('img').evaluate(async (img, src) => {
++      img.src = src;
++      await img.decode();
++    }, 'data:image/webp;base64,' + bytes.toString('base64'));
++    const expected = await reference.screenshot();
++    expect(actual.equals(expected), 'На исходной картинке не должно быть дополнительной графики').toBe(true);
++  } finally {
++    await reference.close();
++  }
++});
++
++test('Области нажатия следуют за рисунком при изменении размеров окна', async ({ page }) => {
++  const points = [
++    [390, 'btn-start'], [510, 'qm-controls-btn'], [634, 'qm-options-btn'],
++  ];
++  for (const [width, height] of [[2047, 1034], [1440, 900], [1280, 720], [1024, 640], [390, 844]]) {
++    await page.setViewportSize({ width, height });
++    const scale = Math.min(width / 1672, height / 941);
++    const left = (width - 1672 * scale) / 2;
++    const top = (height - 941 * scale) / 2;
++    const rect = await page.locator('#qm-art').boundingBox();
++    expect(Math.abs(rect.width - scale * 1672)).toBeLessThan(1);
++    expect(Math.abs(rect.height - scale * 941)).toBeLessThan(1);
++    for (const [y, id] of points) {
++      for (const x of [92, 345, 603]) {
++        const hit = await page.evaluate(([a, b]) => document.elementFromPoint(a, b)?.id,
++          [left + x * scale, top + y * scale]);
++        expect(hit).toBe(id);
++      }
++    }
++    await page.mouse.click(left + 345 * scale, top + 449 * scale);
++    await expect(page.locator('#qm-dialog')).toBeHidden();
++    await expect(page.locator('#qm-status')).toBeHidden();
++  }
++});
++
++test('Прямая реакция на подключение RC, инверсия и выход по Esc', async ({ page }, info) => {
++  await page.keyboard.press('Tab');
++  await expect(page.locator('#btn-start')).toBeFocused();
++  await page.keyboard.press('Tab');
++  await page.keyboard.press('Enter');
++  await expect(page.locator('#qm-controls')).toBeVisible();
++  await expect(page.locator('#qm-device')).toContainText('не подключён');
++  await page.evaluate(() => {
++    window.fakeRC = { id: 'TX16S · тест', connected: true, mapping: '',
++      axes: [1, 0, -1, 0, 1, 1], buttons: [] };
++  });
++  await expect(page.locator('#qm-device')).toContainText('TX16S');
++  await expect(page.locator('.qm-number').first()).toHaveText('100%');
++  await page.locator('#qm-inv-roll').check();
++  await expect(page.locator('.qm-number').first()).toHaveText('-100%');
++  await shot(page, info, 'quadro-controls');
++  await page.evaluate(() => { window.fakeRC = null; });
++  await expect(page.locator('#qm-device')).toContainText('не подключён');
++  await expect(page.locator('.qm-number').first()).toHaveText('—');
++  expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
++  await page.keyboard.press('Escape');
++  await expect(page.locator('#qm-dialog')).toBeHidden();
++  await expect(page.locator('#qm-controls-btn')).toBeFocused();
++  await page.reload();
++  await page.locator('#qm-controls-btn').click();
++  await expect(page.locator('#qm-inv-roll')).toBeChecked();
++  const stored = await page.evaluate(k => JSON.parse(localStorage.getItem(k)), key);
++  expect(stored.gamepadStandard.rollInvert).toBe(false);
++});
++
++test('Настройки игры сохраняются вместе со старым профилем без старта', async ({ page }, info) => {
++  await page.evaluate(k => localStorage.setItem(k, JSON.stringify({
++    gamepadRC: { pitchInvert: true }, rates: { yaw: { expo: 0.41 } },
++  })), key);
++  await page.reload();
++  await page.getByRole('button', { name: 'Настройки игры' }).click();
++  await page.locator('#qm-mode').selectOption('hover');
++  await page.locator('#qm-quality').selectOption('low');
++  await page.locator('#qm-audio').uncheck();
++  await page.locator('#qm-tilt').focus();
++  await page.keyboard.press('ArrowRight');
++  await shot(page, info, 'quadro-settings');
++  await page.locator('#qm-done').click();
++  await expect(page.locator('#qm-options-btn')).toBeFocused();
++  await page.reload();
++  await page.locator('#qm-options-btn').click();
++  await expect(page.locator('#qm-mode')).toHaveValue('hover');
++  await expect(page.locator('#qm-quality')).toHaveValue('low');
++  await expect(page.locator('#qm-tilt')).toHaveValue('26');
++  await expect(page.locator('#qm-audio')).not.toBeChecked();
++  const stored = await page.evaluate(k => JSON.parse(localStorage.getItem(k)), key);
++  expect(stored.rates.yaw.expo).toBe(0.41);
++  expect(stored.gamepadRC.pitchInvert).toBe(true);
++  await page.getByRole('button', { name: 'Закрыть' }).click();
++  expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
++});
++
++test('Если файл изображения недоступен, доступны текстовые кнопки', async ({ page }) => {
++  await page.route(/quadro-team[^/]*\.webp/, route => route.abort());
++  await page.reload();
++  await expect(page.locator('#qm-board')).toHaveClass(/qm-no-art/);
++  await expect(page.getByRole('button')).toHaveCount(3);
++  await page.locator('#qm-options-btn').click();
++  await expect(page.locator('#qm-options')).toBeVisible();
++});
+diff --git a/tests/browser/simulator.spec.js b/tests/browser/simulator.spec.js
+index efc8727..3776bf7 100644
+--- a/tests/browser/simulator.spec.js
++++ b/tests/browser/simulator.spec.js
+@@ -21,14 +21,18 @@ test.beforeEach(async ({ page }) => {
+       value: () => [null, window.testPad ?? null],
+     });
+   });
++  await page.addInitScript(() => {
++    window.audioStarts = 0;
++    const OriginalAudio = window.AudioContext;
++    window.AudioContext = class extends OriginalAudio {
++      constructor(...args) { super(...args); window.audioStarts++; }
++    };
++  });
+   await page.goto('/');
+-  await expect.poll(() => page.evaluate(() => (window.__sim?.quad.time ?? 0) > 0),
+-    { timeout: 60_000, message: 'Симулятор должен загрузиться и сделать шаг физики' }).toBe(true);
+-  await expect(page.locator('#view')).toBeVisible();
+-  expect(await page.evaluate(() => {
+-    const { renderer } = window.__sim.rendering;
+-    return renderer.info.render.frame > 0 && !renderer.getContext().isContextLost();
+-  })).toBe(true);
++  await expect(page.locator('#start-overlay')).toBeVisible();
++  await expect(page.locator('#view')).toBeHidden();
++  await page.locator('#qm-art').evaluate(img => img.decode());
++  expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
+ });
+ 
+ test.afterEach(async ({ page }) => {
+@@ -41,8 +45,20 @@ async function snapshot(page, info, name) {
+   info.attachments.push({ name, path, contentType: 'image/png' });
+ }
+ 
+-async function start(page) {
+-  await page.locator('#btn-start').click();
++async function start(page, repeat = false) {
++  if (repeat) {
++    await page.locator('#btn-start').evaluate(button => { button.click(); button.click(); });
++  } else {
++    await page.locator('#btn-start').click();
++  }
++  await expect.poll(() => page.evaluate(() => (window.__sim?.quad.time ?? 0) > 0),
++    { timeout: 60_000, message: 'Симулятор должен загрузиться и сделать шаг физики' }).toBe(true);
++  await expect(page.locator('#view')).toBeVisible();
++  expect(await page.evaluate(() => window.audioStarts)).toBe(1);
++  expect(await page.evaluate(() => {
++    const { renderer } = window.__sim.rendering;
++    return renderer.info.render.frame > 0 && !renderer.getContext().isContextLost();
++  })).toBe(true);
+   await expect(page.locator('#start-overlay')).toBeHidden();
+   await expect(page.locator('#hud')).toBeVisible();
+   await expect(page.locator('#osd-arm')).toHaveText('DISARMED');
+@@ -108,9 +124,9 @@ test('Имитация RC, инверсия, сохранение и возвр
+   await expect(page.locator('#input-device')).toContainText('keyboard');
+   await expect.poll(roll).toBe(0);
+   await page.reload();
++  await start(page, true);
+   await expect.poll(() => page.evaluate(() => window.__sim?.config.input.gamepadRC.rollInvert),
+     { timeout: 60_000 }).toBe(true);
+-  await start(page);
+   await page.keyboard.press('Escape');
+   await expect(page.locator('#inv-roll')).toBeChecked();
+ });

@@ -1,0 +1,52 @@
+{
+  "version": "2.0.0",
+  "options": { "cwd": "${workspaceFolder}" },
+  "tasks": [
+    {
+      "label": "FPV: OpenCode",
+      "type": "process",
+      "command": "opencode",
+      "presentation": { "panel": "dedicated", "focus": true, "reveal": "always" },
+      "problemMatcher": []
+    },
+    {
+      "label": "FPV: Dev",
+      "type": "process",
+      "command": "npm",
+      "args": ["run", "dev", "--", "--host", "localhost", "--port", "5173", "--strictPort"],
+      "presentation": { "panel": "dedicated" },
+      "problemMatcher": []
+    },
+    {
+      "label": "FPV: Build",
+      "type": "process",
+      "command": "npm",
+      "args": ["run", "build"],
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "FPV: Unit",
+      "type": "process",
+      "command": "npm",
+      "args": ["test"],
+      "problemMatcher": []
+    },
+    {
+      "label": "FPV: QA",
+      "type": "process",
+      "command": "npm",
+      "args": ["run", "qa"],
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "FPV: Report",
+      "type": "process",
+      "command": "npm",
+      "args": ["run", "qa:report"],
+      "presentation": { "panel": "dedicated" },
+      "problemMatcher": []
+    }
+  ]
+}

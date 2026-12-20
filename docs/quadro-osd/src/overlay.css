@@ -1,0 +1,47 @@
+#hud.qosd-replaced{display:none!important}
+#qosd-flight{pointer-events:none;position:fixed;inset:0;overflow:hidden;user-select:none;container-type:size}
+.qosd-layer{position:absolute;inset:0;margin:auto;container-type:size;user-select:none;width:100%;height:100%;overflow:hidden;--size:2.8cqw;pointer-events:none}
+#qosd-flight[data-aspect=classic] .qosd-layer{width:min(100vw,133.33333vh);height:min(75vw,100vh)}
+#qosd-flight[data-aspect=wide] .qosd-layer{width:min(100vw,177.77778vh);height:min(56.25vw,100vh)}
+.qosd-item{
+  position:absolute;display:inline-flex;align-items:center;justify-content:center;gap:.26em;
+  left:clamp(var(--hw,0px),var(--x),calc(100% - var(--hw,0px)));top:clamp(var(--hh,0px),var(--y),calc(100% - var(--hh,0px)));
+  transform:translate(-50%,-50%);white-space:nowrap;line-height:1.04;letter-spacing:.015em;
+  color:#fff;font:900 min(var(--size),5.5cqh)/1.12 "Courier New",monospace;font-variant-numeric:tabular-nums;
+  text-shadow:0 .06em .02em #000,0 0 .11em #000; -webkit-text-stroke:.13em #0d1119;paint-order:stroke fill;
+  border:.08em solid transparent;border-radius:.16em;padding:.135em;
+}
+.qosd-layer[data-font=digital] .qosd-item{font-family:Consolas,"Lucida Console",monospace;letter-spacing:.055em;font-weight:600}
+.qosd-layer[data-font=sport] .qosd-item{font-family:system-ui,sans-serif;font-style:italic;letter-spacing:.005em;font-weight:900}
+.qosd-item[hidden]{display:none}
+.qosd-item b{font-size:.77em}
+.qosd-item svg{width:1.05em;height:1.05em;stroke:currentColor;fill:none;stroke-width:2.65;stroke-linecap:round;stroke-linejoin:round;overflow:visible;filter:drop-shadow(.06em .06em .035em #000) drop-shadow(-.045em -.045em .035em #000)}
+.qosd-item[data-field=throttle] svg{stroke-width:3.2}
+.qosd-item[data-field=pilot]{letter-spacing:.095em}
+.qosd-item[data-field=cross]{z-index:1;gap:0}
+.qosd-item[data-field=cross] svg{width:1.58em;height:1.58em;stroke-width:1.85}
+.qosd-item[data-field=horizon]{gap:0}
+.qosd-item[data-field=horizon] svg{width:8em;height:1.2em;stroke-width:1.65}
+.qosd-item[data-field=warning]{z-index:2}
+.qosd-item.qosd-alert{color:#ffdc43}
+.qosd-item.qosd-alert[data-field=warning]{background:#bb0018ef;color:#fff;padding-inline:.38em}
+
+/* The map editor keeps its own navigation and race timing outside the OSD.
+   Leave the top and bottom utility rows usable, including on short screens. */
+#flying.qosd-replaced :is(#speed,#alt,#reticle){display:none}
+#flying.qosd-replaced #qosd-flight{position:absolute;inset:clamp(52px,7vh,68px) 0;text-shadow:none}
+#flying.qosd-replaced:has(#raceHud:not([hidden])) #qosd-flight{inset-block:clamp(94px,14vh,117px)}
+#flying #qosd-flight[data-aspect=classic] .qosd-layer{width:min(100cqw,133.33333cqh);height:min(75cqw,100cqh)}
+#flying #qosd-flight[data-aspect=wide] .qosd-layer{width:min(100cqw,177.77778cqh);height:min(56.25cqw,100cqh)}
+#flying.qosd-replaced #raceHud{top:65px}
+#flying.qosd-replaced #raceEvent{margin-top:3px}
+#flying.qosd-replaced #raceTarget,#flying.qosd-replaced #raceTime{font-size:16px;padding:6px 12px}
+#flying.qosd-replaced #controls{font-size:clamp(11px,1.3vw,14px);bottom:6px}
+/* A checkpoint split beside the stopwatch leaves the pilot name readable. */
+@media(min-width:740px){
+ #flying.qosd-replaced #raceEvent{position:absolute;left:calc(100% + 6px);top:0;margin:0;white-space:nowrap}
+}
+@media(max-width:739px){
+ #flying.qosd-replaced #raceHud{top:53px}
+ #flying.qosd-replaced #raceEvent{font-size:12px;padding:3px 6px;margin-top:1px;white-space:nowrap}
+}

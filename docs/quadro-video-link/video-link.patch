@@ -1,0 +1,2190 @@
+diff --git a/docs/cycles/008-video-link.md b/docs/cycles/008-video-link.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..b723eab99dedca990f33fb40eb16f2cf6d670272
+--- /dev/null
++++ b/docs/cycles/008-video-link.md
+@@ -0,0 +1,42 @@
++# 008 · Видеосистема дрона в FPV
++
++## Plan
++
++При смене дрона в ангаре пилот видит его видеосистему и получает соответствующие картинку и OSD. Для сравнения выбрать на «Спринте» одну точку и два аппарата класса 200 мм. Проверить и свободный полёт, и старт гонки. Профиль управления остаётся в Betaflight SITL.
++
++## Build
++
++Раньше все аппараты использовали PAL. Теперь src/betaflight/videoProfile.js выбирает одну пару настроек для ангара, рендера, приёмника и локального моста.
++
++| Модель | Вид в FPV | Сетка FC | Ячейка шрифта |
++| --- | --- | --- | --- |
++| TYPE-R, Соловей | PAL, до 720×576, 50 полей/с | 30×16 | 12×18 |
++| VOID, VADER, PYRO, MOTH26 | HDZero, 1280×720, цель 60 Гц | 53×20 | 24×36 |
++
++- PAL пропускает картинку и символы через общую задержку и помехи. При выпадении отдельного поля остаётся предыдущее. Срыв синхронизации вызывает прокрутку и снег.
++- HD использует оценку отношения сигнал/шум видеоканала OFS. При слабом сигнале появляются группы повреждённых пикселей. После потери захвата темнеет весь экран очков, включая OSD. Для восстановления нужен устойчивый сигнал. Очередь показа составляет один такт. Это модель поведения приёмника. Реальное время на экране зависит от частоты отрисовки, нагрузки и дисплея.
++- В обоих профилях учитывается сильнейшее дополнительное отражение от близкой вертикальной грани из геометрии уровня. Это приближение с одним отражением без проверки третьей преграды на отражённом пути. Эффекты не пишут в канал управления, моторы, таймер гонки или PID. Меню и внешние камеры сохраняют исходный вид.
++- На HD оригинальный экран выдаёт FC через MSP DisplayPort. При первом запуске для знакомого PAL-профиля мост копирует данные в отдельное хранилище HD и меняет стандартные позиции с проверкой после перезапуска FC. Пользовательские позиции сохраняются в имеющихся координатах. Неизвестный исходный профиль и неподдерживаемая сетка требуют диагностики. Не удалять EEPROM для устранения ошибки.
++- Локальный шрифт Sneaky FPV Default загружается по отдельной команде из [библиотеки BTFL](https://github.com/hd-zero/hdzero-osd-font-library/tree/main/BTFL). При отсутствии или неподходящем формате файла используется QUADRO HD. Работающий FPV не обращается к GitHub.
++
++### Подтверждение ARM при медленном рендеринге
++
++На старте с балкона клиент мог отменить ARM, обрабатывая задержанные состояния FC, сформированные до нажатия P. В обновлённом мосте tools/betaflight/arm-window.mjs проверяет окно 1,2 с по времени новых состояний FC сразу после отправки команды. Повторный высокий CH5 не продлевает ожидание. Сообщение об отказе привязано к номеру запроса, после отказа требуется низкий уровень. Решение о запуске моторов остаётся за прошивкой. Таймаут отсутствия ввода 1,5 с и аварийная реакция на потерю пульта сохранены. Старый мост без подтверждения использует прежний таймаут клиента.
++
++## Test
++
++| Проверка | Ожидаемый результат |
++| --- | --- |
++| npm test, npm run build | Исправны декодер BMP, шрифты, профили, очередь и пауза. Обе точки входа Vite собираются |
++| npm run bf:doctor | Реальный FC, сохранение настроек и проверка переноса на временном профиле |
++| node tests/video-link/verify.mjs | TYPE-R и VOID проходят хороший сигнал, потерю и восстановление с ARM и активным ELRS |
++| npm run qa | В Chromium доступны оба профиля, смена камеры C, пауза, R и приглашение в гонку. Артефакты в qa-artifacts/run-*/cases |
++| Mac M3 | Проверить на родном разрешении старт на «Савке» и в «Лужниках», ARM через P и пульт, читаемость по углам, плавность и возврат из паузы |
++
++## Review
++
++Проверять в изолированных профилях. Сверить байты старого EEPROM, сохранённый PID и положение изменённого элемента. В браузере сверить data-video, data-grid, data-font и data-signal на #bf-osd. Отдельно проверить скрытие OSD на внешних камерах. Удержание последнего поля допустимо при одиночном пропуске PAL. При полной потере сигнала исключить показ чистой сцены.
++
++## Report
++
++Проверка разработки выполнена на Linux с локальными Betaflight SITL, OFS и Chromium. Проверены кадры с HD OSD и переходы видеоканала с сохранением управления. Первые проверки в «Лужниках» выявили чувствительность взлёта к загрузке программного WebGL. Версия для Mac, аппаратный пульт и достижимый FPS на M3 остаются PENDING. Сохранить результат местного прогона отдельно от файлов установщика. Модель имитирует изображение и реакцию очков, без аппаратного кодека HDZero и калибровки под конкретные антенны.
+diff --git a/src/betaflight/.gitignore b/src/betaflight/.gitignore
+new file mode 100644
+index 0000000000000000000000000000000000000000..65c75039a50d57e3445ac1211f382d053019552f
+--- /dev/null
++++ b/src/betaflight/.gitignore
+@@ -0,0 +1 @@
++/BTFL_000.bmp
+diff --git a/src/betaflight/echo.js b/src/betaflight/echo.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..eff8e9eaeb239fa2883f39ec7e2b9a0b0c1c08cb
+--- /dev/null
++++ b/src/betaflight/echo.js
+@@ -0,0 +1,98 @@
++// OFS already models penetration, ground bounce and stochastic fading. Add
++// only one nearby specular facade ray. All lengths are in Three world metres.
++const RANGE = 12, CELL = 16;
++const NONE = Object.freeze({ fadeDb: 0, echo: 0 });
++const cell = x => Math.floor(x / CELL);
++const point = p => Number.isFinite(p?.x) && Number.isFinite(p.y) && Number.isFinite(p.z);
++
++// Index the outward strip next to each finite face. Slice long diagonal
++// walls so their bounding boxes don't occupy a whole neighbourhood.
++function indexFace(grid, box, nx, nz, depth, half) {
++  if (half < 3) return;
++  const x = box.x + depth * nx, z = box.z + depth * nz;
++  const face = { x, z, nx, nz, half, y: box.y, hy: box.hy };
++  // The drone can be just past the end while its reflection still hits.
++  const reach = half + RANGE;
++  const count = Math.ceil(2 * reach / CELL);
++  const step = reach / count;
++  const rx = Math.abs(nx) * RANGE / 2 + Math.abs(nz) * step;
++  const rz = Math.abs(nz) * RANGE / 2 + Math.abs(nx) * step;
++  for (let i = 0; i < count; i++) {
++    const along = (2 * i + 1) * step - reach;
++    const cx = x + nx * RANGE / 2 - nz * along;
++    const cz = z + nz * RANGE / 2 + nx * along;
++    for (let a = cell(cx - rx); a <= cell(cx + rx); a++) {
++      for (let b = cell(cz - rz); b <= cell(cz + rz); b++) {
++        const key = a + ',' + b;
++        const bucket = grid.get(key);
++        if (!bucket) grid.set(key, [face]);
++        else if (bucket.at(-1) !== face) bucket.push(face);
++      }
++    }
++  }
++}
++
++export class FacadeEcho {
++  constructor(colliders = []) {
++    this.grid = new Map();
++    for (const box of colliders ?? []) {
++      if (!point(box) || !(box.hy >= 1.5 && box.hx > 0 && box.hz > 0)) continue;
++      // Same coordinate bounds as the world sent to OFS.
++      if (Math.max(Math.abs(box.x), Math.abs(box.z), box.hx, box.hy, box.hz) > 5000) continue;
++      const yaw = box.yaw ?? 0;
++      if (!Number.isFinite(yaw) || Math.max(box.hx, box.hz) < 3) continue;
++      const c = Math.cos(yaw), s = Math.sin(yaw);
++      for (const sign of [-1, 1]) {
++        indexFace(this.grid, box, sign * c, -sign * s, box.hx, box.hz);
++        indexFace(this.grid, box, sign * s, sign * c, box.hz, box.hx);
++      }
++    }
++  }
++
++  reset(spawn) {
++    const pilot = { x: spawn?.x, y: (spawn?.ground ?? 0) + 1.7, z: spawn?.z };
++    this.pilot = point(pilot) ? pilot : null;
++  }
++
++  sample(pos, freqMhz) {
++    const pilot = this.pilot;
++    if (!pilot || !point(pos) || !Number.isFinite(freqMhz) || freqMhz <= 0) return NONE;
++    const faces = this.grid.get(cell(pos.x) + ',' + cell(pos.z));
++    if (!faces) return NONE;
++    const dx = pilot.x - pos.x, dy = pilot.y - pos.y, dz = pilot.z - pos.z;
++    const direct = Math.hypot(dx, dy, dz);
++    if (direct < .01) return NONE;
++    let echo = 0, extra = 0;
++    for (const f of faces) {
++      const x = pos.x - f.x, z = pos.z - f.z;
++      const a = x * f.nx + z * f.nz;
++      if (a <= 0 || a >= RANGE) continue;
++      const b = (pilot.x - f.x) * f.nx + (pilot.z - f.z) * f.nz;
++      if (b <= 0) continue;
++      // Intersect the line from the mirrored drone to the pilot with
++      // the wall. Only a hit inside the actual width and height counts.
++      const t = a / (a + b);
++      const u = (z + t * dz) * f.nx - (x + t * dx) * f.nz;
++      const edge = Math.min(f.half - Math.abs(u), f.hy - Math.abs(pos.y + t * dy - f.y));
++      if (edge <= 0) continue;
++      const reflected = Math.sqrt(direct * direct + 4 * a * b);
++      const near = 1 - t * reflected / RANGE;
++      if (near <= 0) continue;
++      // Estimated envelope, tapered over the last metre at each edge.
++      // Take the strongest ray once even where collision strips overlap.
++      const weight = near * Math.min(1, edge) * direct / reflected;
++      if (weight > echo) {
++        echo = weight;
++        extra = 4 * a * b / (reflected + direct);
++      }
++    }
++    if (!echo) return NONE;
++    // Phase inversion on reflection. PAL ghost strength follows the
++    // envelope even at constructive phases. A 0.29 amplitude caps the
++    // additional loss below 3 dB and constructive gain is ignored.
++    const phase = 2 * Math.PI * extra * freqMhz / 299.792458;
++    const r = .29 * echo;
++    const fadeDb = Math.max(0, -10 * Math.log10(1 + r * r - 2 * r * Math.cos(phase)));
++    return { fadeDb, echo };
++  }
++}
+diff --git a/src/betaflight/flight.js b/src/betaflight/flight.js
+index 7d54c4e6b829670078dfab78b581e860cc4a459d..5c52e12f9844a52e81ddc1e34f6345c2f4d98d3c 100644
+--- a/src/betaflight/flight.js
++++ b/src/betaflight/flight.js
+@@ -25,7 +25,7 @@ export class FlightLink {
+     quad.mode = quad.mode === 'acro' ? 'acro' : 'angle';
+     this.radio = new Radio(quad);
+     this.gen = 0;
+-    this.osd = new FirmwareOsd();
++    this.osd = new FirmwareOsd(drone, world.colliders);
+     this.banner = document.createElement('span');
+     this.banner.id = 'bf-status';
+     this.banner.style.cssText = 'position:fixed;left:2vw;top:11.5%;z-index:4;border-radius:4px;' +
+@@ -86,7 +86,7 @@ export class FlightLink {
+     input.keyboard.throttle = 0;
+     input.keyboard.keys.clear();
+     input._rcArmPending = false;
+-    this.osd.reset();
++    this.osd.reset(spawn);
+     if (this.error) return;
+     this.banner.textContent = 'SITL · '+label('wait');
+     // The scene is static for this socket. On reset send only the new pad
+@@ -117,15 +117,19 @@ export class FlightLink {
+         reset() { this.fraction = 1; this.usedMah = 0; },
+       };
+       quad.battery.reset();
++      radio.bridgeConfirmsArm = value.bridgeConfirmsArm === true;
+       radio.ready = this.ready = true;
+       this.state = value.state;
+       applySample(quad,this.state,this.basis,0);
++      this.osd.sample(this.state, quad.pos);
+     } else if (type === 'osd') this.osd.receive(value);
+     else if (type === 'lost') radio.disarm();
++    else if (type === 'armRejected' && value === radio.armId) radio.disarm();
+     else if (type === 'event') {
+       if (value.kind === 13 && (this.state?.collisionSpeedMps ?? 0) > 2) quad.justCrashed = true;
+       if (value.kind === 2) {
+         this.restarting = value.timeS + 4.5;
++        this.osd.reset();
+         radio.disarm();
+       }
+     } else if (type === 'state' && this.ready && value.timeS === this.state.timeS && !value.running && !quad.crashed) {
+@@ -136,6 +140,7 @@ export class FlightLink {
+       this.advancedAt = performance.now();
+       this.state = value;
+       applySample(quad,value,this.basis,dt);
++      this.osd.sample(value, quad.pos);
+       if (this.world.outside?.(quad.pos)) {
+         quad.crashed = quad.justCrashed = true;
+         quad.armed = false;
+@@ -153,7 +158,7 @@ export class FlightLink {
+     if (!this.ready || this.config) return;
+     this.paused = true;
+     this.advancedAt = null;
+-    this.send({type:'control',paused:true,loss:this.radio.lost,arm:this.radio.armed,
++    this.send({type:'control',paused:true,loss:this.radio.lost,arm:this.radio.armed,armId:this.radio.armId,
+       angle:this.quad.mode === 'angle',roll:0,pitch:0,yaw:0,throttle:0});
+   }
+ 
+diff --git a/src/betaflight/hdFont.js b/src/betaflight/hdFont.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..cc0de48582cc4fe198b7701607e4f12ecacc9b48
+--- /dev/null
++++ b/src/betaflight/hdFont.js
+@@ -0,0 +1,161 @@
++// QUADRO HD. Two 16x16 pages of 24x36 cells, in Betaflight DisplayPort order.
++// Optional user font: https://github.com/hd-zero/hdzero-osd-font-library/tree/main/BTFL
++// No remote requests or dependency on machine-installed fonts.
++const W = 384, H = 1152, CW = 24, CH = 36;
++const xOf = n => (n & 15) * CW;
++const yOf = n => (n >> 4) * CH;
++
++// Windows BITMAPINFOHEADER, BI_RGB. Normalise both the dense sheet and the
++// sheet with a 6-pixel border round the grid and 6 pixels between cells.
++export function decodeBtfl(bytes) {
++  function check(valid) {
++    if (!valid) throw new Error('Expected BTFL BMP v3 24-bit RGB, 384×1152 or 486×1350');
++  }
++  check(bytes instanceof Uint8Array && bytes.length >= 54 && bytes.length <= 2048000);
++  const d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
++  const u16 = i => d.getUint16(i, true), u32 = i => d.getUint32(i, true);
++  const width = u32(18), signedH = d.getInt32(22, true), height = Math.abs(signedH);
++  const start = u32(10), stride = (width * 3 + 3) & ~3;
++  const gap = width === W ? 0 : 6;
++  check(u16(0) === 0x4d42 && u32(14) === 40 && u16(26) === 1 && u16(28) === 24 && u32(30) === 0);
++  check(width === W + gap * 17 && height === H + gap * 33);
++  check(start >= 54 && start + stride * height <= bytes.length);
++  const rgba = new Uint8ClampedArray(W * H * 4);
++  for (let glyph = 0; glyph < 512; glyph++) {
++    const x = xOf(glyph), y = yOf(glyph);
++    const sx = x + ((glyph & 15) + 1) * gap, sy = y + ((glyph >> 4) + 1) * gap;
++    let visible = false;
++    for (let v = 0; v < CH; v++) {
++      let p = start + (signedH < 0 ? sy + v : height - 1 - sy - v) * stride + sx * 3;
++      let i = ((y + v) * W + x) * 4;
++      for (let u = 0; u < CW; u++, p += 3, i += 4) {
++        const b = bytes[p], g = bytes[p + 1], r = bytes[p + 2];
++        if (r === 127 && g === 127 && b === 127) continue;
++        visible = true;
++        rgba[i] = r;
++        rgba[i + 1] = g;
++        rgba[i + 2] = b;
++        rgba[i + 3] = 255;
++      }
++    }
++    // Some fonts include a blank second page. Keep warnings legible.
++    if (glyph >= 256 && !visible) {
++      for (let v = 0; v < CH; v++) {
++        const dst = ((y + v) * W + x) * 4, src = dst - W * H * 2;
++        rgba.copyWithin(dst, src, src + CW * 4);
++      }
++    }
++  }
++  return rgba;
++}
++
++// A compact single-stroke race face. Coordinates are local to the 12x18
++// cap box inside each HD cell. The two weights keep their own dark outline.
++const strokes = {
++  0:'M3 0H9L12 3V15L9 18H3L0 15V3ZM4 12L8 6',
++  1:'M1 4L6 0V18M1 18H11',
++  2:'M0 3L3 0H9L12 3V7L0 16V18H12',
++  3:'M0 2L2 0H9L12 3V6L9 9H5M9 9L12 12V15L9 18H2L0 16',
++  4:'M9 18V0H8L0 11V12H12',
++  5:'M12 0H0V8H9L12 11V15L9 18H2L0 16',
++  6:'M11 1L9 0H4L0 5V15L3 18H9L12 15V11L9 8H1',
++  7:'M0 2V0H12V2L4 18',
++  8:'M3 0H9L12 3V6L9 9H3L0 6V3ZM3 9L0 12V15L3 18H9L12 15V12L9 9',
++  9:'M1 17L3 18H8L12 13V3L9 0H3L0 3V7L3 10H11',
++  A:'M0 18V13L5 0H7L12 13V18M1 12H11',
++  B:'M0 0H9L12 3V6L9 9H0M9 9L12 12V15L9 18H0V0',
++  C:'M12 3L9 0H3L0 3V15L3 18H9L12 15',
++  D:'M0 0H8L12 4V14L8 18H0Z',
++  E:'M12 0H0V18H12M0 9H9', F:'M12 0H0V18M0 9H9',
++  G:'M12 3L9 0H3L0 3V15L3 18H10L12 16V10H7',
++  H:'M0 0V18M12 0V18M0 9H12', I:'M1 0H11M6 0V18M1 18H11',
++  J:'M5 0H12V15L9 18H3L0 15V13', K:'M0 0V18M12 0L0 12M5 7L12 18',
++  L:'M0 0V18H12', M:'M0 18V0L6 10L12 0V18', N:'M0 18V0L12 18V0',
++  O:'M3 0H9L12 3V15L9 18H3L0 15V3Z', P:'M0 18V0H9L12 3V7L9 10H0',
++  Q:'M3 0H9L12 3V15L9 18H3L0 15V3ZM7 13L13 19',
++  R:'M0 18V0H9L12 3V7L9 10H0M6 10L12 18',
++  S:'M12 2L10 0H3L0 3V6L3 9H9L12 12V15L9 18H2L0 16',
++  T:'M0 0H12M6 0V18', U:'M0 0V15L3 18H9L12 15V0',
++  V:'M0 0V3L5 18H7L12 3V0', W:'M0 0V18L6 10L12 18V0',
++  X:'M0 0L12 18M12 0L0 18', Y:'M0 0L6 9L12 0M6 9V18',
++  Z:'M0 0H12V2L0 16V18H12',
++  '.':'M6 17V18', ':':'M6 5V6M6 15V16', ';':'M6 5V6M6 15L4 19',
++  ',':'M6 16L4 20', '!':'M6 0V11M6 17V18', '?':'M0 3L3 0H9L12 3V6L6 11V12M6 17V18',
++  '-':'M0 10H12', '+':'M0 10H12M6 4V16', '=':'M0 6H12M0 13H12',
++  '/':'M0 18L12 0', '_':'M0 18H12', '(':'M9 0L4 5V13L9 18', ')':'M3 0L8 5V13L3 18',
++  '[':'M10 0H3V18H10', ']':'M2 0H9V18H2', '<':'M10 0L1 9L10 18', '>':'M2 0L11 9L2 18',
++};
++
++function builtin(ctx, image) {
++  // Retain every other OFS icon in its native slot, including horizon tiles.
++  ctx.imageSmoothingEnabled = false;
++  ctx.drawImage(image, 0, 0, W, H);
++  for (let page = 0; page < 2; page++) {
++    const pen = page ? 4 : 3;
++    function glyph(code, commands, stroke = pen) {
++      const n = code + page * 256;
++      const path = new Path2D(commands);
++      ctx.save();
++      ctx.translate(xOf(n), yOf(n));
++      ctx.clearRect(0, 0, CW, CH);
++      ctx.translate(6, 9);
++      ctx.lineJoin = ctx.lineCap = 'round';
++      ctx.lineWidth = stroke + 3.5;
++      ctx.strokeStyle = '#080b10';
++      ctx.stroke(path);
++      ctx.lineWidth = stroke;
++      ctx.strokeStyle = 'white';
++      ctx.stroke(path);
++      ctx.restore();
++    }
++    for (const [ch, path] of Object.entries(strokes)) glyph(ch.charCodeAt(0), path);
++    glyph(6, 'M1 5L6 17L11 5', pen - .5); // V
++    glyph(7, 'M-3 7V0H5V7M1 0V7M8 7L10 -1H12L15 7M9 4H14M3 10V20M3 14H9V20', 2); // mAh
++    glyph(12, 'M0 17V8H10L12 10V17M6 8V17', pen - .5); // m
++    glyph(123, 'M-1 -3V4H4M7 -3H13V4H7ZM11 2L14 5M-1 20V18M4 20V15M9 20V12M14 20V9', pen - .75); // LQ
++    glyph(127, 'M6 12V0M0 6L6 0L12 6M-1 18H13'); // altitude
++    for (let n = 0; n < 7; n++) {
++      let battery = 'M-1 -1H13V21H-1ZM4 -4H8';
++      for (let i = n; i < 6; i++) battery += 'M2 ' + (2 + 3.2 * i) + 'H10';
++      glyph(144 + n, battery, pen - .5);
++    }
++    glyph(154, 'M1 17L5 5H7L11 17M3 13H9', pen - .5); // A
++    glyph(155, 'M5 -1H7M6 1A9 9 0 1 1 5.99 1ZM6 5V10L10 12', pen - .5);
++  }
++}
++
++function custom() {
++  // Vite includes the optional asset in both dev and production. Plain Node
++  // (standalone decoder and tests) doesn't transform import.meta.glob.
++  if (!import.meta.env) return;
++  const files = import.meta.glob('./BTFL_000.bmp', { eager: true, query: '?url&inline', import: 'default' });
++  const url = files['./BTFL_000.bmp'];
++  if (!url) return;
++  if (url.length > 2800000 || !url.startsWith('data:') || !url.includes(';base64,')) {
++    throw new Error('Invalid inline BTFL resource');
++  }
++  const raw = atob(url.slice(url.indexOf(',') + 1));
++  const bytes = new Uint8Array(raw.length);
++  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
++  return decodeBtfl(bytes);
++}
++
++export function hdAtlas(image) {
++  const canvas = document.createElement('canvas');
++  canvas.width = W;
++  canvas.height = H;
++  const ctx = canvas.getContext('2d');
++  try {
++    const pixels = custom();
++    if (pixels) {
++      ctx.putImageData(new ImageData(pixels, W, H), 0, 0);
++      canvas.dataset.font = 'BTFL_000';
++      return canvas;
++    }
++  } catch (e) {
++    console.warn('[QUADRO] BTFL_000.bmp — using built-in HD font:', e.message);
++  }
++  builtin(ctx, image);
++  canvas.dataset.font = 'QUADRO HD';
++  return canvas;
++}
+diff --git a/src/betaflight/help.js b/src/betaflight/help.js
+index 455bcf887cf7b097fab52fc8ec1a99187e1bb1b3..2045e16df5dafbc84d696625b5d4180250d79893 100644
+--- a/src/betaflight/help.js
++++ b/src/betaflight/help.js
+@@ -2,13 +2,13 @@ import './help.css';
+ 
+ const copy = {
+   ru: ['Выберите дрон, начните свободный полёт и дождитесь готовности Betaflight. Оставьте моторы выключенными и нажмите B.',
+-    'В Betaflight Configurator подключитесь по локальному адресу, который показан в игре. Выберите OSD, PID или Rates и сохраните настройки.',
++    'В Betaflight Configurator подключитесь по локальному адресу, который показан в игре. Выберите OSD, PID или Rates и сохраните настройки. Формат OSD оставьте PAL для аналога и HD для HDZero.',
+     'Отключите Configurator и снова нажмите B для возврата к полёту.', 'Закрыть'],
+   be: ['Выберыце дрон, пачніце свабодны палёт і дачакайцеся гатоўнасці Betaflight. Пакіньце маторы выключанымі і націсніце B.',
+-    'У Betaflight Configurator падключыцеся па лакальным адрасе, які паказаны ў гульні. Выберыце OSD, PID або Rates і захавайце налады.',
++    'У Betaflight Configurator падключыцеся па лакальным адрасе, які паказаны ў гульні. Выберыце OSD, PID або Rates і захавайце налады. Пакіньце фармат OSD PAL для аналага і HD для HDZero.',
+     'Адключыце Configurator і зноў націсніце B, каб вярнуцца да палёту.', 'Закрыць'],
+   en: ['Select your drone, start free flight and wait for Betaflight to be ready. Keep the motors disarmed and press B.',
+-    'Connect Betaflight Configurator to the local address displayed in the game. Choose OSD, PID or Rates and save the settings.',
++    'Connect Betaflight Configurator to the local address displayed in the game. Choose OSD, PID or Rates and save the settings. Keep the OSD format on PAL for analog and HD for HDZero.',
+     'Disconnect Configurator and press B again to return to flight.', 'Close'],
+ };
+ 
+diff --git a/src/betaflight/osd.js b/src/betaflight/osd.js
+index f98f4e4d449e78bd2aebc78a15bd88d0b3dee66b..095452c177d5608e44c7c20bc1225636f3e1c32c 100644
+--- a/src/betaflight/osd.js
++++ b/src/betaflight/osd.js
+@@ -1,3 +1,8 @@
++import { videoProfile } from './videoProfile.js';
++import { hdAtlas } from './hdFont.js';
++import { DigitalReceiver, drawDigital, hdPatterns } from './videoReceiver.js';
++import { FacadeEcho } from './echo.js';
++
+ // OFS v18 OsdFrame is a complete, committed MSP DisplayPort screen. The
+ // radio telemetry, Classic OSD and menus do not supply any of these cells.
+ const CELL_W = 12, CELL_H = 18, PAGE_H = 16 * CELL_H;
+@@ -14,8 +19,8 @@ export function displayCell(packed, timeS) {
+     v: (ch >> 4) * CELL_H + (severity ? PAGE_H : 0) };
+ }
+ 
+-function sysText(sys, state) {
+-  const lag = state.video?.latencyMs, lq = state.radio?.lqPct;
++function sysText(sys, state, hd) {
++  const lag = hd ? Math.round(1000 / 60) : state.video?.latencyMs, lq = state.radio?.lqPct;
+   let value = '--';
+   if (sys === 4 && Number.isFinite(lag)) value = lag + 'ms';
+   if (sys === 6 && Number.isFinite(lq)) value = Math.round(lq) + '%';
+@@ -47,7 +52,8 @@ function tint(image, rgb) {
+   return result;
+ }
+ 
+-export function paintGrid(ctx, frame, state, atlas) {
++export function paintGrid(ctx, frame, state, atlas, hd = false) {
++  const scale = hd ? 2 : 1;
+   if (!frame?.present) return;
+   const { rows, cols, cells } = frame;
+   if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows < 1 || cols < 1 ||
+@@ -66,10 +72,10 @@ export function paintGrid(ctx, frame, state, atlas) {
+     const x = Math.round((i % cols) * w), y = Math.round(Math.floor(i / cols) * h);
+     const image = atlas[severity];
+     if (image && !sys) {
+-      ctx.drawImage(image, u, v, CELL_W, CELL_H, x, y,
++      ctx.drawImage(image, u * scale, v * scale, CELL_W * scale, CELL_H * scale, x, y,
+         Math.round((i % cols + 1) * w) - x, Math.round((Math.floor(i / cols) + 1) * h) - y);
+     } else {
+-      const text = sys ? sysText(sys, state) : (ch >= 33 && ch <= 126 ? String.fromCharCode(ch) : '·');
++      const text = sys ? sysText(sys, state, hd) : (ch >= 33 && ch <= 126 ? String.fromCharCode(ch) : '·');
+       ctx.fillStyle = COLORS[severity];
+       ctx.strokeText(text, x, y + h / 2, w * text.length);
+       ctx.fillText(text, x, y + h / 2, w * text.length);
+@@ -78,6 +84,14 @@ export function paintGrid(ctx, frame, state, atlas) {
+   ctx.restore();
+ }
+ 
++function scanTile() {
++  const tile = surface(2, 2);
++  const ctx = tile.getContext('2d');
++  ctx.fillStyle = '#0000000a';
++  ctx.fillRect(0, 0, 2, 1);
++  return tile;
++}
++
+ function grainTile() {
+   const tile = surface(384, 256);
+   const ctx = tile.getContext('2d');
+@@ -94,9 +108,9 @@ function grainTile() {
+ 
+ // The picture and glyphs pass through the same receiver. An invalid field
+ // leaves the earlier image intact. Sync loss can still deliver rolling snow.
+-function transmit(ctx, source, video, k, grain) {
++function transmit(ctx, source, video, k, grain, echo = 0, weave) {
+   const { width: w, height: h } = source;
+-  const v = video?.present ? video : {};
++  const v = video?.present ? video : { sync:3, noise:1 };
+   ctx.save();
+   if (v.sync === 3) {
+     const roll = Math.floor((k * .013 % 1) * h);
+@@ -112,14 +126,38 @@ function transmit(ctx, source, video, k, grain) {
+       }
+     }
+   }
+-  const noise = clamp01(v.noise);
++  // The same ghost and line errors affect the broadcast glyphs and picture.
++  const noise = clamp01((v.noise || 0) + echo * .11 + (v.sync === 3 ? .85 : 0));
++  if (v.sync !== 3 && (echo > .015 || noise > .14)) {
++    ctx.globalAlpha = Math.min(.38, echo * .29 + noise * .18);
++    ctx.drawImage(source, Math.round(3 + 9 * echo + 4 * noise), 0);
++    ctx.globalAlpha = 1;
++  }
++  if (v.sync !== 3 && (noise > .24 || echo > .32)) {
++    const n = Math.ceil(5 * noise + 2 * echo);
++    for (let i = 0; i < n; i++) {
++      const row = Math.imul(k + i * 87, 0x9e3779b1) >>> 0;
++      const y = Math.floor((row >>> 16) / 65536 * h);
++      const slice = Math.min(h - y, 2 + (row & 15));
++      const dx = Math.round(((row >>> 8 & 255) / 127 - 1) * (noise * 18 + echo * 4));
++      ctx.drawImage(source, 0, y, w, slice, dx, y, w, slice);
++    }
++  }
+   if (noise > 0) {
+     ctx.translate(-((k * 73) % 384), -((k * 109) % 256));
+-    ctx.globalAlpha = noise * (.38 + .62 * noise);
++    ctx.globalAlpha = v.sync === 3 ? Math.max(.84, noise) : noise * (.48 + .52 * noise);
+     ctx.fillStyle = grain;
+     ctx.fillRect(0, 0, w + 384, h + 256);
+   }
+   ctx.restore();
++  // A faint PAL line weave. Use one tiled draw for the entire field.
++  if (weave && w > 240 && v.sync !== 3) {
++    ctx.save();
++    ctx.translate(0, -(k & 1));
++    ctx.fillStyle = weave;
++    ctx.fillRect(0, 0, w, h + 1);
++    ctx.restore();
++  }
+   const count = Math.floor(480 * clamp01(v.sparkles));
+   for (let i = 0; i < count; i++) {
+     const hash = Math.imul((i + k * 499) ^ (i << 12), 0x9e3779b1) >>> 0;
+@@ -137,43 +175,74 @@ export function palFormat(width, height, latencyMs) {
+ }
+ 
+ export class FirmwareOsd {
+-  constructor() {
++  constructor(droneId, colliders) {
++    this.profile = videoProfile(droneId);
++    this.facades = new FacadeEcho(colliders);
++    this.digital = this.profile.hd ? new DigitalReceiver() : null;
+     this.screen = surface(1, 1);
+     this.screen.id = 'bf-osd';
++    this.screen.dataset.video = this.profile.id;
+     this.screen.setAttribute('aria-hidden', 'true');
+     this.screen.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none';
+     this.classic = document.createElement('style');
+     this.classic.textContent = '#hud,#qosd-flight{display:none!important}';
+     document.body.append(this.classic, this.screen);
+     this.ctx = this.screen.getContext('2d', { alpha: false });
+-    this.grain = this.ctx.createPattern(grainTile(), 'repeat');
++    if (this.profile.hd) this.patterns = hdPatterns(this.ctx);
++    else {
++      this.grain = this.ctx.createPattern(grainTile(), 'repeat');
++      this.weave = this.ctx.createPattern(scanTile(), 'repeat');
++    }
+     this.atlas = [];
+     this.image = new Image();
+     this.image.onload = () => {
+       const image = this.image;
+       if (image.width === 16 * CELL_W && image.height === 2 * PAGE_H) {
+-        this.atlas = [image, image, tint(image, COLORS[2]), tint(image, COLORS[3])];
++        const face = this.profile.hd ? hdAtlas(image) : image;
++        this.atlas = [face, face, tint(face, COLORS[2]), tint(face, COLORS[3])];
++        this.screen.dataset.font = face.dataset.font || 'OFS PAL';
+       }
+     };
+     this.image.src = '/__quadro_bf/font.png';
+     this.reset();
+   }
+ 
++  sample(state, pos) {
++    // Process RF samples at their own cadence, even on a slow rendering host.
++    const ray = this.facades.sample(pos, state.vtx?.freqMhz);
++    this.link = this.digital ? this.digital.sample(state.video, state.timeS, ray.fadeDb) : ray;
++  }
++
+   receive(frame) {
+     if (!Number.isFinite(frame?.timeS)) return;
++    if (this.profile && frame.present) {
++      if (frame.cols !== this.profile.cols || frame.rows !== this.profile.rows ||
++          frame.cells?.length !== frame.cols * frame.rows) {
++        this.frames = [];
++        this.screen.dataset.grid = 'mismatch';
++        return;
++      }
++      this.screen.dataset.grid = frame.cols + 'x' + frame.rows;
++    }
+     this.frames.push(frame);
+     // StreamOsd transmits on change only. A long-lived screen stays valid
+     // until the FC explicitly releases it (present=false).
+     if (this.frames.length > 72) this.frames.shift();
+   }
+ 
+-  reset() {
++  reset(spawn) {
++    if (spawn) this.facades.reset(spawn);
++    this.digital?.reset();
++    this.link = null;
++    if (this.screen.dataset) delete this.screen.dataset.grid;
+     this.frames = [];
+     this._clear();
+   }
+ 
+   _clear() {
+     this.screen.hidden = true;
++    this.screen.style.filter = 'none';
++    if (this.screen.dataset) delete this.screen.dataset.signal;
+     this.screen.width = this.screen.height = 1;
+     this.last = -1;
+     this.free = [];
+@@ -187,8 +256,12 @@ export class FirmwareOsd {
+     }
+     if (paused) return;
+     const video = state.video;
+-    const { w, h, delay } = palFormat(canvas.width, canvas.height, video?.present ? video.latencyMs : 0);
+-    const k = Math.floor(state.timeS * 50 + 1e-8);
++    const hd = this.profile?.hd === true;
++    // Keep the original camera projection. These are sample grids displayed
++    // over the same viewport, not a crop or a change to the pilot's FOV.
++    const { w, h, delay } = hd ? { w:1280, h:720, delay:1 } :
++      palFormat(Math.min(720, canvas.width), Math.min(576, canvas.height), video?.present ? video.latencyMs : 0);
++    const k = Math.floor(state.timeS * (this.profile?.hz ?? 50) + 1e-8);
+     if (k < this.last) this.reset();
+     if (this.delay !== delay || this.screen.width !== w || this.screen.height !== h) {
+       this._clear();
+@@ -199,10 +272,12 @@ export class FirmwareOsd {
+     if (k === this.last) return;
+     this.last = k;
+     this.screen.hidden = false;
+-    if (!video?.present || video.fieldValid !== false) {
++    if (hd || !video?.present || video.sync === 3 || video.fieldValid !== false) {
+       const source = this.free.pop() || surface(w, h);
+-      source.getContext('2d', { alpha: false }).drawImage(canvas, 0, 0, w, h);
+-      this.pending.push({ source, state, k });
++      const capture = source.getContext('2d', { alpha:false });
++      capture.imageSmoothingEnabled = true;
++      capture.drawImage(canvas, 0, 0, w, h);
++      this.pending.push({ source, state, k, reception:this.link });
+     }
+ 
+     let due;
+@@ -212,12 +287,24 @@ export class FirmwareOsd {
+     }
+     if (!due) return;
+     const frame = this.frames.findLast(f => f.timeS <= due.state.timeS + 1e-8);
+-    paintGrid(due.source.getContext('2d'), frame, due.state, this.atlas);
+     const link = due.state.video;
+-    transmit(this.ctx, due.source, link, due.k, this.grain);
+-    const color = link?.present ? clamp01(link.chroma ?? 1) : 1;
+-    const filter = color === 1 ? 'none' : 'saturate(' + color + ')';
+-    if (this.screen.style.filter !== filter) this.screen.style.filter = filter;
++    let signal;
++    if (hd) {
++      // An absent or damaged PAL field is not a digital frame-drop request.
++      // Use physical video SNR and a fixed one-sample playout delay.
++      const rf = due.reception ?? this.digital.sample(link, due.state.timeS);
++      drawDigital(this.ctx, due.source, rf, due.k, this.patterns);
++      if (!rf.lost) paintGrid(this.ctx, frame, due.state, this.atlas, true);
++      signal = rf.lost ? 'lost' : rf.damage > .02 ? 'degraded' : 'clear';
++    } else {
++      paintGrid(due.source.getContext('2d'), frame, due.state, this.atlas);
++      transmit(this.ctx, due.source, link, due.k, this.grain, due.reception?.echo, this.weave);
++      const color = link?.present ? clamp01(link.chroma ?? 1) : 1;
++      const filter = color === 1 ? 'none' : 'saturate(' + color + ')';
++      if (this.screen.style.filter !== filter) this.screen.style.filter = filter;
++      signal = !link?.present || link.sync === 3 ? 'lost' : link?.noise > .08 ? 'degraded' : 'clear';
++    }
++    if (this.screen.dataset && this.screen.dataset.signal !== signal) this.screen.dataset.signal = signal;
+     this.free.push(due.source);
+   }
+ 
+diff --git a/src/betaflight/pilot.js b/src/betaflight/pilot.js
+index 948e95e71eff0f83cdfe584a76b1881e73b1ff41..5e43566c9e07db6ee7bd25c95a65e3e189e646c1 100644
+--- a/src/betaflight/pilot.js
++++ b/src/betaflight/pilot.js
+@@ -4,6 +4,7 @@ export class Radio {
+   constructor(quad) {
+     this.quad = quad;
+     this.sitl = true;
++    this.armId = 0;
+     this.reset();
+   }
+   get crashed() { return this.quad.crashed; }
+@@ -12,12 +13,14 @@ export class Radio {
+   set mode(value) { this.quad.mode = value === 'angle' ? 'angle' : 'acro'; }
+   reset() {
+     this.disarm();
++    this.bridgeConfirmsArm = false;
+     this.ready = this.lost = this.held = false;
+   }
+   disarm() { this.armed = false; }
+   arm() {
+     if (!this.ready || this.lost || this.held || this.crashed || this.battery.empty) return false;
+     this.armed = true;
++    this.armId++;
+     this.requestedAt = this.quad.time;
+     return true;
+   }
+@@ -32,8 +35,8 @@ export class Radio {
+     this.source = source;
+     if (!input.gamepad.armLevel) this.held = false;
+     if (this.quad.battery.empty || this.quad.crashed ||
+-      (this.armed && !this.quad.armed && this.quad.time - this.requestedAt > 1.2)) this.disarm();
+-    return { type:'control', paused, ...input.sticks, arm:this.armed, angle:this.mode === 'angle', loss:this.lost };
++      (!this.bridgeConfirmsArm && this.armed && !this.quad.armed && this.quad.time - this.requestedAt > 1.2)) this.disarm();
++    return { type:'control', paused, ...input.sticks, arm:this.armed, armId:this.armId, angle:this.mode === 'angle', loss:this.lost };
+   }
+ }
+ 
+diff --git a/src/betaflight/videoProfile.js b/src/betaflight/videoProfile.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..ee12fead9be3fd59a554178bb34dd113195e817d
+--- /dev/null
++++ b/src/betaflight/videoProfile.js
+@@ -0,0 +1,11 @@
++// One airframe key for the garage, camera, receiver, OFS canvas and FC.
++// TYPE-R and VOID have equal flight specs but use different video hardware.
++const pal = Object.freeze({ id:'analog', hd:false, cols:30, rows:16, hz:50 });
++const hd = Object.freeze({ id:'hdzero', hd:true, cols:53, rows:20, hz:60 });
++
++export function videoProfile(droneId) {
++  switch (droneId) {
++    case 'void': case 'vader': case 'pyro': case 'moth26': return hd;
++    default: return pal;
++  }
++}
+diff --git a/src/betaflight/videoReceiver.js b/src/betaflight/videoReceiver.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..cf59066a13d63921f053f3e1d929c1a4dbb4c7a8
+--- /dev/null
++++ b/src/betaflight/videoReceiver.js
+@@ -0,0 +1,85 @@
++// OFS already accounts for power, receiver diversity, attitude, interference
++// and occlusion. Do not apply path loss again, or look at the control radio.
++// Digital thresholds approximate the visual transition, not measured hardware.
++const clamp = x => Math.max(0, Math.min(1, x));
++const smooth = x => (x = clamp(x), x * x * (3 - 2 * x));
++
++export class DigitalReceiver {
++  reset() {
++    this.locked = undefined;
++    this.since = undefined;
++    this.last = undefined;
++  }
++
++  sample(video, timeS, fadeDb = 0) {
++    if (timeS < this.last) this.reset();
++    this.last = timeS;
++    if (!video?.present || !Number.isFinite(video.snrDb)) {
++      this.locked = false;
++      this.since = undefined;
++      return { lost:true, damage:1 };
++    }
++    const snr = video.snrDb - fadeDb;
++    if (this.locked == null) this.locked = snr >= 6;
++    // Hysteresis in simulated time. Ignore isolated bad samples and avoid
++    // black frame flicker while hovering exactly at the lock threshold.
++    const transition = this.locked ? snr < 5.5 : snr >= 8.5;
++    if (!transition) this.since = undefined;
++    else {
++      this.since ??= timeS;
++      if (timeS - this.since + 1e-8 >= (this.locked ? .034 : .05)) {
++        this.locked = !this.locked;
++        this.since = undefined;
++      }
++    }
++    return { lost:!this.locked, damage:smooth((19 - snr) / 14) };
++  }
++}
++
++// Reusable, transparent tiles. The shapes, offset and phase are keyed to
++// simulation ticks, so the view freezes on pause. No game pixel readback.
++function glitches(count, seed) {
++  const tile = document.createElement('canvas');
++  tile.width = 512;
++  tile.height = 288;
++  const ctx = tile.getContext('2d');
++  const next = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296;
++  const ink = ['#fcffff', '#fff', '#fdfdff', '#e3f5ff', '#acd4df', '#282c36', '#fff'];
++  for (let i = 0; i < count; i++) {
++    const x = Math.floor(next() * 256) * 2, y = Math.floor(next() * 144) * 2;
++    const n = Math.floor(2 + next() * 7);
++    for (let j = 0; j < n; j++) {
++      ctx.fillStyle = ink[Math.floor(next() * ink.length)];
++      ctx.fillRect(x + Math.floor(next() * 8) * 2, y + Math.floor(next() * 3) * 2, next() < .78 ? 2 : 4, 2);
++    }
++  }
++  return tile;
++}
++
++export function hdPatterns(ctx) {
++  return [52, 460, 1100, 1950].map((n, i) => ctx.createPattern(glitches(n, 4631 + 987 * i), 'repeat'));
++}
++
++export function drawDigital(ctx, source, reception, tick, patterns) {
++  const { width, height } = source;
++  if (reception.lost) {
++    ctx.fillStyle = '#090b10';
++    ctx.fillRect(0, 0, width, height);
++    return;
++  }
++  ctx.drawImage(source, 0, 0);
++  const a = reception.damage;
++  if (a <= 0) return;
++  const alpha = [smooth(a * 4.5), smooth((a - .17) * 2.4),
++    smooth((a - .51) * 2.3), smooth((a - .75) * 4)];
++  for (let i = 0; i < patterns.length && alpha[i] > 0; i++) {
++    ctx.save();
++    ctx.globalAlpha = alpha[i];
++    // Multiple independent phases avoid drifting diagonally across the view.
++    const key = Math.imul((tick + i * 51) ^ 0x7577, 0x9e3779b1) >>> 0;
++    ctx.translate(-((key >>> 11) % 512), -((key >>> 1) % 288));
++    ctx.fillStyle = patterns[i];
++    ctx.fillRect(0, 0, width + 512, height + 288);
++    ctx.restore();
++  }
++}
+diff --git a/src/fleet/garage.js b/src/fleet/garage.js
+index 4876f7c93a7f42e289765b160098d922190e5d0c..376efd5432e5699f779b459a025138d067c9eb83 100644
+--- a/src/fleet/garage.js
++++ b/src/fleet/garage.js
+@@ -1,5 +1,6 @@
+ import { fleet, savedDrone } from './catalog.js';
+ import { droneSpec } from './specs.js';
++import { videoProfile } from '../betaflight/videoProfile.js';
+ import './garage.css';
+ 
+ const photos = {
+@@ -27,6 +28,7 @@ const labels={
+   capacity:['мА·ч','мА·г','mAh'],
+   endurance:['Гонка / спокойный полёт','Гонка / спакойны палёт','Race / cruise'],
+   minutes:['мин','хв','min'],
++  video:['Видеосвязь','Відэасувязь','Video link'],
+   trainer:['Без класса','Без класа','Unclassified'],
+   races:['Участие в гонках','Удзел у гонках','Race entry'],
+   loaded:['Масса с АКБ','Маса з АКБ','Takeoff mass'],
+@@ -93,6 +95,8 @@ export function installGarage(root) {
+       ['battery',spec.cells+'S'],
+       ['cruise',spec.calmMin+' '+t('minutes')],
+     ];
++    const video = videoProfile(selected.id);
++    rows.push(['video',video.hd ? 'HDZero · 720p60' : localized(['Аналог','Аналаг','Analog'])+' · PAL']);
+     for (const [label,value] of rows) {
+       const dt=document.createElement('dt'), dd=document.createElement('dd');
+       dt.textContent=t(label);
+diff --git a/src/render/Renderer.js b/src/render/Renderer.js
+index 40f282557d03c4106a807d3b7446fbabdd24d893..5e5e200681485388b28eabaef22686692d836ccf 100644
+--- a/src/render/Renderer.js
++++ b/src/render/Renderer.js
+@@ -7,6 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
++import { videoProfile } from '../betaflight/videoProfile.js';
+ import { FPVShader } from './FPVPass.js';
+ import { clamp } from '../world/noise.js';
+ 
+@@ -82,11 +83,13 @@ export class Rendering {
+   update(t, speed, isFpv) {
+     const fp = this.cfg.graphics.fpvPass;
+     this.fpvPass.uniforms.uTime.value = t;
++    const hd = isFpv && videoProfile(this.cfg.physics?.spec?.id).hd;
++    this.fpvPass.uniforms.uNoise.value = hd ? 0 : fp.noise;
+     if (isFpv) {
+       this.fpvPass.uniforms.uDistortion.value =
+         fp.distortion + fp.speedDistortion * clamp(speed / 40, 0, 1);
+-      this.fpvPass.uniforms.uVignette.value = fp.vignette;
+-      this.fpvPass.uniforms.uChromatic.value = fp.chromatic;
++      this.fpvPass.uniforms.uVignette.value = fp.vignette * (hd ? .7 : 1);
++      this.fpvPass.uniforms.uChromatic.value = fp.chromatic * (hd ? .16 : 1);
+     } else {
+       // external cameras: clean lens
+       this.fpvPass.uniforms.uDistortion.value = 0.02;
+diff --git a/tests/browser/hdzero.spec.js b/tests/browser/hdzero.spec.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..0860a57b9c4ef6ebcf673e5470b24080e5a70e1b
+--- /dev/null
++++ b/tests/browser/hdzero.spec.js
+@@ -0,0 +1,59 @@
++import { test, expect } from '@playwright/test';
++import { waitForFc } from './waitForFc.js';
++
++test('Видеосистема в ангаре привязана к модели, включая два разных дрона класса 200 мм', async ({page}) => {
++  await page.goto('/');
++  await page.locator('#btn-start').click();
++  for (const id of ['void','type-r','vader','solovey','moth26','pyro']) {
++    await page.locator('#fleet [data-drone="' + id + '"]').click();
++    await expect(page.locator('#fleet-specs')).toContainText(
++      ['type-r','solovey'].includes(id) ? /PAL/ : /HDZero · 720p60/);
++  }
++  expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
++});
++
++test('VOID · реальный MSP DisplayPort 53×20, HD-глифы, выход из FPV и возврат', async ({page}, info) => {
++  await page.setViewportSize({width:960,height:540});
++  await page.addInitScript(() => {
++    localStorage.setItem('fpvsim.settings.v1', JSON.stringify({language:'ru',quality:'low',audio:false}));
++    const original = CanvasRenderingContext2D.prototype.drawImage;
++    const glyphs = window.hdProbe = {count:0, invalid:0, right:false};
++    CanvasRenderingContext2D.prototype.drawImage = function (source, ...p) {
++      if (this.canvas.id === 'bf-osd' && source.width === 384 && source.height === 1152 && p.length === 8) {
++        const [u,v,w,h,x] = p;
++        glyphs.count++;
++        if (w !== 24 || h !== 36 || u % 24 || v % 36 || u < 0 || v < 0 ||
++            u + w > 384 || v + h > 1152 || this.imageSmoothingEnabled) glyphs.invalid++;
++        if (x > 960) glyphs.right = true;
++      }
++      return original.call(this, source, ...p);
++    };
++  });
++  await page.goto('/');
++  await page.locator('#btn-start').click();
++  await page.locator('[data-drone="void"]').click();
++  await page.locator('#qf-sprint').click();
++  await expect(page.locator('#qf-controller')).toHaveAttribute('data-state','ready');
++  await page.locator('#qf-start').click();
++  await waitForFc(page);
++  const screen = page.locator('#bf-osd');
++  await expect(screen).toBeVisible();
++  for (const [k,v] of Object.entries({'data-video':'hdzero','data-grid':'53x20',width:'1280',height:'720'})) {
++    await expect(screen).toHaveAttribute(k,v);
++  }
++  await expect(screen).toHaveAttribute('data-font', /^(BTFL_000|QUADRO HD)$/);
++  await expect.poll(() => page.evaluate(() => window.hdProbe.right)).toBe(true);
++  await expect(screen).toHaveAttribute('data-signal', /^(clear|degraded)$/);
++  await page.screenshot({path:info.outputPath('hdzero-void.png')});
++  expect(await page.evaluate(() => window.__sim.rendering.fpvPass.uniforms.uNoise.value)).toBe(0);
++  for (const mode of ['chase', 'los', 'fpv']) {
++    await page.keyboard.press('KeyC');
++    await expect.poll(() => page.evaluate(() => window.__sim.rig.mode)).toBe(mode);
++    if (mode === 'fpv') await expect(screen).toBeVisible();
++    else await expect(screen).toBeHidden();
++  }
++  await expect(screen).toHaveAttribute('data-signal', /^(clear|degraded)$/);
++  const probe = await page.evaluate(() => window.hdProbe);
++  expect(probe.count).toBeGreaterThan(1);
++  expect(probe.invalid).toBe(0);
++});
+diff --git a/tests/browser/osd-pixel.spec.js b/tests/browser/osd-pixel.spec.js
+index 9af06c5aa6dd10c9ca9f5cd2f477765e3b98ea2d..c12ce1b9771d0a605ff9e2d4054de59974f64ab8 100644
+--- a/tests/browser/osd-pixel.spec.js
++++ b/tests/browser/osd-pixel.spec.js
+@@ -26,7 +26,7 @@ test('OSD · реальный DisplayPort рисует ячейки атласа
+   });
+   await page.goto('/');
+   await page.locator('#btn-start').click();
+-  await page.locator('[data-drone="void"]').click();
++  await page.locator('[data-drone="type-r"]').click();
+   await page.locator('#qf-sprint').click();
+   await expect(page.locator('#qf-sprint')).toHaveAttribute('aria-pressed', 'true');
+   await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
+@@ -35,6 +35,8 @@ test('OSD · реальный DisplayPort рисует ячейки атласа
+   await waitForFc(page);
+   const screen = page.locator('#bf-osd');
+   await expect(screen).toBeVisible();
++  await expect(screen).toHaveAttribute('data-grid', '30x16');
++  await expect(screen).toHaveAttribute('data-video', 'analog');
+   await page.waitForFunction(() => window.glyphProbe.codes.length > 1);
+   const probe = await page.evaluate(() => window.glyphProbe);
+   expect(probe.invalid).toBe(0);
+@@ -48,6 +50,8 @@ test('OSD · реальный DisplayPort рисует ячейки атласа
+   await page.keyboard.press('KeyC');
+   await page.waitForFunction(() => window.__sim.rig.mode === 'fpv');
+   await expect(screen).toBeVisible();
++  await expect(screen).toHaveAttribute('data-grid', '30x16');
++  await expect(screen).toHaveAttribute('data-video', 'analog');
+   await expect.poll(() => page.evaluate(() => window.glyphProbe.count)).toBeGreaterThan(before);
+   expect(await page.evaluate(() => window.glyphProbe.invalid)).toBe(0);
+   await expect(page.locator('#qe-font, #qosd-flight')).toHaveCount(0);
+diff --git a/tests/browser/simulator.spec.js b/tests/browser/simulator.spec.js
+index 491efc51421503e3ddb8f6e70f41a7b4e20923ab..3197b5506ea5f026bf88276af85a75f7943009ba 100644
+--- a/tests/browser/simulator.spec.js
++++ b/tests/browser/simulator.spec.js
+@@ -102,7 +102,9 @@ test('Старт, HUD, режимы, камеры, пауза и сброс с 
+   await expect(page.locator('#menu')).toBeVisible();
+   await expect(page.locator('#set-quality')).toHaveValue('low');
+   const simTime = () => page.evaluate(() => window.__sim.quad.time);
+-  await page.waitForTimeout(600); // Drain samples already sent by the local controller.
++  // A slow software GPU can drain in-flight frames after the dialog opens.
++  // Read the confirmed stopped FC clock, then require exact equality below.
++  await page.waitForFunction(() => window.__sim.quad.fc?.running === false, null, {timeout:10000});
+   const paused = await simTime();
+   await snapshot(page, info, '03-menu');
+   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+diff --git a/tests/unit/bf-echo.test.js b/tests/unit/bf-echo.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..3374890a6d3bd97296fc4ed3b2a1703b9e9987f2
+--- /dev/null
++++ b/tests/unit/bf-echo.test.js
+@@ -0,0 +1,85 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { FacadeEcho } from '../../src/betaflight/echo.js';
++
++const wall = { x: -1, y: 4, z: 0, hx: 1, hy: 4, hz: 8, yaw: 0 };
++const spawn = { x: 21, ground: 0, z: 0 };
++const pos = { x: 1, y: 1.7, z: 0 };
++const none = { fadeDb: 0, echo: 0 };
++const freq = 5658;
++
++function model(boxes = [wall], pad = spawn) {
++  const link = new FacadeEcho(boxes);
++  link.reset(pad);
++  return link;
++}
++
++test('no echo without a pilot, usable geometry, position or frequency', () => {
++  const link = new FacadeEcho([wall]);
++  assert.deepEqual(link.sample(pos, freq), none);
++  link.reset(spawn);
++  for (const f of [undefined, 0, -1, NaN, Infinity]) assert.deepEqual(link.sample(pos, f), none);
++  for (const p of [null, {}, { ...pos, z: NaN }]) assert.deepEqual(link.sample(p, freq), none);
++  for (const boxes of [[], [null, {}, { ...wall, hx: Infinity }], [{ ...wall, hy: .5 }], [{ ...wall, hz: 1 }]]) {
++    assert.deepEqual(model(boxes).sample(pos, freq), none);
++  }
++  link.reset();
++  assert.deepEqual(link.sample(pos, freq), none);
++});
++
++test('one specular path, separate PAL envelope and phase-dependent bounded loss', () => {
++  const link = model();
++  // Two extra metres. A whole number of wavelengths cancels part of
++  // the direct signal. Another half wavelength reinforces it instead.
++  const destructive = link.sample(pos, 38 * 299.792458 / 2);
++  const constructive = link.sample(pos, 38.5 * 299.792458 / 2);
++  assert.ok(destructive.fadeDb > 2 && destructive.fadeDb < 3);
++  assert.equal(constructive.fadeDb, 0);
++  assert.equal(destructive.echo, constructive.echo);
++  assert.ok(Math.abs(destructive.echo - (11 / 12) * (20 / 22)) < 1e-10);
++  assert.deepEqual(model([wall, wall]).sample(pos, freq), link.sample(pos, freq));
++  assert.ok(link.sample({ ...pos, x: 9 }, freq).echo < destructive.echo);
++});
++
++test('a finite face must see both endpoints, including after a new start', () => {
++  const link = model();
++  assert.ok(link.sample(pos, freq).echo > 0);
++  assert.deepEqual(link.sample({ ...pos, x: -5 }, freq), none);
++  assert.deepEqual(link.sample({ ...pos, y: 9 }, freq), none);
++  assert.deepEqual(link.sample({ ...pos, z: 11 }, freq), none);
++  link.reset({ ...spawn, x: -15 });
++  assert.deepEqual(link.sample(pos, freq), none);
++  assert.ok(link.sample({ ...pos, x: -3 }, freq).echo > 0);
++  link.reset({ ...spawn, ground: 7 });
++  assert.deepEqual(link.sample({ ...pos, y: 8.7 }, freq), none);
++});
++
++test('rotated long walls work across negative and positive index cells', () => {
++  const yaw = .74, c = Math.cos(yaw), s = Math.sin(yaw);
++  const rotate = (x, z) => ({ x: c * x + s * z, z: c * z - s * x });
++  for (const offset of [-120, -16, 0, 16, 120]) {
++    const box = { ...wall, ...rotate(-1, 0), hz: 130, yaw };
++    const link = model([box], { ...spawn, ...rotate(21, offset) });
++    const result = link.sample({ ...pos, ...rotate(1, offset) }, freq);
++    const baseline = model().sample(pos, freq);
++    assert.ok(Math.abs(result.fadeDb - baseline.fadeDb) < 1e-9);
++    assert.ok(Math.abs(result.echo - baseline.echo) < 1e-9);
++  }
++  // Just past a corner, the actual hit is still inside the wall.
++  const end = { ...wall, hz: 15 };
++  assert.ok(model([end], { x: 4, z: 0 }).sample({ ...pos, x: 3, z: 16.1 }, freq).echo > 0);
++});
++
++test('distant stadium stands and short pitch boards leave the field centre clear', () => {
++  const boxes = [];
++  for (const side of [-1, 1]) {
++    boxes.push({ x: 0, y: 12, z: side * 65, hx: 80, hy: 12, hz: 8 });
++    boxes.push({ x: side * 86, y: 12, z: 0, hx: 8, hy: 12, hz: 60 });
++    boxes.push({ x: 0, y: .53, z: side * 35, hx: 50, hy: .53, hz: .1 });
++  }
++  const link = model(boxes, { x: -40, ground: 0, z: 0 });
++  for (let x = -52; x <= 52; x += 2) {
++    for (let z = -34; z <= 34; z += 2) assert.deepEqual(link.sample({ x, y: 2, z }, freq), none);
++  }
++  assert.ok(link.sample({ x: 0, y: 2, z: 56 }, freq).echo > 0);
++});
+diff --git a/tests/unit/bf-hd-font.test.js b/tests/unit/bf-hd-font.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..2a31dc81848abb38d80cbcf34a9954bc560a85f9
+--- /dev/null
++++ b/tests/unit/bf-hd-font.test.js
+@@ -0,0 +1,54 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { decodeBtfl } from '../../src/betaflight/hdFont.js';
++
++function bmp(gap, topDown = false) {
++  const width = 384 + 17 * gap, height = 1152 + 33 * gap;
++  const stride = (width * 3 + 3) & ~3;
++  const bytes = Buffer.alloc(54 + stride * height);
++  bytes.fill(127, 54);
++  bytes.write('BM');
++  bytes.writeUInt32LE(bytes.length, 2);
++  bytes.writeUInt32LE(54, 10);
++  bytes.writeUInt32LE(40, 14);
++  bytes.writeInt32LE(width, 18);
++  bytes.writeInt32LE(topDown ? -height : height, 22);
++  bytes.writeUInt16LE(1, 26);
++  bytes.writeUInt16LE(24, 28);
++  function paint(glyph, u, v, bgr) {
++    const x = gap + (glyph % 16) * (24 + gap) + u;
++    const y = gap + Math.floor(glyph / 16) * (36 + gap) + v;
++    bytes.set(bgr, 54 + (topDown ? y : height - 1 - y) * stride + x * 3);
++  }
++  return { bytes, paint };
++}
++
++test('BTFL BMP rows, BGR channels, exact transparency, gaps and severity page', () => {
++  for (const [gap, topDown] of [[0, false], [6, false], [6, true]]) {
++    const { bytes, paint } = bmp(gap, topDown);
++    paint(0, 0, 0, [0, 0, 0]);
++    paint(65, 6, 9, [127, 127, 126]);
++    paint(255, 23, 35, [29, 48, 221]);
++    paint(511, 23, 35, [10, 20, 30]);
++    const rgba = decodeBtfl(bytes);
++    assert.equal(rgba.length, 384 * 1152 * 4);
++    const at = (x, y) => Array.from(rgba.subarray((y * 384 + x) * 4, (y * 384 + x + 1) * 4));
++    assert.deepEqual(at(0, 0), [0, 0, 0, 255]);
++    assert.deepEqual(at(1, 0), [0, 0, 0, 0]);
++    assert.deepEqual(at(30, 153), [126, 127, 127, 255]);
++    assert.deepEqual(at(30, 729), [126, 127, 127, 255]);
++    assert.deepEqual(at(383, 575), [221, 48, 29, 255]);
++    assert.deepEqual(at(383, 1151), [30, 20, 10, 255]);
++  }
++});
++
++test('reject malformed, truncated or compressed custom HD fonts', () => {
++  const { bytes } = bmp(6);
++  assert.throws(() => decodeBtfl(bytes.subarray(0, 50)));
++  assert.throws(() => decodeBtfl(bytes.subarray(0, -1)));
++  for (const index of [0, 10, 14, 18, 22, 26, 28, 30]) {
++    const bad = Buffer.from(bytes);
++    bad[index] ^= 1;
++    assert.throws(() => decodeBtfl(bad), /BTFL/);
++  }
++});
+diff --git a/tests/unit/bf-hd-profile.test.js b/tests/unit/bf-hd-profile.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..d46c6bdbfcdbfd2c2feb0815cbd38046569276ae
+--- /dev/null
++++ b/tests/unit/bf-hd-profile.test.js
+@@ -0,0 +1,96 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { firmware, osdLayout } from '../../tools/betaflight/profiles.mjs';
++import { firmwareKey, hdPositions, videoStorage } from '../../tools/betaflight/hd-profile.mjs';
++
++async function temp(t) {
++  const data = await realpath(await mkdtemp(join(tmpdir(), 'quadro HD ')));
++  t.after(() => rm(data, { force:true, recursive:true }));
++  return data;
++}
++
++test('PAL seed for old pilots, HD positions and high X bit for new models', () => {
++  for (const id of ['void', 'pyro', 'moth26', 'vader', 'type-r', 'solovey']) {
++    const hd = !['type-r', 'solovey'].includes(id);
++    const diff = firmware(id);
++    assert.ok(diff.includes('set vcd_video_system = ' + (hd ? 'HD' : 'PAL')));
++    assert.ok(diff.includes('set osd_vtx_channel_pos = ' + (hd ? 3116 : 2102)));
++    assert.ok(diff.includes('set osd_tim_1_pos = ' + (hd ? 2647 : 2529)));
++    assert.ok(firmware(id, false).includes('set osd_craft_name_pos = 2060'));
++    for (const item of osdLayout(id)) {
++      const n = hd ? item.hd : item.pal;
++      const x = (n & 31) + ((n & 1024) ? 32 : 0), y = (n >> 5) & 31;
++      assert.equal(n >> 11, 1);
++      assert.ok(x < (hd ? 53 : 30) && y < (hd ? 20 : 16));
++    }
++  }
++});
++
++test('MSP migration preserves hidden items, edited positions and profile masks', () => {
++  const cfg = Buffer.alloc(259);
++  cfg[0] = 0x61;
++  cfg[1] = 1;
++  cfg[7] = 98;
++  for (const item of osdLayout('void')) cfg.writeUInt16LE(item.pal, 10 + item.index * 2);
++  assert.equal(hdPositions('void', cfg).length, 11);
++  cfg.writeUInt16LE(0, 10 + 2 * 1);
++  cfg.writeUInt16LE(2062, 10 + 2 * 8);
++  cfg.writeUInt16LE(4096 | 2529, 10 + 2 * 5);
++  const items = hdPositions('void', cfg);
++  assert.equal(items.length, 8);
++  assert.ok(items.every(item => ![1, 8, 5].includes(item.index)));
++  assert.throws(() => hdPositions('void', cfg.subarray(0, 40)), /MSP/);
++  cfg[0] = 1;
++  assert.throws(() => hdPositions('void', cfg), /MSP/);
++});
++
++test('Temporary PAL boot of a stock HD layout is distinct from one moved edge item', () => {
++  const cfg = Buffer.alloc(259);
++  cfg[0] = 0x61;
++  cfg[1] = 1;
++  cfg[7] = 98;
++  const items = osdLayout('void');
++  const vtx = items.find(item => item.name === 'vtx_channel');
++  cfg.writeUInt16LE(vtx.clamped, 10 + 2 * vtx.index);
++  assert.deepEqual(hdPositions('void', cfg), []);
++  for (const item of items) cfg.writeUInt16LE(item.clamped, 10 + item.index * 2);
++  assert.deepEqual(hdPositions('void', cfg), items.filter(item => item.clamped !== item.hd));
++});
++
++test('HD clones each PAL slot once and never aliases its EEPROM', async t => {
++  const data = await temp(t);
++  const base = join(data, 'models', 'void');
++  assert.deepEqual(await videoStorage(data, 'void'), { dir:base + '-hd', palSeed:false });
++  const from = join(data, firmwareKey(base, 'void'));
++  const to = join(data, firmwareKey(base + '-hd', 'void'));
++  for (const [slot, value] of [['', 1], ['-s2', 2]]) {
++    await mkdir(from + slot);
++    await writeFile(join(from + slot, 'eeprom.bin'), Buffer.alloc(32768, value));
++    await writeFile(join(from + slot, 'betaflight.diff'), firmware('void', false));
++  }
++  assert.deepEqual(await videoStorage(data, 'void'), { dir:base + '-hd', palSeed:true });
++  assert.equal((await readFile(join(to + '-s2', 'eeprom.bin')))[0], 2);
++  await writeFile(join(to, 'eeprom.bin'), Buffer.alloc(32768, 3));
++  await videoStorage(data, 'void');
++  assert.equal((await readFile(join(to, 'eeprom.bin')))[0], 3);
++  assert.equal((await readFile(join(from, 'eeprom.bin')))[0], 1);
++  assert.equal((await videoStorage(data, 'type-r')).dir, join(data, 'models', 'type-r'));
++  await assert.rejects(videoStorage(data, '../void'), /Unknown/);
++});
++
++test('Unexpected diff or truncated EEPROM leaves PAL untouched and never publishes an HD slot', async t => {
++  const data = await temp(t);
++  const name = firmwareKey(join(data, 'models', 'moth26'), 'moth26');
++  const source = join(data, name);
++  await mkdir(source);
++  await writeFile(join(source, 'betaflight.diff'), 'unknown');
++  await writeFile(join(source, 'eeprom.bin'), 'old');
++  await assert.rejects(videoStorage(data, 'moth26'), /PAL/);
++  await writeFile(join(source, 'betaflight.diff'), firmware('moth26', false));
++  await assert.rejects(videoStorage(data, 'moth26'), /EEPROM/);
++  assert.equal(await readFile(join(source, 'eeprom.bin'), 'utf8'), 'old');
++  assert.deepEqual(await readdir(data), [name]);
++});
+diff --git a/tests/unit/bf-pilot.test.js b/tests/unit/bf-pilot.test.js
+index 85e7b0324a8e4d4c3e0264b0652fec2ef26145a5..a22d53e24dc288bce9a2073a91188aa6d4b3e09d 100644
+--- a/tests/unit/bf-pilot.test.js
++++ b/tests/unit/bf-pilot.test.js
+@@ -2,6 +2,7 @@ import test from 'node:test';
+ import assert from 'node:assert/strict';
+ import { Vector3, Quaternion } from 'three';
+ import { controls, local, modelId, mspPort, neutral } from '../../tools/betaflight/contract.mjs';
++import { ArmWindow } from '../../tools/betaflight/arm-window.mjs';
+ import { Radio, applySample } from '../../src/betaflight/pilot.js';
+ import { FlightLink } from '../../src/betaflight/flight.js';
+ import { makeFrame } from '../../src/betaflight/world.js';
+@@ -148,13 +149,15 @@ test('SITL applies FC samples in the pad frame, preserves Three objects and inte
+ });
+ 
+ test('SITL race samples use monotonic simulation time, ignoring duplicate and stale states', () => {
+-  const quad = drone(), samples = [];
++  const quad = drone(), samples = [], pictures = [];
+   const link = Object.assign(Object.create(FlightLink.prototype), {
+     ready: true, quad, radio: new Radio(quad), world: {}, basis: frame, state: snapshot(4.5),
+     timer: () => ({ sample: (_pos, dt) => samples.push(dt) }),
++    osd: { sample: (state, pos) => { assert.equal(pos, quad.pos); pictures.push(state.timeS); } },
+   });
+   for (const t of [4.5, 4.75, 4.75, 4.25, 5.25]) link.receive('state', snapshot(t));
+   assert.deepEqual(samples, [.25, .5]);
++  assert.deepEqual(pictures, [4.75, 5.25]);
+   assert.equal(quad.time, 5.25);
+   assert.equal(quad.flightTime, .75);
+ });
+@@ -165,3 +168,41 @@ test('Savok keeps the Classic time-trial key, splits SITL by course and class',
+   assert.equal(recordKey(classic), 'quadro.savok.tt.v1.200.stadium');
+   assert.equal(new Set([classic, sitl, { ...sitl, id: 'courtyard' }, { ...sitl, mm: 75 }].map(recordKey)).size, 4);
+ });
++
++
++test('SITL · only fresh server samples can expire ARM during browser backlog', () => {
++  const quad = drone(), tx = new Radio(quad);
++  const a = new ArmWindow();
++  tx.ready = tx.bridgeConfirmsArm = true;
++  tx.sample(rc(),false);
++  assert.equal(tx.arm(),true);
++  const first = tx.sample(rc(),false);
++  a.control(first.arm, first.armId);
++  assert.equal(a.observe(12.4, false),null);
++  // Renderer catches up to old pre-ARM samples. They must not cancel P.
++  quad.time += 2.8;
++  assert.equal(tx.sample(rc(),false).arm,true);
++  assert.equal(a.observe(12.45,true),null);
++  assert.equal(a.observe(14,true),null);
++  assert.equal(a.observe(14.1,false),first.armId);
++  const link = Object.assign(Object.create(FlightLink.prototype),{quad,radio:tx});
++  link.receive('armRejected',first.armId);
++  assert.equal(tx.sample(rc(),false).arm,false);
++  assert.equal(tx.arm(),true);
++  link.receive('armRejected',first.armId);
++  assert.equal(tx.sample(rc(),false).arm,true);
++});
++
++test('SITL · repeated high samples do not renew the 1.2 s ARM deadline', () => {
++  const a = new ArmWindow();
++  a.control(true,9);
++  assert.equal(a.observe(5,false),null);
++  a.control(true,9);
++  assert.equal(a.observe(6.19,false),null);
++  assert.equal(a.observe(6.21,false),9);
++  assert.equal(a.observe(6.33,false),null);
++  a.control(true,10);
++  assert.equal(a.observe(7,false),null);
++  a.control(false,10);
++  assert.equal(a.observe(9,false),null);
++});
+diff --git a/tests/unit/bf-video.test.js b/tests/unit/bf-video.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..6c812f9d708c8ace188588a472daca8785b027dc
+--- /dev/null
++++ b/tests/unit/bf-video.test.js
+@@ -0,0 +1,127 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { fleet } from '../../src/fleet/catalog.js';
++import { videoProfile } from '../../src/betaflight/videoProfile.js';
++import { DigitalReceiver, drawDigital } from '../../src/betaflight/videoReceiver.js';
++import { FirmwareOsd, paintGrid } from '../../src/betaflight/osd.js';
++
++test('same class, different hardware and matching Betaflight grids for all six aircraft', () => {
++  for (const { id } of fleet) {
++    const p = videoProfile(id);
++    assert.ok(Object.isFrozen(p));
++    if (['type-r','solovey'].includes(id)) {
++      assert.deepEqual(p, {id:'analog', hd:false, cols:30, rows:16, hz:50});
++    } else {
++      assert.deepEqual(p, {id:'hdzero', hd:true, cols:53, rows:20, hz:60});
++    }
++  }
++});
++
++test('digital loss and recovery depend on video SNR and elapsed simulation time', () => {
++  const d = new DigitalReceiver();
++  const sample = (t,snrDb) => d.sample({present:true, snrDb, fieldValid:false, sync:3, noise:1, chroma:0}, t);
++  assert.deepEqual(sample(0, 25), { lost:false, damage:0 });
++  assert.ok(sample(.1, 16).damage < sample(.2, 9).damage);
++  for (let i=0; i<30; i++) assert.equal(sample(.3, 0).lost, false);
++  assert.equal(sample(.32, -5).lost, false);
++  assert.equal(sample(.34, -5).lost, true);
++  assert.equal(sample(1, 7).lost, true);
++  assert.equal(sample(1.02, 12).lost, true);
++  assert.equal(sample(1.06, 15).lost, true);
++  assert.equal(sample(1.07, 15).lost, false);
++  assert.equal(d.sample({present:false},1.08).lost, true);
++  assert.equal(sample(0, 30).lost, false);
++  assert.equal(sample(.1, NaN).lost, true);
++  d.reset();
++  assert.equal(d.sample({present:true, snrDb:7},0,2).lost,true);
++});
++
++test('HD glyph 255 and its alert page can be drawn in the last column and row', () => {
++  const result = [];
++  const ctx = {canvas:{width:1280,height:720},save(){},restore(){},drawImage(...p){ result.push(p); }};
++  const cells = Array(1060).fill(32);
++  cells[1059] = 0x3ff;
++  paintGrid(ctx, {cols:53,rows:20,present:true,cells}, {timeS:1}, [0,1,2,'alarm'], true);
++  assert.deepEqual(result, [['alarm',360,1116,24,36,1256,684,24,36]]);
++});
++
++test('HD noise is repeatable and signal loss hides both video and OSD', () => {
++  function output(reception, tick) {
++    const trace = [];
++    const ctx = {drawImage(){ trace.push('frame'); }, save(){}, restore(){},
++      fillRect(){ trace.push(this.fillStyle); }, translate(x,y){ trace.push(x,y); }};
++    drawDigital(ctx, {width:1280,height:720}, reception, tick, ['light','medium','dense','full']);
++    return trace;
++  }
++  assert.deepEqual(output({lost:false, damage:0}, 6), ['frame']);
++  const weak = {lost:false, damage:.7};
++  assert.deepEqual(output(weak, 6), output(weak, 6));
++  assert.notDeepEqual(output(weak, 6), output(weak, 7));
++  assert.deepEqual(output({lost:true, damage:1}, 6), ['#090b10']);
++});
++
++test('HD playout advances once per 60 Hz tick, ignores PAL holds and releases stale OSD', () => {
++  const osd = Object.create(FirmwareOsd.prototype);
++  const pictures = [];
++  osd.profile = videoProfile('void');
++  osd.digital = new DigitalReceiver();
++  osd.facades = {sample(){ return {fadeDb:0}; }};
++  osd.screen = {height:720,width:1280,style:{},dataset:{}};
++  osd.ctx = {canvas:osd.screen, drawImage(s){pictures.push(s.picture);}, save(){},restore(){},
++    fillRect(){pictures.push('lost');},strokeText(){},fillText(ch){pictures.push(ch);} };
++  osd.atlas = [];
++  osd.free = Array.from({length:2}, () => {
++    const obj = {width:1280,height:720};
++    obj.getContext = () => ({drawImage(canvas){ obj.picture = canvas.picture; }});
++    return obj;
++  });
++  osd.last = -1;
++  osd.delay = 1;
++  osd.pending = [];
++  osd.frames = [];
++  const draw = (k, present = true, paused = false) => {
++    const state = {timeS:k/60, video:{present, snrDb:30, fieldValid:false, latencyMs:560}};
++    osd.sample(state);
++    osd.update({state, fpv:true, paused, canvas:{width:1920,height:1080,picture:k}});
++  };
++  osd.receive({present:true, cols:30,rows:16,cells:Array(480).fill(65),timeS:0});
++  assert.equal(osd.screen.dataset.grid, 'mismatch');
++  const cells = Array(1060).fill(32);
++  cells[3] = 65;
++  osd.receive({present:true,cols:53,rows:20,cells,timeS:0});
++  draw(0); draw(0); draw(1); draw(2,true,true);
++  assert.deepEqual(pictures,[0,'A']);
++  draw(2,false); draw(3);
++  assert.deepEqual(pictures,[0,'A',1,'A','lost']);
++  osd.receive({present:false,timeS:3/60});
++  draw(6); draw(7);
++  assert.deepEqual(pictures,[0,'A',1,'A','lost','lost',6]);
++  assert.equal(osd.pending.length, 1);
++  osd.update({fpv:false});
++  assert.equal(osd.pending.length, 0);
++  assert.equal(osd.screen.hidden, true);
++});
++
++test('PAL shows snow on sync loss even with no valid field, then reacquires live video', () => {
++  const osd = Object.create(FirmwareOsd.prototype);
++  const fills = [];
++  osd.profile = videoProfile('type-r');
++  osd.screen = {height:576,width:720,style:{},dataset:{}};
++  osd.ctx = {canvas:osd.screen, drawImage(){}, save(){}, restore(){}, translate(){},
++    fillRect(){fills.push([this.fillStyle,this.globalAlpha]);} };
++  osd.grain = 'snow';
++  osd.free = [{width:720,height:576,getContext:() => ({drawImage(){}})}];
++  osd.last = -1;
++  osd.delay = 0;
++  osd.pending = [];
++  osd.frames = [];
++  function draw(k,video) {
++    osd.update({state:{timeS:k/50,video},fpv:true,canvas:osd.screen});
++    return osd.screen.dataset.signal;
++  }
++  assert.equal(draw(0,{present:false}),'lost');
++  assert.equal(draw(1,{present:true,sync:3,fieldValid:false}),'lost');
++  assert.equal(draw(2,{present:true,sync:1,fieldValid:true}),'clear');
++  assert.equal(fills.length,2);
++  assert.ok(fills.every(([style,a]) => style === 'snow' && a >= .84));
++});
+diff --git a/tests/video-link/verify.mjs b/tests/video-link/verify.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..fd151ba9e9c588c2344eb443d60899be569b61af
+--- /dev/null
++++ b/tests/video-link/verify.mjs
+@@ -0,0 +1,55 @@
++// OFS v18 simulation only. Run locally on the installed engine. No real radio,
++// no selected player profile, no network endpoint added to the game.
++import assert from 'node:assert/strict';
++import { mkdtemp, rm } from 'node:fs/promises';
++import { join } from 'node:path';
++import { Engine } from '../../tools/betaflight/engine.mjs';
++import { controls, neutral } from '../../tools/betaflight/contract.mjs';
++import { assertInstalled } from '../../tools/betaflight/paths.mjs';
++import { DigitalReceiver } from '../../src/betaflight/videoReceiver.js';
++import { videoProfile } from '../../src/betaflight/videoProfile.js';
++
++const paths = assertInstalled();
++const data = await mkdtemp(join(paths.root, '.video-test-'));
++const engine = new Engine({ ...paths, data });
++const world = { spawn:[0,0,0,0], groundOffset:0, boxes:[], grid:null };
++const run = seconds => engine.call('run', {seconds});
++try {
++  await engine.connect();
++  for (const id of ['type-r', 'void']) {
++    const { state:boot } = await engine.load(id, world, false);
++    await engine.call('setSticks', controls({ ...neutral(), arm:true, angle:true }));
++    const hd = videoProfile(id).hd;
++    const rx = new DigitalReceiver();
++    const phase = async label => {
++      let state, lost;
++      for (let t = 0; t < 12; t++) {
++        state = await run(.02);
++        assert.ok(state.radio.linkUp && state.motorCmd.every(m => m > 0),
++          'Video changed ELRS or caused disarm');
++        assert.equal(state.video.present, true);
++        lost = hd ? rx.sample(state.video, state.timeS).lost : state.video.sync === 3;
++      }
++      console.log(id, label, 'video SNR', state.video.snrDb.toFixed(1), 'dB · ELRS', state.radio.lqPct, '% · ARM', lost ? '· no video' : '· video');
++      return lost;
++    };
++    await run(.6);
++    assert.equal(await phase('clean'), false);
++    // This is a fault object for the in-process virtual world.
++    await engine.call('injectFault', { vtxInterference: {
++      freqMhz:boot.vtx.freqMhz, powerMw:500, positionNedM:{x:1,y:0,z:-1.7},
++    } });
++    assert.equal(await phase('loss'), true);
++    await engine.call('clearFaults');
++    assert.equal(await phase('recovery'), false);
++    await engine.call('setSticks', neutral());
++    assert.ok((await run(.5)).motorCmd.every(m => m === 0));
++    await engine.call('unload');
++  }
++} finally {
++  await engine.close();
++  if (engine.child?.pid && engine.child.exitCode == null && !engine.child.signalCode) {
++    throw new Error('OFS still running. Test profile kept in ' + data);
++  }
++  await rm(data, {recursive:true, force:true});
++}
+diff --git a/tools/betaflight/arm-window.mjs b/tools/betaflight/arm-window.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..77f0388130a464092e3d77994660121d9e7d8936
+--- /dev/null
++++ b/tools/betaflight/arm-window.mjs
+@@ -0,0 +1,27 @@
++// Judge a stick request against FC samples arriving after it was forwarded.
++// A slow renderer may still be displaying telemetry from BEFORE the request.
++// This observer can only revoke a request. Betaflight alone starts the motors.
++export class ArmWindow {
++  constructor() { this.reset(); }
++
++  reset() {
++    this.id = null;
++    this.first = null;
++    this.confirmed = false;
++  }
++
++  control(high, id) {
++    if (!high) this.reset();
++    else if (this.id === null) this.id = Number.isSafeInteger(id) ? id : 0;
++  }
++
++  observe(timeS, motors) {
++    if (this.id === null || !Number.isFinite(timeS)) return null;
++    this.first ??= timeS;
++    if (motors) this.confirmed = true;
++    if (motors || (!this.confirmed && timeS - this.first <= 1.2)) return null;
++    const rejected = this.id;
++    this.reset();
++    return rejected;
++  }
++}
+diff --git a/tools/betaflight/bridge.mjs b/tools/betaflight/bridge.mjs
+index a8d5f82c91611265c47b52c8c9a3285cc71bf73e..af95257549727dd9057f0a7023e17e95debff3a6 100644
+--- a/tools/betaflight/bridge.mjs
++++ b/tools/betaflight/bridge.mjs
+@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
+ import { join } from 'node:path';
+ import { WebSocketServer } from 'ws';
+ import { Engine } from './engine.mjs';
++import { ArmWindow } from './arm-window.mjs';
+ import { controls, local, neutral } from './contract.mjs';
+ import { openConfigurator } from './msp.mjs';
+ import { assertInstalled } from './paths.mjs';
+@@ -57,6 +58,7 @@ export function attach(server) {
+ 
+ async function serve(ws,paths) {
+   const engine = new Engine(paths);
++  const armWindow = new ArmWindow();
+   let gen = 0, ready = false, paused = true, loss = false, idle = 0;
+   let closed = false, lastInput = Date.now(), msp, port, motors = false, requireLow = true;
+   let pending = Promise.resolve();
+@@ -81,6 +83,7 @@ async function serve(ws,paths) {
+   function radio(off) {
+     if (loss === off) return;
+     loss = off;
++    armWindow.reset();
+     requireLow = true;
+     if (!off) engine.sticks(neutral());
+     enqueue(() => off ? engine.call('injectFault',{radioLinkLoss:{}}) : engine.call('clearFaults'));
+@@ -89,10 +92,21 @@ async function serve(ws,paths) {
+     if (!ready || closed) return;
+     if (type === 'state') {
+       motors = value.motorCmd.some(n => n > .001);
++      // Enforce the original 1.2 s window before browser backpressure can
++      // delay delivery. The independent 1.5 s input watchdog remains active.
++      if (!paused && !loss && !msp && !requireLow && value.running) {
++        const denied = armWindow.observe(value.timeS, motors);
++        if (denied !== null) {
++          requireLow = true;
++          engine.sticks(neutral());
++          send('armRejected', denied);
++        }
++      }
+       if (ws.bufferedAmount > 128*1024 || (paused && !value.running)) return;
+     }
+     if (type === 'event' && value.kind === 2) {
+       requireLow = true;
++      armWindow.reset();
+       engine.sticks(neutral());
+     }
+     send(type,value);
+@@ -134,6 +148,7 @@ async function serve(ws,paths) {
+         ready = false;
+         paused = requireLow = true;
+         loss = motors = false;
++        armWindow.reset();
+         msp?.close();
+         msp = null;
+         enqueue(async () => {
+@@ -145,7 +160,7 @@ async function serve(ws,paths) {
+           engine.listen(receive,stop);
+           seen = lastInput = Date.now();
+           ready = true;
+-          send('ready',boot);
++          send('ready',{...boot, bridgeConfirmsArm:true});
+         });
+         return;
+       }
+@@ -156,7 +171,10 @@ async function serve(ws,paths) {
+         if (msp) return;
+         radio(p.loss === true);
+         if (!loss) {
+-          if (sample.aux[0] < 0) requireLow = false;
++          const high = sample.aux[0] > 0;
++          if (!high) requireLow = false;
++          if (!requireLow) armWindow.control(high, p.armId);
++          else if (high && Number.isSafeInteger(p.armId)) send('armRejected',p.armId);
+           engine.sticks(requireLow ? neutral() : sample);
+         }
+         if (paused !== !!p.paused) {
+@@ -178,6 +196,7 @@ async function serve(ws,paths) {
+           if (p.open && !msp && !motors && !loss && !paused) {
+             engine.sticks(neutral());
+             requireLow = true;
++            armWindow.reset();
+             msp = await openConfigurator(port);
+           } else if (!p.open && msp) {
+             // Configuration is disarmed. Hand the clock back to the next
+diff --git a/tools/betaflight/engine.mjs b/tools/betaflight/engine.mjs
+index ef11aad0c7e907ee7fd18b83685e552d42ebc8a8..26ee082bcea295dd8bfb4df62f8e76d2f5a14f46 100644
+--- a/tools/betaflight/engine.mjs
++++ b/tools/betaflight/engine.mjs
+@@ -5,6 +5,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
+ import { once } from 'node:events';
+ import grpc from '@grpc/grpc-js';
+ import loader from '@grpc/proto-loader';
++import { videoProfile } from '../../src/betaflight/videoProfile.js';
++import { ensureHd, videoStorage } from './hd-profile.mjs';
+ import { nativeEnv } from './paths.mjs';
+ import { prepareQuad, profileInfo } from './profiles.mjs';
+ import { prepareWorld } from './world.mjs';
+@@ -72,10 +74,11 @@ export class Engine {
+   async load(id, data, realtime = true) {
+     this.stopStreams();
+     const droneId = modelId(id);
+-    const dir = join(this.paths.data, 'models', droneId);
++    const video = this.video = videoProfile(droneId);
++    const { dir, palSeed } = await videoStorage(this.paths.data, droneId);
+     await mkdir(dir, {recursive:true, mode:0o700});
+     const worldPath = await prepareWorld({dir, data});
+-    const quadPath = await prepareQuad({dir, ofs:this.paths.ofs, droneId, groundOffset:data.groundOffset});
++    const quadPath = await prepareQuad({dir, palSeed, ofs:this.paths.ofs, droneId, groundOffset:data.groundOffset});
+     const reply = await this.call('load', {
+       quadPath, worldPath, seed:42, mode:realtime ? 2 : 1, overrunPolicy:1,
+       openLoopFc:false, stabilize:false, keepAlive:true,
+@@ -84,7 +87,15 @@ export class Engine {
+     const port = mspPort(reply.configuratorAddress); // no serial endpoint means no SITL
+     await this.call('setSticks', neutral());
+     // Start the sim clock disarmed. Do not spend race countdown time booting the FC.
+-    const state = await this.call('run', {seconds:4.5}, 45000);
++    let state;
++    const advance = async seconds => (state = await this.call('run', {seconds}, 45000));
++    if (video.hd) {
++      await advance(3.5);
++      const rebooted = await ensureHd({ id:droneId, port, advance, state });
++      // Keep ordinary lockstep runs exactly 4.5s, including MSP exchanges.
++      const rest = rebooted ? 3.5 : 4.5 - state.timeS;
++      if (rest > 0) await advance(rest);
++    } else await advance(4.5);
+     if (state.motorCmd.length !== 4 || !state.radio?.linkUp) throw new Error('FC or CRSF not ready');
+     return {port, state, hz:reply.baseHz, profile:profileInfo(droneId)};
+   }
+@@ -103,7 +114,7 @@ export class Engine {
+       if (e.kind === 3) failed(new Error(e.message));
+       else if ([2,4,5,13].includes(e.kind)) receive('event', e);
+     }, failed);
+-    this.stream('streamOsd', {rateHz:50}, frame => receive('osd', frame), failed);
++    this.stream('streamOsd', {rateHz:this.video.hz}, frame => receive('osd', frame), failed);
+     this.pilot = this.stream('pilot', null, state => receive('state', state), failed);
+     this.pilot.write({sticks:neutral(), stateRateHz:120});
+   }
+diff --git a/tools/betaflight/hd-font.mjs b/tools/betaflight/hd-font.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..475b47bbe5c47ec310ef238efd2dad0e0ee51338
+--- /dev/null
++++ b/tools/betaflight/hd-font.mjs
+@@ -0,0 +1,44 @@
++// Optional, explicit one-time local asset import. No network request from the game.
++// Run before Vite starts, then rebuild. Existing custom fonts are never replaced.
++import { fileURLToPath } from 'node:url';
++import { createHash, randomUUID } from 'node:crypto';
++import { lstat, readFile, writeFile, rm, link } from 'node:fs/promises';
++import { promisify } from 'node:util';
++import { execFile } from 'node:child_process';
++const file = fileURLToPath(new URL('../../src/betaflight/BTFL_000.bmp', import.meta.url));
++const origin = 'https://raw.githubusercontent.com/hd-zero/hdzero-osd-font-library/main/BTFL/BTFL_SNEAKY_FPV_Default_V1.0.0.bmp';
++const digest = '82ba861485e55498e1b018fccc248cc71623cd4c6c09fbebeb67d69ab91e09bb';
++const valid = bytes => bytes.length === 1327160 && createHash('sha256').update(bytes).digest('hex') === digest;
++
++async function install(mode) {
++  if (!['--install', '--check', '--remove-stock'].includes(mode)) throw new Error('Use --install, --check or --remove-stock');
++  const current = await lstat(file).catch(e => { if (e.code !== 'ENOENT') throw e; });
++  if (current) {
++    if (!current.isFile()) throw new Error('Expected regular file BTFL_000.bmp');
++    if (current.size !== 1327160 || !valid(await readFile(file))) {
++      console.log('CUSTOM · BTFL_000.bmp left untouched. Check the in-game font before play.');
++      return;
++    }
++    if (mode === '--remove-stock') {
++      await rm(file);
++      console.log('Removed stock BTFL_000.bmp');
++    } else console.log('OK · HDZero BTFL Sneaky FPV Default 1.0.0');
++    return;
++  }
++  if (mode !== '--install') return console.log('Built-in HD font · no external file');
++  const tmp = file + '.' + randomUUID();
++  try {
++    const { stdout } = await promisify(execFile)('curl', [
++      '-q', '--fail', '--silent', '--show-error', '--proto', '=https',
++      '--max-time', '30', '--max-filesize', '1327160', origin,
++    ], { encoding:'buffer', maxBuffer:1400000, timeout:35000 });
++    if (!valid(stdout)) throw new Error('Unexpected upstream font. Check its release and SHA-256.');
++    await writeFile(tmp, stdout, { flag:'wx', mode:0o600 });
++    await link(tmp, file);
++    console.log('OK · HDZero BTFL Sneaky FPV Default 1.0.0 verified and installed locally');
++  } finally { await rm(tmp, {force:true}); }
++}
++install(process.argv[2]).catch(e => {
++  console.error('HDZero font · ' + e.message);
++  process.exitCode = 1;
++});
+diff --git a/tools/betaflight/hd-profile.mjs b/tools/betaflight/hd-profile.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f708427c2a47e29718f31af2d0692696038f2a93
+--- /dev/null
++++ b/tools/betaflight/hd-profile.mjs
+@@ -0,0 +1,116 @@
++// OFS v18 checks the original first-boot diff on EVERY launch, even after
++// Configurator has changed the EEPROM. An imported quad keeps its PAL seed.
++// The active HD settings are saved by the FC, on its own copy of the EEPROM.
++import { lstat, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
++import { join } from 'node:path';
++import { videoProfile } from '../../src/betaflight/videoProfile.js';
++import { modelId } from './contract.mjs';
++import { firmware, osdLayout } from './profiles.mjs';
++import { withSitl } from './sitl-client.mjs';
++
++// Low 32 bits of OFS firmware_dir's FNV-1a 64 over the canonical TOML path.
++// The model directory, the quad stem and the OFS slot together identify a pilot.
++export function firmwareKey(dir, id) {
++  const stem = 'quadro-' + id;
++  let hash = 0x84222325;
++  for (const byte of Buffer.from(join(dir, 'quads', stem + '.toml'))) {
++    hash = Math.imul(hash ^ byte, 0x1b3);
++  }
++  return stem + '-' + (hash >>> 0).toString(16).padStart(8, '0');
++}
++
++async function file(path) {
++  const st = await lstat(path);
++  if (!st.isFile() || st.size > 65536) throw Error('Некорректный файл профиля SITL ' + path);
++  return readFile(path);
++}
++const normalize = diff => diff.toString().replaceAll('\r\n', '\n').trimEnd();
++
++export async function videoStorage(data, id) {
++  const base = join(await realpath(data), 'models', modelId(id));
++  if (!videoProfile(id).hd) return { dir:base, palSeed:true };
++  const dir = base + '-hd';
++  const from = firmwareKey(base, id), to = firmwareKey(dir, id);
++  if (from === to) throw Error('Совпали ключи профилей PAL и HD');
++  const entries = await readdir(data, {withFileTypes:true});
++  const slots = key => entries.filter(e => e.name.startsWith(key) && /^(?:-s[1-9][0-9]*)?$/.test(e.name.slice(key.length)))
++    .map(e => {
++      if (!e.isDirectory()) throw Error('Некорректный каталог SITL ' + e.name);
++      return e.name.slice(key.length);
++    });
++  const targets = slots(to), sources = slots(from);
++  const pal = normalize(firmware(id, false));
++  const readSeed = async name => normalize(await file(join(data, name, 'betaflight.diff')));
++  // A fresh HD installation keeps booting from HD even if a separate PAL
++  // profile later appears after a downgrade. Never replace an existing slot.
++  if (targets.length && await readSeed(to + targets[0]) !== pal) return { dir, palSeed:false };
++  for (const slot of sources) {
++    if (targets.includes(slot)) continue;
++    if (await readSeed(from + slot) !== pal) throw Error('Неизвестный исходный профиль PAL для ' + id);
++    const eeprom = await file(join(data, from + slot, 'eeprom.bin'));
++    // EEPROM_SIZE in the pinned SITL target. Reject a partial copy.
++    if (eeprom.length !== 32768) throw Error('Некорректный размер EEPROM для ' + id);
++    const stage = await mkdtemp(join(data, '.hd-import-'));
++    try {
++      await writeFile(join(stage, 'eeprom.bin'), eeprom, { mode:0o600 });
++      await writeFile(join(stage, 'betaflight.diff'), firmware(id, false), { mode:0o600 });
++      // Atomic publish. The source pair remains intact for a rollback.
++      await rename(stage, join(data, to + slot));
++    } finally {
++      await rm(stage, { recursive:true, force:true });
++    }
++  }
++  return { dir, palSeed: !!(sources.length || targets.length) };
++}
++
++const OSD_CONFIG = 84, SET_OSD_CONFIG = 85, SET_OSD_CANVAS = 188, OSD_CANVAS = 189;
++
++// Change only stock positions. A hidden element or a different profile mask
++// counts as an edit. No PID, rates, alarm or other settings are re-sent.
++export function hdPositions(id, cfg) {
++  const count = cfg[7];
++  if (cfg.length < 10 || count < 47 || cfg.length < 10 + count * 2 ||
++      (cfg[0] & 0x60) !== 0x60 || cfg[1] !== 1) {
++    throw Error('Ожидался активный MSP DisplayPort PAL для переноса в HD');
++  }
++  const layout = osdLayout(id);
++  const position = item => cfg.readUInt16LE(10 + item.index * 2);
++  // Configurator may have switched a previously HD quad to PAL. Detect
++  // the collapsed factory layout as a group, never by one custom edge item.
++  const cropped = layout.filter(item => item.clamped !== item.hd);
++  const collapsed = cropped.every(item => position(item) === item.clamped);
++  return layout.filter(item => position(item) === item.pal ||
++    (collapsed && item.clamped !== item.hd && position(item) === item.clamped));
++}
++
++export async function ensureHd({ id, port, advance, state }) {
++  const { cols, rows } = videoProfile(id);
++  const matches = data => data.length === 2 && data[0] === cols && data[1] === rows;
++  const changed = await withSitl(port, advance, async (request, send) => {
++    const canvas = await request(OSD_CANVAS);
++    if (matches(canvas)) return null;
++    if (canvas.length !== 2 || canvas[0] !== 30 || canvas[1] !== 16 ||
++        state.running || state.motorCmd.length !== 4 || state.motorCmd.some(m => m !== 0)) {
++      throw Error('Не удалось безопасно перенести настройки OSD в HD');
++    }
++    const items = hdPositions(id, await request(OSD_CONFIG));
++    for (const { index, hd } of items) await request(SET_OSD_CONFIG, [index, hd & 255, hd >> 8]);
++    // The pinned BF saves and reboots on PAL -> HD, before replying to 188.
++    send(SET_OSD_CANVAS, [cols, rows]);
++    for (let i=0; i<40; i++) {
++      if ((await advance(.25)).fcRestarts === state.fcRestarts + 1) return items;
++    }
++    throw Error('Betaflight не подтвердил перезапуск после перехода в HD');
++  });
++  if (!changed) return false;
++  await advance(1);
++  await withSitl(port, advance, async request => {
++    const canvas = await request(OSD_CANVAS);
++    const cfg = await request(OSD_CONFIG);
++    if (!matches(canvas) || cfg[1] !== 3 ||
++        changed.some(({index, hd}) => cfg.readUInt16LE(10 + index * 2) !== hd)) {
++      throw Error('Проверка HD OSD после перезапуска не прошла');
++    }
++  });
++  return true;
++}
+diff --git a/tools/betaflight/msp-test.mjs b/tools/betaflight/msp-test.mjs
+index 61c58a43f2be9bf0800e7cdb952299e374143068..19a5f943b4b1982a320d95351a21f1de1014f3ad 100644
+--- a/tools/betaflight/msp-test.mjs
++++ b/tools/betaflight/msp-test.mjs
+@@ -1,63 +1,9 @@
+ // Test-only MSP v1 client. The caller owns a disposable, disarmed lockstep
+ // session and must never point this smoke test at a user's EEPROM.
+ import assert from 'node:assert/strict';
+-import { once } from 'node:events';
+-import { createConnection } from 'node:net';
++import { withSitl } from './sitl-client.mjs';
+ 
+-const FC_VARIANT = 2, BOARD_INFO = 4, REBOOT = 68;
+-const PID = 112, SET_PID = 202, EEPROM_WRITE = 250;
+-
+-function xor(bytes) {
+-  return bytes.reduce((sum, byte) => sum ^ byte, 0);
+-}
+-
+-async function withSitl(port, advance, run) {
+-  assert.ok(Number.isInteger(port) && port > 0 && port <= 65535, 'Invalid MSP port');
+-  const tcp = createConnection({ host: '127.0.0.1', port });
+-  let input = Buffer.alloc(0), failure;
+-  tcp.setNoDelay(true);
+-  tcp.on('error', error => { failure = error; });
+-  tcp.on('data', chunk => {
+-    if (chunk.length + input.length > 8192) tcp.destroy(new Error('Oversized MSP reply'));
+-    else input = Buffer.concat([input, chunk]);
+-  });
+-
+-  function send(command, payload = []) {
+-    const body = Buffer.from([payload.length, command, ...payload]);
+-    tcp.write(Buffer.concat([Buffer.from('$M<'), body, Buffer.from([xor(body)])]));
+-  }
+-
+-  async function request(command, payload) {
+-    if (failure || tcp.destroyed) throw failure ?? new Error('MSP disconnected');
+-    send(command, payload);
+-    // SITL cannot process UART bytes while simulated time stands still.
+-    for (let i = 0; i < 500; i++) {
+-      await advance(0.01);
+-      while (input.length >= 6) {
+-        const size = input[3] + 6;
+-        if (input.length < size) break;
+-        const frame = input.subarray(0, size);
+-        input = input.subarray(size);
+-        assert.equal(frame.toString('ascii', 0, 2), '$M', 'Invalid MSP header');
+-        assert.equal(xor(frame.subarray(3)), 0, 'Invalid MSP checksum');
+-        if (frame[4] !== command) continue;
+-        assert.equal(frame[2], 62, 'MSP rejected command ' + command);
+-        return frame.subarray(5, size - 1);
+-      }
+-      if (failure || tcp.destroyed) throw failure ?? new Error('MSP disconnected');
+-    }
+-    throw new Error('MSP timeout for command ' + command);
+-  }
+-
+-  try {
+-    await once(tcp, 'connect', { signal: AbortSignal.timeout(5000) });
+-    assert.equal((await request(FC_VARIANT)).toString('ascii'), 'BTFL');
+-    assert.equal((await request(BOARD_INFO)).toString('ascii', 0, 4), 'SITL');
+-    return await run(request, send);
+-  } finally {
+-    tcp.destroy();
+-  }
+-}
++const REBOOT = 68, PID = 112, SET_PID = 202, EEPROM_WRITE = 250;
+ 
+ export async function verifyPid({ port, advance, reload, rebootCount = 0 }) {
+   const { original, changed } = await withSitl(port, advance, async (request, send) => {
+diff --git a/tools/betaflight/profiles.mjs b/tools/betaflight/profiles.mjs
+index e38a20e6d91748bde45a87b1b938c470a0f74f3b..be9b8ce88ae1ea10bd5ea3f237e7e5645df2eb2e 100644
+--- a/tools/betaflight/profiles.mjs
++++ b/tools/betaflight/profiles.mjs
+@@ -3,6 +3,7 @@
+ import { randomUUID } from 'node:crypto';
+ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+ import { dirname, join, resolve } from 'node:path';
++import { videoProfile } from '../../src/betaflight/videoProfile.js';
+ import { droneSpec } from '../../src/fleet/specs.js';
+ 
+ // Engineering estimates for simulated parts only. See notes-profiles.md.
+@@ -109,7 +110,32 @@ function parts(id) {
+   };
+ }
+ 
+-function firmware(id) {
++// Betaflight 2026.6.2 osd_items_e. Also used for the one-time transfer
++// of old factory positions. Keep the order and PAL seed byte-compatible.
++export function osdLayout(id) {
++  function item(name, index, pal, x, y) {
++    // Profile 1, high bit of X at bit 10, low five bits of X and Y.
++    const hd = 2048 | (x >= 32 ? 1024 : 0) | (y << 5) | (x & 31);
++    // osdInit clamps items at column 29 / row 15 on a temporary PAL boot.
++    const clamped = 2048 | (Math.min(y, 15) << 5) | Math.min(x, 29);
++    return { name, index, pal, hd, clamped };
++  }
++  return [
++    item('craft_name', 8, 2060, Math.floor((53 - id.length) / 2), 1),
++    item('flymode', 7, 2081, 2, 1),
++    item('vtx_channel', 10, 2102, 44, 1),
++    item('disarmed', 29, 2315, 22, 10),
++    item('warnings', 21, 2377, 20, 12),
++    item('vbat', 1, 2497, 2, 17),
++    item('mah_drawn', 12, 2504, 24, 17),
++    item('current', 11, 2512, 44, 17),
++    item('tim_1', 5, 2529, 23, 18),
++    item('link_quality', 46, 2536, 2, 18),
++    item('altitude', 15, 2548, 44, 18),
++  ];
++}
++
++export function firmware(id, hd = videoProfile(id).hd) {
+   const { cells, capacityMah } = profileInfo(id);
+   const { motor, tune } = hardware[id];
+   const [master, rate] = tune;
+@@ -122,12 +148,9 @@ function firmware(id) {
+     'set battery_meter = ESC', 'set current_meter = ESC', 'set bat_capacity = ' + capacityMah,
+     'set force_battery_cell_count = ' + cells,
+     'feature OSD', 'serial 3 131073 115200 57600 0 115200',
+-    'set osd_displayport_device = MSP', 'set vcd_video_system = PAL',
++    'set osd_displayport_device = MSP', 'set vcd_video_system = ' + (hd ? 'HD' : 'PAL'),
+     'set craft_name = ' + id.toUpperCase(),
+-    'set osd_craft_name_pos = 2060', 'set osd_flymode_pos = 2081', 'set osd_vtx_channel_pos = 2102',
+-    'set osd_disarmed_pos = 2315', 'set osd_warnings_pos = 2377', 'set osd_vbat_pos = 2497',
+-    'set osd_mah_drawn_pos = 2504', 'set osd_current_pos = 2512', 'set osd_tim_1_pos = 2529',
+-    'set osd_link_quality_pos = 2536', 'set osd_altitude_pos = 2548',
++    ...osdLayout(id).map(item => 'set osd_' + item.name + '_pos = ' + (hd ? item.hd : item.pal)),
+     'serial 4 2048 115200 57600 0 115200', 'set vtx_band = 5', 'set vtx_channel = 1', 'set vtx_power = 1',
+     'set blackbox_device = VIRTUAL', 'set rates_type = ACTUAL',
+     ...['roll', 'pitch', 'yaw'].flatMap(axis => [
+@@ -149,8 +172,9 @@ async function put(file, content) {
+   finally { await rm(temp, { force: true }); }
+ }
+ 
+-export async function prepareQuad({ ofs, dir, droneId, groundOffset = 0 }) {
++export async function prepareQuad({ ofs, dir, droneId, groundOffset = 0, palSeed = false }) {
+   const { height } = profileInfo(droneId);
++  const video = videoProfile(droneId);
+   if (!Number.isFinite(groundOffset) || groundOffset < 0 || groundOffset > 5000) throw Error('Invalid groundOffset');
+   const stem = 'quadro-' + droneId;
+   const root = resolve(dir);
+@@ -165,7 +189,7 @@ export async function prepareQuad({ ofs, dir, droneId, groundOffset = 0 }) {
+   for (const [kind, tables] of Object.entries(parts(droneId))) {
+     await put(join(root, 'library', kind, stem + '.toml'), part(stem + ' ' + kind, tables));
+   }
+-  await put(join(root, 'quads', stem + '.betaflight.diff'), firmware(droneId));
++  await put(join(root, 'quads', stem + '.betaflight.diff'), firmware(droneId, video.hd && !palSeed));
+   await put(file, [
+     'schema_version = 6', 'name = "QUADRO ' + droneId.toUpperCase() + '"',
+     'frame = "' + stem + '"', ...['motors', 'props', 'escs'].map(key => key + ' = ["' + stem + '"]'),
+@@ -180,7 +204,7 @@ export async function prepareQuad({ ofs, dir, droneId, groundOffset = 0 }) {
+     '[radio]', 'kind = "elrs"', 'packet_rate_hz = ' + hardware[droneId].tune[2],
+     'uart = 2', 'latency_packets = 1', 'link_stats_interval_packets = 25', 'tx_power_mw = 100',
+     '[esc_telemetry]', 'uart = 3', 'rate_hz = 100',
+-    '[osd]', 'uart = 4', 'cols = 30', 'rows = 16',
++    '[osd]', 'uart = 4', 'cols = ' + video.cols, 'rows = ' + video.rows,
+     '[vtx]', 'part = "' + vtx + '"', 'uart = 5', 'default_band = "R"',
+     'default_channel = 1', 'default_power_index = 0', '',
+   ].join('\n'));
+diff --git a/tools/betaflight/sitl-client.mjs b/tools/betaflight/sitl-client.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..423f779bd4d68d7fd42f2cd220aed46d4ec25e15
+--- /dev/null
++++ b/tools/betaflight/sitl-client.mjs
+@@ -0,0 +1,61 @@
++// Only the UART of the local OFS session that the caller owns.
++import assert from 'node:assert/strict';
++import { once } from 'node:events';
++import { createConnection } from 'node:net';
++
++const FC_VARIANT = 2, BOARD_INFO = 4;
++
++function xor(bytes) {
++  return bytes.reduce((sum, byte) => sum ^ byte, 0);
++}
++
++export async function withSitl(port, advance, run) {
++  assert.ok(Number.isInteger(port) && port > 0 && port <= 65535, 'Invalid MSP port');
++  const tcp = createConnection({ host: '127.0.0.1', port });
++  let input = Buffer.alloc(0), failure;
++  tcp.setNoDelay(true);
++  tcp.on('error', error => { failure = error; });
++  tcp.on('data', chunk => {
++    if (chunk.length + input.length > 8192) tcp.destroy(new Error('Oversized MSP reply'));
++    else input = Buffer.concat([input, chunk]);
++  });
++
++  function send(command, payload = []) {
++    const body = Buffer.from([payload.length, command, ...payload]);
++    tcp.write(Buffer.concat([Buffer.from('$M<'), body, Buffer.from([xor(body)])]));
++  }
++
++  async function request(command, payload) {
++    if (failure || tcp.destroyed) throw failure ?? new Error('MSP disconnected');
++    send(command, payload);
++    // SITL cannot process UART bytes while simulated time stands still.
++    for (let i = 0; i < 500; i++) {
++      await advance(0.01);
++      while (input.length >= 6) {
++        // Betaflight 2026.6.2 returns MSP_OSD_CONFIG as a v1 jumbo frame.
++        const jumbo = input[3] === 255;
++        if (jumbo && input.length < 8) break;
++        const size = jumbo ? input.readUInt16LE(5) + 8 : input[3] + 6;
++        if (input.length < size) break;
++        const frame = input.subarray(0, size);
++        input = input.subarray(size);
++        assert.equal(frame.toString('ascii', 0, 2), '$M', 'Invalid MSP header');
++        assert.equal(xor(frame.subarray(3)), 0, 'Invalid MSP checksum');
++        if (frame[4] !== command) continue;
++        assert.equal(frame[2], 62, 'MSP rejected command ' + command);
++        return frame.subarray(jumbo ? 7 : 5, size - 1);
++      }
++      if (failure || tcp.destroyed) throw failure ?? new Error('MSP disconnected');
++    }
++    throw new Error('MSP timeout for command ' + command);
++  }
++
++  try {
++    await once(tcp, 'connect', { signal: AbortSignal.timeout(5000) });
++    assert.equal((await request(FC_VARIANT)).toString('ascii'), 'BTFL');
++    assert.equal((await request(BOARD_INFO)).toString('ascii', 0, 4), 'SITL');
++    return await run(request, send);
++  } finally {
++    tcp.destroy();
++  }
++}
+diff --git a/tools/betaflight/smoke.mjs b/tools/betaflight/smoke.mjs
+index 0770a8ab38faa835673b3e5853a61e61028392e5..e0b7b287b5c38c32915f6279f4323d7d61d4bfd5 100644
+--- a/tools/betaflight/smoke.mjs
++++ b/tools/betaflight/smoke.mjs
+@@ -1,10 +1,14 @@
+ // End-to-end, local and headless. Never open a pilot's saved profile here.
+ import assert from 'node:assert/strict';
+-import { mkdtemp, rm } from 'node:fs/promises';
++import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+ import { join } from 'node:path';
+ import { assertInstalled } from './paths.mjs';
+ import { Engine } from './engine.mjs';
+-import { controls, neutral } from './contract.mjs';
++import { controls, mspPort, neutral } from './contract.mjs';
++import { videoProfile } from '../../src/betaflight/videoProfile.js';
++import { firmwareKey } from './hd-profile.mjs';
++import { prepareQuad } from './profiles.mjs';
++import { withSitl } from './sitl-client.mjs';
+ import { verifyPid } from './msp-test.mjs';
+ 
+ const world = {
+@@ -25,11 +29,17 @@ async function flight(engine, id) {
+   assert.ok(state.vtx?.present && state.vtx.freqMhz > 0 && state.vtx.powerMw > 0 && state.video?.present,
+     'Нет VTX или видеоканала');
+   const osd = await engine.call('getOsd');
+-  assert.ok(osd.present && osd.cols === 30 && osd.rows === 16 && osd.cells.length === 480,
++  const { cols, rows, hd } = videoProfile(id);
++  assert.ok(osd.present && osd.cols === cols && osd.rows === rows && osd.cells.length === cols * rows,
+     'Не получен кадр MSP DisplayPort');
+   assert.ok(String.fromCharCode(...osd.cells.map(c => c & 255)).includes(id.toUpperCase()), 'Нет имени в OSD');
+   assert.ok(String.fromCharCode(...osd.cells.map(c => c & 255)).includes(':100'), 'Нет LQ 100 в OSD Betaflight');
+ 
++  if (hd) {
++    assert.equal(osd.cells[cols + 44], 'R'.charCodeAt(0), 'Нет правого поля VTX за краем PAL');
++    assert.equal(osd.cells[18 * cols + 23], 155, 'Таймер за нижней границей PAL не получен');
++  }
++
+   const frames = [];
+   for (const [throttle, seconds] of [[0, .6], [.75, .2], [.75, .25]]) {
+     await engine.call('setSticks', controls({ ...neutral(), arm: true, angle: true, throttle }));
+@@ -46,7 +56,9 @@ async function flight(engine, id) {
+   const trace = frames.map(s => [
+     s.timeS, s.positionNedM, s.velocityNedMps, s.attitude, s.motorCmd, s.motorRpm, s.batteryVoltageV,
+   ]);
+-  return { port, trace, rise, cells: profile.cells, voltage: state.fcTelemetry.batteryV };
++  const canvas = await withSitl(port, seconds => engine.call('run', {seconds}), request => request(189));
++  assert.deepEqual([...canvas], [cols, rows], 'Размер сетки FC отличается от сетки OFS');
++  return { port, trace, rise, cols, rows, cells: profile.cells, voltage: state.fcTelemetry.batteryV };
+ }
+ 
+ async function checkVoid(engine, first) {
+@@ -75,6 +87,59 @@ async function checkVoid(engine, first) {
+     ' · после reboot ' + pid.afterReboot + ' · новая сессия ' + pid.afterReload);
+ }
+ 
++// Before this patch every model used the same PAL layout. Build an actual
++// EEPROM with a non-default PID and one moved OSD item in the smoke sandbox.
++async function legacyPilot(engine) {
++  const id = 'moth26';
++  const data = await realpath(engine.paths.data);
++  const dir = join(data, 'models', id);
++  const quadPath = await prepareQuad({dir, ofs:engine.paths.ofs, droneId:id, palSeed:true});
++  const old = (await readFile(quadPath, 'utf8')).replace('cols = 53\nrows = 20', 'cols = 30\nrows = 16');
++  await writeFile(quadPath, old);
++  const advance = seconds => engine.call('run', {seconds});
++  const openPal = async () => {
++    const reply = await engine.call('load', {quadPath, mode:1, seed:42, keepAlive:true}, 75000);
++    engine.loaded = true;
++    await engine.call('setSticks', neutral());
++    assert.ok(stopped(await advance(4.5)));
++    assert.equal((await engine.call('getOsd')).cols, 30);
++    return mspPort(reply.configuratorAddress);
++  };
++  const port = await openPal();
++  const custom = 2062;
++  const pid = await withSitl(port, advance, async request => {
++    assert.deepEqual([...await request(189)], [30, 16]);
++    const values = Buffer.from(await request(112));
++    values[0] += 1;
++    await request(202, values);
++    await request(85, [8, custom & 255, custom >> 8]);
++    await request(250);
++    return values;
++  });
++  await engine.call('unload');
++  const slot = (port - 5761) / 10;
++  const path = join(data, firmwareKey(dir, id) + (slot ? '-s' + slot : ''), 'eeprom.bin');
++  const original = await readFile(path);
++  const verify = (port, hd) => withSitl(port, advance, async request => {
++    assert.deepEqual(await request(112), pid);
++    assert.deepEqual([...await request(189)], hd ? [53, 20] : [30, 16]);
++    const osd = await request(84);
++    assert.equal(osd.readUInt16LE(10 + 2 * 8), custom, 'Изменилась пользовательская позиция');
++    assert.equal(osd.readUInt16LE(10 + 2 * 10), hd ? 3116 : 2102);
++  });
++  for (const restarts of [1, 0]) {
++    const boot = await engine.load(id, world, false);
++    assert.equal(boot.state.fcRestarts, restarts);
++    await verify(boot.port, true);
++    assert.deepEqual(await readFile(path), original);
++    await engine.call('unload');
++  }
++  await verify(await openPal(), false);
++  await engine.call('unload');
++  assert.deepEqual(await readFile(path), original);
++  console.log('✓ MOTH26 · PAL → HD · PID и своя позиция сохранены · повтор без записи · откат PAL');
++}
++
+ async function main() {
+   const paths = assertInstalled();
+   // paths.root is canonical, app-owned and outside Vite's serving root.
+@@ -84,11 +149,13 @@ async function main() {
+   try {
+     const hello = await engine.connect();
+     console.log('OFS ' + hello.serverVersion + ' · gRPC v' + hello.protocolVersion + ' · Betaflight SITL');
++    stage = 'PAL → HD';
++    await legacyPilot(engine);
+     for (const id of ['void', 'type-r', 'moth26', 'pyro', 'vader', 'solovey']) {
+       stage = id.toUpperCase();
+       const f = await flight(engine, id);
+       console.log('✓ ' + stage + ' · ' + f.cells + 'S ' + f.voltage.toFixed(1) +
+-        ' В · OSD, VTX, CRSF, ARM, Angle · подъём ' + f.rise.toFixed(2) + ' м');
++        ' В · OSD ' + f.cols + '×' + f.rows + ', VTX, CRSF, ARM, Angle · подъём ' + f.rise.toFixed(2) + ' м');
+       if (id === 'void') await checkVoid(engine, f);
+       await engine.call('setSticks', neutral());
+       assert.ok(stopped(await engine.call('run', { seconds: .4 })), 'Нет DISARM на AUX1');

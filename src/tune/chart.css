@@ -1,0 +1,61 @@
+.qt-graphs {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  color: #141920;
+  font: 600 13px/1.2 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+}
+.qt-graphs .qt-plot {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 11px 12px 9px;
+  min-width: 0;
+  border: 1px solid #dce1e8;
+  border-radius: 12px;
+  background: #fff;
+}
+.qt-graphs .qt-plot-title,
+.qt-graphs .qt-legend {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+}
+.qt-graphs .qt-plot-title strong {
+  font: italic 850 17px/1.25 system-ui, sans-serif;
+  letter-spacing: -.025em;
+}
+.qt-graphs .qt-plot-title small {
+  margin-left: 5px;
+  color: #5a6674;
+  font: 650 12px/1 system-ui, sans-serif;
+}
+.qt-graphs .qt-plot-title span { color: #505d6b; font-size: 12px; }
+.qt-graphs .qt-plot-title .qt-gas-read { color: #995000; font-size: 13px; font-weight: 750; }
+.qt-graphs .qt-plot canvas {
+  display: block;
+  width: 100%;
+  height: clamp(119px, 16dvh, 154px);
+  margin: 7px 0 0;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+.qt-graphs .qt-plot canvas[data-curve=throttle] { height: clamp(93px, 12.5dvh, 119px); }
+.qt-graphs .qt-plot canvas:focus-visible { outline: 2px solid #255ed7; outline-offset: 2px; border-radius: 4px; }
+.qt-graphs .qt-legend { margin-top: 5px; font-size: 12px; }
+.qt-graphs .qt-legend > span { display: flex; align-items: center; gap: 5px; }
+.qt-graphs .qt-legend > span::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  background-color: var(--swatch);
+  border-radius: 50%;
+}
+.qt-graphs .qt-legend b { color: var(--swatch); font-weight: 800; }
+@container (max-width: 360px) {
+  .qt-graphs .qt-plot { padding: 10px 9px 8px; }
+  .qt-graphs .qt-legend > span { display: grid; grid-template-columns: auto auto; gap: 2px 4px; }
+  .qt-graphs .qt-legend b { grid-column: 2; }
+}

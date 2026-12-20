@@ -1,0 +1,202 @@
+diff --git a/tests/browser/languages.spec.js b/tests/browser/languages.spec.js
+new file mode 100644
+index 0000000..4716bb1
+--- /dev/null
++++ b/tests/browser/languages.spec.js
+@@ -0,0 +1,102 @@
++import { test, expect } from '@playwright/test';
++
++const key = 'fpvsim.settings.v1';
++
++async function shot(page, info, name) {
++  const path = info.outputPath(name + '.png');
++  await page.screenshot({ path, animations: 'disabled' });
++  info.attachments.push({ name, path, contentType: 'image/png' });
++}
++
++test('Смена языка без перезагрузки и без перезаписи прежнего профиля', async ({ page }, info) => {
++  const profile = {
++    gamepadRC: { pitchInvert: true, extra: 7 }, gamepadStandard: { yawInvert: true },
++    camera: { fpvFov: 115 }, mode: 'acro', quality: 'medium', custom: 'test',
++  };
++  await page.addInitScript(({ key, profile }) => {
++    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(profile));
++    window.loads = Number(sessionStorage.loads || 0) + 1;
++    sessionStorage.loads = String(window.loads);
++  }, { key, profile });
++  await page.goto('/');
++  const lang = code => page.locator('#qm-language-' + code);
++  const stored = () => page.evaluate(k => JSON.parse(localStorage.getItem(k)), key);
++  await page.getByRole('button', { name: 'Настройки игры' }).click();
++  await expect(lang('ru')).toBeChecked();
++  await page.getByRole('radio', { name: 'Беларуская' }).check();
++  await expect(page.locator('html')).toHaveAttribute('lang', 'be');
++  await expect(page.locator('#qm-heading')).toHaveText('Налады гульні');
++  await expect(page.locator('#qm-mode option:checked')).toHaveText('Акрабатыка');
++  await expect(page.locator('#qm-quality option:checked')).toHaveText('Сярэдняя');
++  await expect(page.locator('#qm-fov')).toHaveValue('115');
++  await expect(page.locator('.qm-close')).toHaveAccessibleName('Закрыць');
++  await expect(page.locator('#qm-save')).toHaveText('Налады захаваны');
++  expect(await stored()).toEqual({ ...profile, language: 'be' });
++  await shot(page, info, 'settings-be');
++  await page.getByRole('button', { name: 'Гатова' }).click();
++  await expect(page.locator('#btn-start')).toHaveAccessibleName('Палёт');
++  await expect(page.locator('#qm-controls-btn')).toHaveAccessibleName('Налады кіравання');
++  expect(await page.locator('#qm-options-btn').evaluate(el => getComputedStyle(el, '::before').content))
++    .toContain('Налады гульні');
++  await shot(page, info, 'menu-be');
++  await page.locator('#qm-controls-btn').click();
++  await expect(page.locator('#qm-inv-pitch')).toHaveAccessibleName('Інверсія тангажу');
++  await expect(page.locator('#qm-inv-pitch')).toBeChecked();
++  await page.locator('summary').click();
++  await expect(page.locator('details')).toContainText('стрэлкі');
++  await page.keyboard.press('Escape');
++  await page.locator('#qm-options-btn').click();
++  await lang('en').check();
++  await expect(page.locator('#qm-heading')).toHaveText('Game settings');
++  await expect(page.locator('#qm-mode')).toHaveValue('acro');
++  expect(await stored()).toEqual({ ...profile, language: 'en' });
++  expect(await page.evaluate(() => [window.loads, !!window.__sim])).toEqual([1, false]);
++  await page.reload();
++  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
++  await expect(page.locator('#btn-start')).toHaveAccessibleName('Fly');
++  await shot(page, info, 'menu-en');
++  await page.getByRole('button', { name: 'Game settings' }).click();
++  await expect(lang('en')).toBeChecked();
++  await lang('ru').check();
++  await expect(page.locator('#qm-heading')).toHaveText('Настройки игры');
++  await page.getByRole('button', { name: 'Готово' }).click();
++  expect(await page.locator('#btn-start').evaluate(el => getComputedStyle(el, '::before').content)).toBe('none');
++});
++
++test('Неверный код, запрет записи и узкий экран', async ({ page }) => {
++  await page.setViewportSize({ width: 360, height: 680 });
++  await page.addInitScript(key => {
++    localStorage.setItem(key, JSON.stringify({ language: 'xx' }));
++    Storage.prototype.setItem = () => { throw new DOMException('Denied', 'SecurityError'); };
++  }, key);
++  await page.goto('/');
++  await page.locator('#qm-options-btn').click();
++  await expect(page.locator('#qm-language-ru')).toBeChecked();
++  await page.locator('#qm-language-en').check();
++  await expect(page.locator('#qm-save')).toContainText('Storage is unavailable');
++  await expect(page.locator('#qm-done')).toHaveText('Done');
++  expect(await page.locator('#qm-dialog').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
++  await page.locator('#qm-done').click();
++  await page.getByRole('button', { name: 'Controls' }).click();
++  await expect(page.locator('#qm-device')).toContainText('No controller connected');
++  await expect(page.locator('#qm-inv-roll')).toHaveAccessibleName('Invert roll');
++});
++
++test('Текстовые кнопки и обработка ошибки загрузки используют выбранный язык', async ({ page }) => {
++  await page.addInitScript(key => {
++    localStorage.setItem(key, JSON.stringify({ language: 'be' }));
++  }, key);
++  await page.route('**/*.webp', route => route.abort());
++  await page.goto('/');
++  await expect(page.locator('#qm-board')).toHaveClass(/qm-no-art/);
++  let stop;
++  const waiting = new Promise(resolve => { stop = resolve; });
++  await page.route('**/*.js', async route => { await waiting; await route.abort(); });
++  await page.getByRole('button', { name: 'Палёт' }).click();
++  try {
++    await expect(page.locator('#qm-status')).toHaveText('Загрузка трасы…');
++  } finally { stop(); }
++  await expect(page.locator('#qm-status')).toContainText('Не ўдалося пачаць палёт');
++  await expect(page.getByRole('button', { name: 'Абнавіць' })).toBeVisible();
++  expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
++});
+diff --git a/tests/browser/simulator.spec.js b/tests/browser/simulator.spec.js
+index 3776bf7..72fd32e 100644
+--- a/tests/browser/simulator.spec.js
++++ b/tests/browser/simulator.spec.js
+@@ -15,7 +15,7 @@ test.beforeEach(async ({ page }) => {
+   // Fresh, isolated browser context. Never read or edit the pilot's browser profile.
+   await page.addInitScript(() => {
+     if (!localStorage.getItem('fpvsim.settings.v1')) {
+-      localStorage.setItem('fpvsim.settings.v1', JSON.stringify({ quality: 'low', audio: false }));
++      localStorage.setItem('fpvsim.settings.v1', JSON.stringify({ quality: 'low', audio: false, language: 'en' }));
+     }
+     Object.defineProperty(navigator, 'getGamepads', {
+       value: () => [null, window.testPad ?? null],
+@@ -92,6 +92,28 @@ test('Старт, HUD, режимы, камеры, пауза и сброс с 
+   await snapshot(page, info, '03-menu');
+   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+   expect(await simTime()).toBe(paused);
++  await expect(page.locator('#set-language-en')).toBeChecked();
++  await page.locator('#set-language-be').check();
++  await expect(page.locator('#pause-heading')).toHaveText('Паўза');
++  await expect(page.locator('#osd-mode')).toHaveText('ВЫРАЎНОЎВАННЕ');
++  await expect(page.locator('#osd-arm')).toHaveText('РУХАВІКІ ВЫКЛ.');
++  await expect(page.locator('#osd-left small')).toHaveText('км/г');
++  await expect(page.locator('#osd-batt')).toHaveText(/\d+,\d В/);
++  await expect(page.locator('#input-device')).toContainText('Клавіятура');
++  await expect(page.locator('#pause-save')).toHaveText('Налады захаваны');
++  await expect(page.locator('#btn-resume')).toHaveText('Працягнуць (Esc)');
++  await snapshot(page, info, '03-pause-be');
++  await page.locator('#set-language-be').press('ArrowLeft');
++  await expect(page.locator('#set-language-ru')).toBeChecked();
++  await expect(page.locator('#osd-mode')).toHaveText('СТАБИЛИЗАЦИЯ');
++  await expect(page.locator('#set-device')).toContainText('Пульт не подключён');
++  await expect(page.locator('#set-mode')).toHaveValue('angle');
++  expect(await page.evaluate(() => JSON.parse(localStorage['fpvsim.settings.v1']).language)).toBe('ru');
++  await page.locator('#set-language-en').check();
++  await expect(page.locator('#osd-arm')).toHaveText('DISARMED');
++  await expect(page.locator('#osd-mode')).toHaveText('ANGLE');
++  await expect(page.locator('#osd-batt')).toHaveText(/\d+\.\d V/);
++  expect(await simTime()).toBe(paused);
+   await page.locator('#btn-resume').click();
+   await expect(page.locator('#menu')).toBeHidden();
+   await expect.poll(simTime).toBeGreaterThan(paused);
+@@ -114,14 +136,15 @@ test('Имитация RC, инверсия, сохранение и возвр
+   const roll = () => page.evaluate(() => window.__sim.input.sticks.roll);
+   await expect.poll(roll).toBeGreaterThan(0.7);
+   await page.keyboard.press('Escape');
+-  await expect(page.locator('#set-device')).toContainText('gamepadRC');
++  await expect(page.locator('#set-device')).toContainText('RC transmitter');
++  expect(await page.evaluate(() => window.__sim.input.activePresetName)).toBe('gamepadRC');
+   await expect(page.locator('#btn-resume')).toBeInViewport({ ratio: 1 });
+   await page.locator('#inv-roll').check();
+   await expect.poll(roll).toBeLessThan(-0.7);
+   await snapshot(page, info, '04-rc-menu');
+   await page.locator('#btn-resume').click();
+   await page.evaluate(() => { window.testPad = null; });
+-  await expect(page.locator('#input-device')).toContainText('keyboard');
++  await expect(page.locator('#input-device')).toContainText('Keyboard');
+   await expect.poll(roll).toBe(0);
+   await page.reload();
+   await start(page, true);
+diff --git a/tests/unit/i18n.test.js b/tests/unit/i18n.test.js
+new file mode 100644
+index 0000000..77ebb6b
+--- /dev/null
++++ b/tests/unit/i18n.test.js
+@@ -0,0 +1,28 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { messages, normalizeLanguage, warningText } from '../../src/i18n/index.js';
++
++test('Словари полны и содержат все статические ключи HTML', () => {
++  const keys = Object.keys(messages.ru).sort();
++  for (const [code, dict] of Object.entries(messages)) {
++    assert.deepEqual(Object.keys(dict).sort(), keys, code);
++    for (const key of keys) assert.ok(dict[key]?.trim(), code + '.' + key);
++  }
++  for (const name of ['index.html', 'src/ui/preflight.html']) {
++    const source = readFileSync(name, 'utf8');
++    for (const [, key] of source.matchAll(/data-i18n(?:-aria)?="([^"]+)"/g)) {
++      assert.ok(keys.includes(key), name + ' → ' + key);
++    }
++  }
++});
++
++test('Поддерживаются ru, be, en. При неверном значении используется ru', () => {
++  for (const lang of ['ru', 'be', 'en']) assert.equal(normalizeLanguage(lang), lang);
++  for (const invalid of ['', null, undefined, 'by', 'ua', 'toString', '__proto__', ['be']]) {
++    assert.equal(normalizeLanguage(invalid), 'ru');
++  }
++  assert.equal(warningText('THROTTLE HIGH'), 'СБРОСЬ ГАЗ');
++  assert.equal(warningText('RESET FIRST (R)'), 'СНАЧАЛА НАЖМИ R');
++  assert.equal(warningText(''), '');
++});

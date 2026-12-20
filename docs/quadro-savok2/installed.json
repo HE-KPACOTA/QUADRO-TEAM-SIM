@@ -1,0 +1,79 @@
+{
+  "version": 2,
+  "source": "update",
+  "patch": "f7c64e032b9a3b7de901056eea2d313b8daa8bb4ba0be969f589417c7124cb2f",
+  "files": {
+    "src/flight/picker.js": {
+      "before": "37ffa71e2cb71b493909f0b73720d4efd9e28403b3c27119646f15cc9705d821",
+      "after": "1d338297e602e852f559e0d3a0fd73c2400d3952b2f2bfae5cfb26ec9595b5be"
+    },
+    "src/savok/autos.js": {
+      "before": "7f6ca4fb69189aec5a34cf1504fdc1b305959511b11ebfb3c1149bfef63ed2ff",
+      "after": "000cdc5467a0ed528fe669643b6abca652d0bb9eb2124fdda254c9b15eb08a1d"
+    },
+    "src/savok/commerce.js": {
+      "before": null,
+      "after": "294c3ecc94eb02469879fce0476d2540001642f8f9cbb4d45469639d0d1c1283"
+    },
+    "src/savok/courtyard.js": {
+      "before": null,
+      "after": "938c1cbd2edb36deda5f4cebb48f44bd4e6a16129beccb3a369d28d4913d9a38"
+    },
+    "src/savok/ground.js": {
+      "before": "a068d78c40680d40cf4062f96334e14789f5c67284f6e57a1fcc5dcd77296711",
+      "after": "5e215f53fd142655580d1540687e4975f911629dc5b025d718a3bc05fe6d9312"
+    },
+    "src/savok/houses.js": {
+      "before": "cf743a4a60b03b6fff98f1f20cc7cf12d20136b5c0033100adf060d4f7c51df6",
+      "after": "df249e09a626c08c333d61eeca9da1fe89e51ba2bafbe64e3190e505ca7053d9"
+    },
+    "src/savok/life.js": {
+      "before": "b0377faae5b455d0cad6942b140f5baca669ed33f0b1302997c6d8d931edc0d4",
+      "after": "1e19a14100724f9bc408e441f6714ffd130f0ad83e5c6146650998a692b8d7fe"
+    },
+    "src/savok/light.js": {
+      "before": "8201b5dac472414acbc1c53cf59764952d629b0588dcf62c2224ac49e8138b33",
+      "after": "5d947ceddc3c5a97c6ff76604455c43e053454c8346ca0bbfcc4ffd84a6118c9"
+    },
+    "src/savok/paint.js": {
+      "before": "1f3fef61b71d094e741f93990494585a3568e584d049d4f547bc51e86c8f8939",
+      "after": "9fcee8753d2cb369b2fdcaaf7252cc850599691998bc68dab10f5a3e2cc21ff7"
+    },
+    "src/savok/plan.js": {
+      "before": "d73b201973b8e59772dc32f0d74aadf7f5f5350f9835db395ebc8564ed95f723",
+      "after": "57958737162a7e1744849d1b422812181dabe9a8ad89306653f2321b2df57d21"
+    },
+    "src/savok/playcourt.js": {
+      "before": null,
+      "after": "669719238b96f6d447db043bd722f410c1a834ce8e57297dea7693031bb92789"
+    },
+    "src/savok/posters.js": {
+      "before": "d3c0673af2158c5218b9df10f0c8b9d850873b740d5d4d09b660bea0eb104605",
+      "after": "1f705fa2e8ae6f2c4963f7451e4eae0fd6e3b1a8c96216d61d6d1507d24db3f0"
+    },
+    "src/savok/street.js": {
+      "before": "e80f83e9d4077cadab167fa9de11ebac48f2045c02fa2910a03c217e060ac355",
+      "after": "d3217016168f7900382f417a535b757785fd57e007b7c86747780db76b990ca2"
+    },
+    "src/savok/trees.js": {
+      "before": "5fe35f506ec1a15c55ba606fa07c8bf1c73de41f824781dc7b267a38588c3e18",
+      "after": "689a982ec9cafc8c9a57b410c2ad0093aa3c3c72b3b3d433a8564dbf578536eb"
+    },
+    "src/savok/walls.js": {
+      "before": "c39ccd0f4af4a58e765b7452fa363658814dbc47cb1a60294521781413bd0c43",
+      "after": "499972e7c8dbc1725403b3ca9c408eb6825b876310664b2da18629dab9d0210e"
+    },
+    "src/savok/world.js": {
+      "before": "e39d71bbfdb966d16cb30540a7738e95c0d1bd5608c007f2d09332ade4b8cdd6",
+      "after": "21a5e9d9d0ba02348fb9456ba293afc1885b0dea8d97ec5cfb1dba0aa759a305"
+    },
+    "tests/browser/savok.spec.js": {
+      "before": "cefa19eb6a0c0b61b30c8c61cae40664d230106f2b154569476291ddd458a88b",
+      "after": "48307487a728e3233283ddb002e0db2ac2e2d65c5562c35919dacced8f6336fd"
+    },
+    "tests/unit/savok.test.js": {
+      "before": "4c4fa74d43ed6215e4ea90537469aea57282d6bb372b3797c8b6be57a634ac3b",
+      "after": "03b8fdcafd065e448ed6a207cf3460707bdc94b452dbe5a5220bf66c932b32d6"
+    }
+  }
+}

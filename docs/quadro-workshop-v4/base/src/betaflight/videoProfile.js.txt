@@ -1,0 +1,11 @@
+// One airframe key for the garage, camera, receiver, OFS canvas and FC.
+// TYPE-R and VOID have equal flight specs but use different video hardware.
+const pal = Object.freeze({ id:'analog', hd:false, cols:30, rows:16, hz:50 });
+const hd = Object.freeze({ id:'hdzero', hd:true, cols:53, rows:20, hz:60 });
+
+export function videoProfile(droneId) {
+  switch (droneId) {
+    case 'void': case 'vader': case 'pyro': case 'moth26': return hd;
+    default: return pal;
+  }
+}
