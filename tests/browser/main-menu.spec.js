@@ -115,14 +115,19 @@ test('Главная · активные области следуют за кн
 });
 
 test('Прямая реакция на подключение RC, инверсия и выход по Esc', async ({ page }, info) => {
-  const reachable = new Set();
-  for (let i = 0; i < 32; ++i) {
+  // The number and order of actions vary with the installed menu extensions.
+  // Allow a full tab cycle including the browser chrome, then retrace if needed.
+  const limit = await page.locator('a[href],button,input,select,textarea,[tabindex]').count() + 2;
+  const missing = new Set(['btn-start', 'qm-controls-btn']);
+  const focused = () => page.evaluate(() => document.activeElement?.id);
+  for (let i = 0; i < limit && missing.size; ++i) {
     await page.keyboard.press('Tab');
-    const id = await page.evaluate(() => document.activeElement?.id);
-    reachable.add(id);
-    if (id === 'qm-controls-btn' && reachable.has('btn-start')) break;
+    missing.delete(await focused());
   }
-  expect(reachable.has('btn-start')).toBe(true);
+  expect([...missing], 'Кнопки, недостижимые по Tab').toEqual([]);
+  for (let i = 0; i < limit && await focused() !== 'qm-controls-btn'; ++i) {
+    await page.keyboard.press('Shift+Tab');
+  }
   await expect(page.locator('#qm-controls-btn')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('#qm-controls')).toBeVisible();

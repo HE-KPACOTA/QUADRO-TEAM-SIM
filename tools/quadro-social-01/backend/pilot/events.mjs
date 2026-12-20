@@ -32,8 +32,10 @@ function publish(ctx,b){
   assert(typeof b.team==='boolean'&&typeof b.hidden==='boolean','Укажите формат и доступ.');
   const model=b.model||'';
   assert(!model||dict(modelClass,model)===c.mm,'Модель не соответствует классу.');
+  const periodError='Укажите начало и конец гонки. Длительность до 93 дней.';
+  assert(Number.isSafeInteger(b.start)&&Number.isSafeInteger(b.end),periodError);
   const start=Math.max(now,b.start);
-  assert(Number.isSafeInteger(b.start)&&b.start>=now-day&&start<now+366*day&&Number.isSafeInteger(b.end)&&b.end>start&&b.end-start<=93*day,'Укажите начало и конец гонки. Длительность до 93 дней.');
+  assert(b.start>=now-day&&start<now+366*day&&b.end>start&&b.end-start<=93*day,periodError);
   const invited=[];
   if(b.hidden){
     assert(Array.isArray(b.invited)&&b.invited.length>0&&b.invited.length<=64,'Выберите от 1 до 64 приглашённых.');

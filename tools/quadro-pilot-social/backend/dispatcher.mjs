@@ -1,4 +1,4 @@
-import {assert, str, image, blocked} from './common.mjs';
+import {assert, Rejection, str, image, blocked} from './common.mjs';
 import * as teams from './teams.mjs';
 import * as projects from './projects.mjs';
 import * as chat from './chat.mjs';
@@ -36,7 +36,7 @@ function pilotAction({s,me,uid},cmd,b) {
     case 'profile.read':
       for(const row of s.notices[uid]||[]) if(!b.key||b.key===row.key) row.read=true;
       break;
-    default: throw Error('Неизвестная команда профиля.');
+    default: throw new Rejection('Неизвестная команда профиля.');
   }
   return {ok:true};
 }

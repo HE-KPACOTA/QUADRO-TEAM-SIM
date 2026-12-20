@@ -22,14 +22,21 @@ function active(base) {
 
 export async function connectExisting(server) {
   const cfg=server.config, opts=cfg.server||{};
-  if(opts.proxy?.['^/api/social/']||cfg.preview?.proxy?.['^/api/social/'])return;
+  const proxy=opts.proxy?.['^/api/social/']||cfg.preview?.proxy?.['^/api/social/'];
   const offline=process.env.npm_lifecycle_event==='dev:offline';
   const local=h=>h==null||h===false||hosts.includes(h)||h==='::1';
   if(!local(opts.host)||!local(cfg.preview?.host))return;
   const mod=pathToFileURL(join(cfg.root,'tools/quadro-social-01/system.mjs')).href;
+  async function localPort(current) {
+    const {localDir,configuration}=await import(mod);
+    const base=localDir();
+    if(!active(base))return null;
+    const port=(await configuration(base,{})).ports.api;
+    return port===current?null:port;
+  }
   server.middlewares.use(async(req,res,next)=>{
     const path=req.url;
-    if(!routes.has(path)||offline&&path!==marker)return next();
+    if(!routes.has(path)||(offline||proxy)&&path!==marker)return next();
     const {host,origin,'sec-fetch-site':site}=req.headers, post=path===pilot;
     res.setHeader('Cache-Control','no-store');
     res.setHeader('Cross-Origin-Resource-Policy','same-origin');
@@ -46,13 +53,26 @@ export async function connectExisting(server) {
        (site&&!['same-origin','none'].includes(site))||
        ((post||origin!==undefined)&&origin!=='http://'+host))return end(403);
     if(req.method!==(post?'POST':'GET'))return end(405);
-    if(path===marker)return end(200,{service:offline?'quadro-guest':'quadro-pilot-bridge',version:'02.1'});
+    if(path===marker){
+      // Mac startup identifies the bridge even before it starts the API.
+      // Only the browser uses the extra field to decide on a background read.
+      if(offline)return end(200,{service:'quadro-guest',version:'02.1'});
+      if(proxy)return end(200,{service:'quadro-social-proxy',version:'02.1',available:true});
+      let available=false;
+      try {
+        const port=await localPort(req.socket.localPort);
+        if(port){
+          const response=await fetch('http://127.0.0.1:'+port+'/api/social/health',
+            {redirect:'error',signal:AbortSignal.timeout(2000)});
+          const health=await response.json();
+          available=response.ok&&health?.service==='quadro-social'&&health.ok===true;
+        }
+      } catch { /* No local installation or the optional service is stopped. */ }
+      return end(200,{service:'quadro-pilot-bridge',version:'02.1',available});
+    }
     try {
-      const {localDir,configuration}=await import(mod);
-      const base=localDir();
-      if(!active(base))return end(503);
-      const port=(await configuration(base,{})).ports.api;
-      if(port===req.socket.localPort)return end(503);
+      const port=await localPort(req.socket.localPort);
+      if(!port)return end(503);
       const headers={accept:'application/json'};
       if(post){
         const type=req.headers['content-type']||'';

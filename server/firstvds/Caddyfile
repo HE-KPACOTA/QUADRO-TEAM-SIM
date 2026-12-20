@@ -1,0 +1,54 @@
+{
+  admin off
+  default_sni {$SITE_HOST}
+}
+
+{$PUBLIC_ORIGIN} {
+  import tls-{$CERT_KIND}.caddy
+  header {
+    X-Content-Type-Options nosniff
+    Referrer-Policy same-origin
+    X-Frame-Options SAMEORIGIN
+    -Server
+  }
+  encode zstd gzip
+  @sys path /__quadro_bf* /__quadro_pilot* /api/social/flight-session /.env* /.git/*
+  @fly path /api/social/flight
+  @flightInfo path /api/social/flight/font.png /api/social/flight/status
+  @social path /api/social/ready /api/social/health /api/social/pilot /api/social/ws
+  @immutable path /assets/*
+  route {
+    request_header -X-Quadro-Pilot
+    request_header -X-Real-IP
+    respond @sys 404
+    handle @fly {
+      route {
+        forward_auth api:3001 {
+          uri /api/social/flight-session
+          header_up -Connection
+          header_up -Upgrade
+          header_up -Sec-Websocket-*
+          header_up X-Real-IP {remote_host}
+          copy_headers X-Quadro-Pilot
+        }
+        reverse_proxy flight:3010 {
+          header_up X-Real-IP {remote_host}
+          header_up -Cookie
+          header_up -Authorization
+        }
+      }
+    }
+    reverse_proxy @flightInfo flight:3010 {
+      header_up -Cookie
+      header_up -Authorization
+    }
+    reverse_proxy @social api:3001 {
+      header_up X-Real-IP {remote_host}
+    }
+    respond /api/* 404
+    header Cache-Control "no-cache"
+    header @immutable Cache-Control "public, max-age=31536000, immutable"
+    root * /srv/game
+    file_server
+  }
+}

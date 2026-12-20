@@ -1,17 +1,7 @@
 // QUADRO pilot entry. No changes to the menu layout or flight bindings.
-const endpoint='/api/social/pilot';
-export async function request(cmd,b={}) {
-  let response,data;
-  try {
-    response=await fetch(endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',
-      headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd,b}),signal:AbortSignal.timeout(16000)});
-    data=await response.json();
-  } catch {
-    throw Error('Нет связи с профилем. Запусти игру через npm run dev:all и повтори вход.');
-  }
-  if(!response.ok) throw Error(data.error||'Запрос не выполнен. Обнови профиль.');
-  return data;
-}
+import { restorePilot } from './availability.js';
+import { request } from './profile-transport.js';
+export { request };
 let generation=0;
 export function bind(id) {
   const num=++generation;
@@ -69,6 +59,8 @@ function start() {
     }
   };
   const n=generation;
-  request('revision').then(data=>{if(n===generation)bind(data.uid);}).catch(()=>{});
+  restorePilot(request).then(data=>{
+    if(data&&n===generation)bind(data.uid);
+  }).catch(e=>console.warn('[QUADRO] Не удалось проверить сессию пилота.',e.code||e.name));
 }
 start();

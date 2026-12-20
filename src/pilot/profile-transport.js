@@ -24,8 +24,9 @@ async function once(cmd,b,send){
   if(!response.ok){
     if(status===502||status===504||status===500&&!data)
       throw notice('PROXY · HTTP '+status,'Vite не может связаться с сервером профилей. Проверьте npm run profile:check.',true);
-    if(status===503)throw notice('UNAVAILABLE · HTTP 503','Сервер профилей временно недоступен. Проверьте npm run social:doctor.',true);
-    if(typeof data?.error==='string'&&data.error.length<=500)throw Error(data.error);
+    const reason=typeof data?.error==='string'&&data.error.length<=500&&!/[<>\x00-\x1f]/.test(data.error)?data.error.trim():'';
+    if(status===503)throw notice('UNAVAILABLE · HTTP 503',reason||'Сервер профилей временно недоступен. Проверьте npm run social:doctor.',true);
+    if(reason)throw Error(reason);
     throw notice('HTTP '+status,'Сервер отклонил запрос профиля. Проверьте npm run profile:check.');
   }
   const object=x=>x&&typeof x==='object'&&!Array.isArray(x);
@@ -42,4 +43,3 @@ export async function request(cmd,b={},send=globalThis.fetch,wait=ms=>new Promis
     return once(cmd,b,send);
   }
 }
-

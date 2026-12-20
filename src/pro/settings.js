@@ -1,3 +1,4 @@
+import { hosted } from '../betaflight/endpoint.js';
 import './settings.css';
 import { art } from './assets.js';
 import { t } from '../i18n/index.js';
@@ -26,7 +27,7 @@ const words = {
   intro: ['Заставка','Застаўка','Intro'],
   skip: ['Пропуск заставки','Прапусціць застаўку','Skip intro'],
   help: ['Как подключить Configurator','Як падключыць Configurator','Connect Configurator'],
-  bfInfo: ['Настройте PID, Rates и OSD для выбранной модели. В свободном полёте отключите моторы и нажмите B.','Наладзьце PID, Rates і OSD для абранай мадэлі. У свабодным палёце адключыце маторы і націсніце B.','Configure PID, rates and OSD for the selected drone. In free flight, disarm and press B.'],
+  bfInfo: hosted ? ['Настройки контроллера на сервере действуют до выхода из полёта. Для Configurator используйте локальный клиент.','Налады кантролера дзейнічаюць да выхаду з палёту. Для Configurator патрэбны лакальны кліент.','Server controller settings are temporary. Use the local client for Configurator.'] : ['Настройте PID, Rates и OSD для выбранной модели. В свободном полёте отключите моторы и нажмите B.','Наладзьце PID, Rates і OSD для абранай мадэлі. У свабодным палёце адключыце маторы і націсніце B.','Configure PID, rates and OSD for the selected drone. In free flight, disarm and press B.'],
   restart: ['Рестарт полёта','Пачаць палёт нанова','Restart flight'],
   all: ['Все настройки','Усе налады','All settings'],
   fullscreen: ['На весь экран','На ўвесь экран','Full screen'],
@@ -224,9 +225,10 @@ export function installSettings(cfg) {
 
   left.bf.innerHTML = '<h4>Betaflight SITL</h4><p>' + label('bfInfo') + '</p>' + button('help','help') +
     '<dl><dt>Analog</dt><dd>OSD · PAL</dd><dt>HDZero</dt><dd>OSD · HD</dd></dl>';
+  if (hosted) $('pref-help').hidden = true;
   $('pref-help').onclick = () => $('qe-open')?.click();
   content.bf.insertAdjacentHTML('beforeend',card('PID &nbsp; / &nbsp; RATES &nbsp; / &nbsp; OSD',art.action || art.gate,
-    '<div class="pref-note">DISARM &nbsp; → &nbsp; <kbd>B</kbd> &nbsp; → &nbsp; Configurator</div>'));
+    hosted ? '<div class="pref-note">Betaflight SITL · WSS</div>' : '<div class="pref-note">DISARM &nbsp; → &nbsp; <kbd>B</kbd> &nbsp; → &nbsp; Configurator</div>'));
 
   function flight() {
     syncMode();

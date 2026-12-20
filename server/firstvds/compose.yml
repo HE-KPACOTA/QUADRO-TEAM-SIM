@@ -1,0 +1,118 @@
+name: quadro-firstvds
+x-runtime: &runtime
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  cap_drop: [ALL]
+  init: true
+  tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777"]
+  logging:
+    driver: local
+    options: {max-size: "10m", max-file: "3"}
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: quadro_admin
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?missing DB_ADMIN_PASSWORD}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --encoding=UTF8"
+    volumes:
+      - pg18:/var/lib/postgresql
+    networks: [data]
+    shm_size: 256m
+    mem_limit: 1800m
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "quadro_admin", "-d", "postgres"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    logging:
+      driver: local
+  migrate:
+    <<: *runtime
+    image: quadro-firstvds-api:${RELEASE_TAG:?missing RELEASE_TAG}
+    profiles: [maintenance]
+    entrypoint: ["node", "server/firstvds/migrate.mjs"]
+    environment:
+      DB_ADMIN_PASSWORD: ${DB_ADMIN_PASSWORD:?}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?}
+    depends_on:
+      db: {condition: service_healthy}
+    networks: [data]
+  api:
+    <<: *runtime
+    image: quadro-firstvds-api:${RELEASE_TAG:?}
+    build: {context: ../.., dockerfile: server/firstvds/Api.Dockerfile}
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+    mem_limit: 1100m
+    pids_limit: 120
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?}
+      OTP_SECRET: ${OTP_SECRET:?}
+      SMTP_HOST: ${SMTP_HOST:?}
+      SMTP_PORT: ${SMTP_PORT:?}
+      SMTP_FROM: ${SMTP_FROM:?}
+      SMTP_USER: ${SMTP_USER:?}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?}
+    networks: [data, api]
+    healthcheck:
+      test: ["CMD", "node", "server/firstvds/health.mjs"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+  flight:
+    <<: *runtime
+    build: {context: ../.., dockerfile: server/firstvds/Flight.Dockerfile}
+    image: quadro-firstvds-flight:${RELEASE_TAG:?}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    pids_limit: 160
+    mem_limit: 3000m
+    cpus: 2.5
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?}
+    networks: [sim]
+    healthcheck:
+      test: ["CMD", "node", "server/firstvds/health.mjs", "flight"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    depends_on:
+      api: {condition: service_healthy}
+      flight: {condition: service_healthy}
+    environment:
+      SITE_HOST: ${SITE_HOST:?}
+      CERT_KIND: ${CERT_KIND:?}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./tls-ip.caddy:/etc/caddy/tls-ip.caddy:ro
+      - ./tls-dns.caddy:/etc/caddy/tls-dns.caddy:ro
+      - ../../dist:/srv/game:ro
+      - tlsdata:/data
+      - tlsconfig:/config
+    networks: [api, sim]
+    mem_limit: 512m
+    logging:
+      driver: local
+
+networks:
+  data: {internal: true}
+  sim: {internal: true}
+  api: {}
+volumes:
+  pg18: {}
+  tlsdata: {}
+  tlsconfig: {}

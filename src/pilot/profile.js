@@ -73,16 +73,16 @@ function auth(ui,mode='login'){
   return `<div class="qGate"><section class="qSplash" style="--art:url('${covers[0]}')"><div class="qFlash"></div><img class="qFly" src="${photo('vader')}" alt="">
     <div><div class="qOver"><em>FPV</em> QUADRO.TEAM SIM</div><h1>Профиль пилота</h1><p>Сохраняй сборки, разбирай полёты, собирай команду и соревнуйся на любимых трассах.</p></div></section>
     <section class="pane qAuth">
-    <div class="qOver">${ic('shield')} Локальный сервер</div>
+    <div class="qOver">${ic('shield')} ${state.hosted?'QUADRO.TEAM онлайн':'Локальный сервер'}</div>
     <h2>${register?'Регистрация':recovery?'Восстановление пароля':'Вход в профиль'}</h2>
     <form data-form="profile.auth" data-id="${code?mode:'login'}">
       <label>Электронная почта<input type="email" name="email" autocomplete="email" placeholder="pilot@example.test" required maxlength="254"></label>
       ${code?`<div class="qCode">${btn('profile.code','Получить код',mode)}<input name="code" aria-label="Код из письма" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6 цифр" autocomplete="one-time-code" required></div>
-        <small>Код появится в локальном Mailpit на 10 минут. Открой в браузере адрес <b>http://127.0.0.1:${state.mailpitPort||18025}</b>. Используй тестовые почту и пароль.</small>`:''}
+        ${state.hosted?'<small>Код придёт на указанную почту. Он действует 10 минут.</small>':`<small>Код появится в локальном Mailpit на 10 минут. Открой в браузере адрес <b>http://127.0.0.1:${state.mailpitPort||18025}</b>. Используй тестовые почту и пароль.</small>`}`:''}
       ${register?`<div class="grid2"><label>Позывной<input name="handle" pattern="[a-zA-Z0-9_]{3,24}" maxlength="24" title="3–24 латинские буквы, цифры или подчёркивания" placeholder="VOLT_07" required></label><label>Имя пилота<input name="name" maxlength="32" placeholder="Как в профиле"></label>
         <label>Номер<input name="number" maxlength="2" pattern="[0-9]{1,2}" inputmode="numeric" value="01" required></label><label>Язык пилота<select name="lang">${langs(document.documentElement.lang)}</select></label></div>`:''}
       <label>${recovery?'Новый пароль':'Пароль'}<input type="password" name="password" minlength="12" maxlength="128" autocomplete="${code?'new-password':'current-password'}" placeholder="Не меньше 12 символов" required></label>
-      ${register?' <label class="qCheck"><input name="terms" type="checkbox" required> Принимаю правила сообщества</label><details><summary>Прочитать правила</summary>Уважай других пилотов, не выдавай себя за другого и не подменяй результаты. Используй лишь свои материалы. Профиль и журнал хранятся на этом Mac. Видимость статистики можно изменить.</details>':''}
+      ${register?` <label class="qCheck"><input name="terms" type="checkbox" required> Принимаю правила сообщества</label><details><summary>Прочитать правила</summary>Уважай других пилотов, не выдавай себя за другого и не подменяй результаты. Используй лишь свои материалы. Профиль и журнал хранятся ${state.hosted?'на сервере игры':'на этом Mac'}. Видимость статистики можно изменить.</details>`:''}
       <button class="btn primary" type="submit">${register?'Создать профиль':recovery?'Сменить пароль':'Войти'}</button>
     </form>
     <div class="row">${register||recovery?go('login','Ко входу'):go('login','Зарегистрироваться','register')+go('login','Забыли пароль?','recover','ghost')}</div>
@@ -111,7 +111,7 @@ export function render(ui,page,id){
    <h2>Одна кнопка для всех разделов</h2><p>Клавиша / открывает поиск. Esc закрывает диалог, затем возвращает в игру. В полёте уведомления не отвлекают от управления.</p>
    <h2>Мастерская и карты</h2><p>В «Моих проектах» перенеси выбранные локальные данные. Новые копии видны только тебе. Перед публикацией выбери режим просмотра или разреши копирование.</p>
    <h2>Команды и гонки</h2><p>Вступи в команду или создай свою. Владельцы и менеджеры могут менять форму и заявлять состав. После регистрации на гонку запусти соответствующую трассу из обычного меню полёта в указанные сроки.</p>
-   <h2>Локальный режим</h2><p>Этот сервер работает на одном Mac. Используй тестовые реквизиты. Письма видны всем пользователям локального Mailpit. Результаты поступают из игры и предназначены для тренировочных таблиц.</p>
+   ${s.hosted?'<h2>Сетевой профиль</h2><p>Для серверного полёта войдите в профиль. При занятом сервере используйте локальный клиент. Изменения настроек серверного полётного контроллера сбрасываются после полёта.</p>':'<h2>Локальный режим</h2><p>Этот сервер работает на одном Mac. Используй тестовые реквизиты. Письма видны всем пользователям локального Mailpit. Результаты поступают из игры и предназначены для тренировочных таблиц.</p>'}
    <div class="row">${go('projects','Мои проекты')}${go('events','Гонки')}${go('ranks','Рейтинги')}</div></section>`;
   if(!me)return auth(ui,id);
   if(page==='login')return home(ui,'');
@@ -135,7 +135,7 @@ export async function handle(ui,a,id,el){
   if(a==='profile.code'){
     const email=el.form.elements.email;
     if(!email.reportValidity())return;
-    await call('auth.request',{email:email.value,purpose:id});toast('Код отправлен в локальный Mailpit');
+    await call('auth.request',{email:email.value,purpose:id});toast(s.hosted?'Проверьте почту':'Код отправлен в локальный Mailpit');
     el.form.elements.code.focus();return;
   }
   if(a==='profile.auth'){

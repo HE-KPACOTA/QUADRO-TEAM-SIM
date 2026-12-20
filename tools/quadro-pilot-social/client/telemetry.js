@@ -2,8 +2,9 @@ import { buildHash, courseHash } from './projects-hash.js';
 
 // Best effort only. Never block the simulation on the network, storage or hash API.
 // Entries are scoped to a confirmed user. Retries never submit for a different account.
-let owner=null;
+let owner=null,session=0;
 const pending=new Set();
+const inFlight=new Set();
 const bucket=uid=>'quadro.social.flight.1.'+uid;
 function queue(uid) {
   try {
@@ -26,7 +27,7 @@ async function submit(row,replay=false) {
   try {
     const response=await fetch('/api/social/pilot',{method:'POST',credentials:'same-origin',redirect:'error',
       headers:{'content-type':'application/json'},keepalive:true,
-      body:JSON.stringify({cmd:'logs.record',b:{...row,deferred:replay}})});
+      body:JSON.stringify({cmd:'logs.record',b:{...row,_pilot:row.pilot,deferred:replay||row.deferred===true}})});
     if(response.ok && (await response.json()).result?.id===row.id) put(row,true);
     else if(response.status===400)put(row,true);
   } catch { /* Stay queued. */ }
@@ -42,6 +43,10 @@ async function flush(uid){
 export function bindPilot(idOrNull){
   if(owner===idOrNull)return;
   owner=idOrNull||null;
+  session++;
+  // End the previous pilot's attempt before any new frames or timer resets.
+  // submit() will only queue it while the old account is signed out.
+  for(const detach of inFlight)detach();
   void flush(owner);
 }
 function getMap(world,trials){
@@ -50,34 +55,47 @@ function getMap(world,trials){
   return name==='Савок'?'savok':name==='Лужники'?'luzhniki':String(name||'Тренировка').slice(0,120);
 }
 const ms=n=>Math.max(0,Math.round(n*1000));
+async function identify(hash,value) {
+  // A missing Web Crypto API must not disable later flight records.
+  try {return await hash(value);} catch {return '';}
+}
 export function pilotLogger({quad,world,droneId,assembly,trials,timer}) {
-  let current=null,done=null,disabled=false;
-  const localId=assembly?.spec?.buildKey;
+  let current=null,done=null,disabled=false,waitForDisarm=false;
   const map=getMap(world,trials);
-  let hash='';
-  if(localId&&owner)void buildHash(assembly.build).then(x=>{hash=x;}).catch(()=>{});
+  const detach=()=>guard(()=>{waitForDisarm=true;end();});
   function end(outcome='abort') {
     if(!current)return;
     const c=current;
     current=null;
+    inFlight.delete(detach);
     if(c.race)done=c.race;
     const durationMs=ms(c.last-c.start);
     if(!durationMs || (!c.flew&&outcome!=='crash'&&outcome!=='finish'))return;
     if(outcome==='land'&&c.race)outcome='abort';
-    const meta=c.meta;
-    const courseId=c.track?.id||(meta.courseHash||'');
-    const splits=c.race?.splits.map(ms)||[];
-    void submit({...meta,courseId,durationMs,outcome,timeMs:outcome==='finish'?ms(c.race.elapsed):0,
-      maxKmh:Math.round(c.speed*3.6),meters:Math.round(c.meters),splits,touches:c.touches,
-      buildHash:hash,gateCount:c.race?.steps.length||0});
+    // Snapshot the mutable timer now. Only delivery may wait for the digests.
+    const row={...c.meta,courseId:c.track?.id||'',durationMs,outcome,
+      timeMs:outcome==='finish'?ms(c.race.elapsed):0,maxKmh:Math.round(c.speed*3.6),
+      meters:Math.round(c.meters),splits:c.race?.splits.map(ms)||[],touches:c.touches,
+      gateCount:c.race?.steps.length||0};
+    const save=()=>{
+      row.buildHash=c.buildHash;
+      row.courseHash=c.courseHash;
+      row.courseId ||= row.courseHash;
+      // Signing back into the same account does not restore a live race.
+      row.deferred=c.session!==session;
+      void submit(row);
+    };
+    // Preserve synchronous persistence on pagehide for already resolved flights.
+    if(c.identifying)void c.identifying.then(save);
+    else save();
   }
   function guard(task) {
     // An incompatible optional telemetry hook must never interrupt a game frame.
-    if(!disabled)try { task(); } catch { disabled=true;current=null; }
+    if(!disabled)try { task(); } catch { disabled=true;current=null;inFlight.delete(detach); }
   }
   function step(link) {
-    if(!owner)return;
-    if(current&&owner!==current.meta.pilot)current=null;
+    if(!quad.armed)waitForDisarm=false;
+    if(!owner||waitForDisarm)return;
     if(link.error) {end();return;}
     if(!link.ready||link.config)return;
     const race=timer();
@@ -86,11 +104,24 @@ export function pilotLogger({quad,world,droneId,assembly,trials,timer}) {
     if(!current){
       if(!quad.armed||quad.crashed)return;
       const track=race&&trials?.active,doc=track?.doc||world.doc;
+      const localId=assembly?.spec?.buildKey;
       const meta={pilot:owner,id:crypto.randomUUID(),model:droneId,mm:quad.spec?.mm||0,map,
         localId,name:String(assembly?.build?.name||'').trim().slice(0,120),customMap:!!(world.doc?.heights||world.doc?.race)&&!trials,
         courseName:race?String(track?.name||doc?.name||'Авторская трасса').slice(0,120):''};
-      current={meta,race,track,x,y,z,start:t,last:t,meters:0,speed:0,touches:0,contact:-Infinity,flew:false};
-      if(race&&doc) void courseHash(doc).then(value=>{meta.courseHash=value;}).catch(()=>{});
+      current={meta,session,race,track,x,y,z,start:t,last:t,meters:0,speed:0,touches:0,contact:-Infinity,flew:false};
+      inFlight.add(detach);
+      const flight=current;
+      flight.buildHash=flight.courseHash='';
+      if(localId||race&&doc){
+        flight.identifying=Promise.all([
+          localId?identify(buildHash,assembly.build):'',
+          race&&doc?identify(courseHash,doc):'',
+        ]).then(([build,course])=>{
+          flight.buildHash=build;
+          flight.courseHash=course;
+          flight.identifying=null;
+        });
+      }
     }
     const c=current;
     if(c.race!==race||t<c.last){end();return;}
@@ -105,7 +136,7 @@ export function pilotLogger({quad,world,droneId,assembly,trials,timer}) {
     else if(race?.steps.length && race.index===race.steps.length)end('finish');
     else if(!quad.armed&&quad.onGround)end(t-c.contact<=1?'crash':'land');
   }
-  const reset=()=>guard(()=>{end();done=null;});
+  const reset=()=>guard(()=>{end();done=null;waitForDisarm=false;});
   window.addEventListener('pagehide',reset);
   window.addEventListener('online',()=>void flush(owner));
   return {sample:link=>guard(()=>step(link)),reset};

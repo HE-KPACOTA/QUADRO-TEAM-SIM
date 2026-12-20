@@ -29,3 +29,12 @@ dist/
 # Temporary files
 *.tmp
 *.bak
+
+# Local test results, delivery bundles and private VDS configuration
+/qa-artifacts/
+/artifacts/
+/.quadro-firstvds-*/
+/server/firstvds/*.env
+/server/firstvds/*.dump
+/server/firstvds/__pycache__/
+/.opencode/commands/quadro-firstvds.md

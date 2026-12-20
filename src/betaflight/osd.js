@@ -1,3 +1,4 @@
+import { transport } from './endpoint.js';
 import { hangarVideo, lensRect } from './hangarLink.js';
 import { videoProfile } from './videoProfile.js';
 import { hdAtlas } from './hdFont.js';
@@ -207,7 +208,7 @@ export class FirmwareOsd {
         this.screen.dataset.font = face.dataset.font || 'OFS PAL';
       }
     };
-    this.image.src = '/__quadro_bf/font.png';
+    if (transport) this.image.src = transport.font;
     this.reset();
   }
 

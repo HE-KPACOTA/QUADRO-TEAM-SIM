@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { assert, str, notice, blocked, image } from './common.mjs';
+import { assert, Rejection, str, notice, blocked, image } from './common.mjs';
 import { teamNote } from './chat.mjs';
 
 const list = obj => Object.values(obj || {});
@@ -42,7 +42,7 @@ function validateKit(t,c,now) {
 function identity(s,b,id) {
   const name=str(b.name,46,2),tag=str(b.tag,8,2).toUpperCase();
   assert(/^[А-ЯЁA-Z0-9_-]{2,8}$/u.test(tag),'Тег состоит из 2–8 букв, цифр, дефисов или подчёркиваний.');
-  assert(!list(s.teams).some(t=>t.id!==id && (lower(name)===lower(t.name) || tag===t.tag)),'Название или тег уже заняты.');
+  assert(!list(s.teams).some(t=>t.id!==id && (lower(name)===lower(t.name) || tag===t.tag)),'Название или тег уже заняты.',409);
   return {name,tag,logo:image(b.logo||''),slogan:optional(b.slogan,110),open:b.open!==false};
 }
 function add(t,user,role,now) {
@@ -213,5 +213,5 @@ export async function act(ctx,cmd,b) {
     }
     return;
   }
-  throw Error('Неизвестная команда управления.');
+  throw new Rejection('Неизвестная команда управления.');
 }

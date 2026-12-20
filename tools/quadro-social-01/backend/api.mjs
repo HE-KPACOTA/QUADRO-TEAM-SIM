@@ -48,9 +48,9 @@ function attachProbe(app, allowed) {
   });
 }
 
-export function buildApi({ db, smtp, web, port = 3001, checkDb = readiness, frontendPorts = [5173, 4173] }) {
+export function buildApi({ db, smtp, web, hosted, port = 3001, checkDb = readiness, frontendPorts = [5173, 4173] }) {
   const app = Fastify({ logger: false, bodyLimit: 1024, trustProxy: false, requestTimeout: 10000 });
-  const allowed = (req, socket) =>
+  const allowed = hosted ? hosted.allowed : (req, socket) =>
     localRequest(req, app.server.address()?.port ?? port, frontendPorts, socket);
   const pool = new pg.Pool({
     ...db, max: 3, connectionTimeoutMillis: 2000, idleTimeoutMillis: 10000,
@@ -64,7 +64,7 @@ export function buildApi({ db, smtp, web, port = 3001, checkDb = readiness, fron
     reply.header('Cache-Control', 'no-store');
     reply.header('Cross-Origin-Resource-Policy', 'same-origin');
     reply.header('X-Content-Type-Options', 'nosniff');
-    if (!allowed(request.raw, false)) return reply.code(403).send(unavailable);
+    if (!allowed(request.raw, !!hosted && request.method === 'POST')) return reply.code(403).send(unavailable);
   });
   app.setNotFoundHandler((_request, reply) => reply.code(404).send(unavailable));
   app.setErrorHandler((_error, _request, reply) => reply.code(500).send(unavailable));
@@ -78,7 +78,7 @@ export function buildApi({ db, smtp, web, port = 3001, checkDb = readiness, fron
     }
     return reply.code(503).send(unavailable);
   });
-  pilotRoutes(app,{pool,smtp,web,allowed:raw=>allowed(raw,true),invoke:pilotDispatch});
+  pilotRoutes(app,{pool,smtp,web,hosted,allowed:raw=>allowed(raw,true),invoke:pilotDispatch});
   attachProbe(app, allowed);
   return app;
 }
@@ -86,7 +86,7 @@ export function buildApi({ db, smtp, web, port = 3001, checkDb = readiness, fron
 export async function startApi(options) {
   const app = buildApi(options);
   try {
-    await app.listen({ host: '127.0.0.1', port: options.port ?? 3001 });
+    await app.listen({ host: options.hosted ? '0.0.0.0' : '127.0.0.1', port: options.port ?? 3001 });
     return app;
   } catch (error) {
     await app.close();

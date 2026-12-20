@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { assert, blocked, str, image } from './common.mjs';
+import { assert, Rejection, blocked, str, image } from './common.mjs';
 import { buildHash,courseHash } from './projects-hash.mjs';
 
 const allowed=['private','view','copy'];
@@ -34,7 +34,7 @@ async function parse(b){
    if(!b.data.harness)throw Error();
    build=normalized(b.data);
    details=stats(build);
-  }catch{throw Error('Проверьте файл сборки и схему пайки в мастерской.')}
+  }catch{throw new Rejection('Проверьте файл сборки и схему пайки в мастерской.')}
   const model=build.id,m=models[model];
   let spec;
   try { spec=validateFlightBuild(model,packFlightBuild(build,'profile')); } catch { /* editable draft */ }
@@ -45,7 +45,7 @@ async function parse(b){
  }
  const {parseMap}=await import('../../../../map-editor/src/model.js');
  let doc;
- try{doc=parseMap(JSON.stringify(b.data));}catch{throw Error('Нужна корректная карта из редактора QUADRO.')}
+ try{doc=parseMap(JSON.stringify(b.data));}catch{throw new Rejection('Нужна корректная карта из редактора QUADRO.')}
  const meta={kind,name:str(doc.name,48),objects:doc.list.length,mm:0};
  if(kind==='track'){
   const {worldSteps,issue}=await import('../../../../map-editor/src/race/course.js');
@@ -125,6 +125,6 @@ export async function act(ctx,cmd,b={}){
   p.archived=!p.archived;
   p.visibility='private';
   if(me.favorite===p.id)me.favorite='';
- }else throw Error('Неизвестная операция с проектом.');
+ }else throw new Rejection('Неизвестная операция с проектом.');
  return {id:p.id};
 }

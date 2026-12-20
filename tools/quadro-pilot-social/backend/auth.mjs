@@ -1,19 +1,18 @@
-// QUADRO.TEAM SIM · local-only account service. Mailpit is a shared development inbox.
+// QUADRO.TEAM SIM · Mailpit is only used by the local development server.
 // All authentication secrets stay out of social.pilot_graph and client JSON.
 import { randomBytes, randomInt, randomUUID, createHash, createHmac, timingSafeEqual, scrypt } from 'node:crypto';
 import { promisify } from 'node:util';
+import { Rejection } from './common.mjs';
 
 const derive = promisify(scrypt);
 const maxBody = 8 * 1024 * 1024;
 const sessionTTL = 7 * 86400;
-const cookieName = 'quadro_pilot_session';
+const cookieName = hosted => hosted ? '__Secure-quadro_pilot_session' : 'quadro_pilot_session';
 const invalidOTP = 'Код неверный или устарел. Проверьте последнее письмо или запросите новый код.';
 const noAuth = 'Сеанс завершён. Войдите в профиль пилота.';
 const invalid = 'Проверьте данные запроса.';
-const serverError = 'Сервер профиля временно недоступен. Проверьте social:doctor.';
-class Rejection extends Error {
-  constructor(message,status=400) { super(message); this.status = status; }
-}
+const serviceUnavailable = 'Сервер профиля временно недоступен.';
+const serverError = serviceUnavailable + ' Проверьте social:doctor.';
 function check(test,message=invalid,status=400) {
   if (!test) throw new Rejection(message,status);
 }
@@ -58,48 +57,57 @@ async function passwordRecord(raw,reference) {
 }
 function equal(a,b) { return a.length===b.length && timingSafeEqual(a,b); }
 const digest=v=>createHash('sha256').update(v).digest();
-function getSession(headers) {
-  const m=/(?:^|;\s*)quadro_pilot_session=([a-f0-9]{64})(?:;|$)/.exec(headers.cookie||'');
+function getSession(headers,hosted) {
+  const pattern=new RegExp('(?:^|;\\s*)'+cookieName(hosted)+'=([a-f0-9]{64})(?:;|$)');
+  const m=pattern.exec(headers.cookie||'');
   return m ? digest(m[1]) : null;
 }
-function sessionCookie(value) {
-  // Plain HTTP on a loopback host only. Production requires HTTPS and Secure.
-  return cookieName+'='+value+'; Path=/api/social/; HttpOnly; SameSite=Strict; Max-Age='+(value?sessionTTL:0);
+function sessionCookie(value,hosted) {
+  return cookieName(hosted)+'='+value+'; Path=/api/social/; HttpOnly; SameSite=Strict; Max-Age='+
+    (value?sessionTTL:0)+(hosted?'; Secure':'');
 }
 function limiter() {
   const counts=new Map();
   return (key,max)=>{
     const now=Date.now();
-    for (const [k,v] of counts) if (now>=v.until) counts.delete(k);
+    // All windows have the same duration, so insertion order is expiry order.
+    for (const [k,v] of counts) {
+      if(now<v.until) break;
+      counts.delete(k);
+    }
     const item=counts.get(key) || {until:now+60000,total:0};
     check(++item.total<=max,'Слишком много попыток. Попробуйте через минуту.',429);
     counts.set(key,item);
   };
 }
 
-async function sendCode(smtp,to,purpose,code) {
-  check(Number.isInteger(smtp)&&smtp>0&&smtp<=65535,serverError,503);
+async function sendCode({smtp,hosted},to,purpose,code) {
+  if(!hosted) check(Number.isInteger(smtp)&&smtp>0&&smtp<=65535,serverError,503);
   const mailer=(await import('nodemailer')).default;
-  const client=mailer.createTransport({host:'127.0.0.1',port:smtp,name:'localhost',secure:false,ignoreTLS:true,
+  const client=mailer.createTransport(hosted?smtp.transport:{
+    host:'127.0.0.1',port:smtp,name:'localhost',secure:false,ignoreTLS:true,
     connectionTimeout:2500,greetingTimeout:2500,socketTimeout:4500,disableFileAccess:true,disableUrlAccess:true});
   const subject=purpose==='register'?'Подтверждение почты':'Восстановление пароля';
   try {
-    await client.sendMail({from:'QUADRO.TEAM SIM <pilot@quadro.test>',to,subject:'QUADRO · '+subject,
-      text:'Код для профиля пилота — '+code+'\n\nОн действует 10 минут. Никому его не сообщайте.\nЭто тестовое письмо в локальном Mailpit.'});
+    await client.sendMail({from:hosted?smtp.from:'QUADRO.TEAM SIM <pilot@quadro.test>',to,subject:'QUADRO · '+subject,
+      text:'Код для профиля пилота — '+code+'\n\nОн действует 10 минут. Никому его не сообщайте.'+
+        (hosted?'':'\nЭто тестовое письмо в локальном Mailpit.')});
   } finally { client.close(); }
 }
 
-async function issue(pool,smtp,tag,email,purpose) {
+async function issue(options,email,purpose) {
+  const {pool,tag,hosted}=options;
   const code=String(randomInt(100000,1000000));
   const mac=tag(email,purpose,code);
   await pool.query('DELETE FROM social.pilot_challenges WHERE expires_at<=now()');
   await pool.query(`INSERT INTO social.pilot_challenges(email,purpose,tag,expires_at)
     VALUES ($1,$2,$3,now()+interval '10 minutes')
     ON CONFLICT(email,purpose) DO UPDATE SET tag=excluded.tag,expires_at=excluded.expires_at,attempts=0`,[email,purpose,mac]);
-  try { await sendCode(smtp,email,purpose,code); }
+  try { await sendCode(options,email,purpose,code); }
   catch {
     await pool.query('DELETE FROM social.pilot_challenges WHERE email=$1 AND purpose=$2 AND tag=$3',[email,purpose,mac]);
-    throw new Rejection('Ошибка доставки. Проверьте локальный Mailpit и запросите код снова.',503);
+    throw new Rejection(hosted?'Ошибка доставки. Запросите код позже.':
+      'Ошибка доставки. Проверьте локальный Mailpit и запросите код снова.',503);
   }
 }
 async function consume(c,tag,email,purpose,code) {
@@ -124,11 +132,16 @@ async function transact(pool,fn) {
   } finally { c.release(discard); }
 }
 
-async function authorize(pool,rate,cmd,b) {
+async function authorize({pool,rate,hosted},raw,cmd,b) {
   if (!cmd.startsWith('auth.')) return {};
   check(['auth.request','auth.register','auth.login','auth.recover','auth.logout','auth.logoutAll'].includes(cmd));
   if (cmd==='auth.logout'||cmd==='auth.logoutAll') return {};
-  rate('auth',90);
+  if(hosted) {
+    const ip=await hosted.clientIp(raw);
+    check(ip,'Не удалось определить адрес клиента.',403);
+    rate('auth:'+ip,60);
+    if(cmd==='auth.request') rate('otp:'+ip,12);
+  } else rate('auth',90);
   const email=normEmail(b.email);
   rate(cmd+':'+email,cmd==='auth.request'?4:12);
   if(cmd==='auth.request') {
@@ -153,24 +166,18 @@ const appendIdentity=` LEFT JOIN (`+identitySQL+`) i ON true WHERE g.singleton`;
 async function readView(invoke,s,uid,email,cmd,b,web) {
   const me=uid?s.users[uid]:null;
   check(!uid || !!me,serverError,503);
-  let result;
-  try { result=await invoke({s,uid,me,now:Date.now()},cmd,b); }
-  catch(e) {
-    // Only explicit application validation errors, never internal exceptions or SQL details.
-    if(e.constructor===Error && typeof e.message==='string' && /[А-Яа-яЁё]/.test(e.message) && e.message.length<500)
-      throw new Rejection(e.message);
-    throw e;
-  }
+  const result=await invoke({s,uid,me,now:Date.now()},cmd,b);
   if(result?.state) {
     if(email) result.state.email=email;
     if(Number.isInteger(web)) result.state.mailpitPort=web;
   }
   return result;
 }
-async function requestHandler({pool,smtp,web,invoke,tag,rate},headers,cmd,b) {
-  const token=getSession(headers);
-  const credentials=await authorize(pool,rate,cmd,b);
-  if(cmd==='auth.request') await issue(pool,smtp,tag,credentials.email,b.purpose);
+async function requestHandler(options,raw,cmd,b) {
+  const {pool,hosted,web,invoke,tag}=options;
+  const token=getSession(raw.headers,hosted);
+  const credentials=await authorize(options,raw,cmd,b);
+  if(cmd==='auth.request') await issue(options,credentials.email,b.purpose);
   if(['revision','state','auth.request'].includes(cmd)) {
     const short=cmd==='revision';
     const {rows:[row]}=await pool.query('SELECT g.revision,i.id,i.email'+(short?'':',g.body')+
@@ -191,7 +198,7 @@ async function requestHandler({pool,smtp,web,invoke,tag,rate},headers,cmd,b) {
     if(cmd==='auth.logout'||cmd==='auth.logoutAll') {
       if(cmd==='auth.logoutAll' && uid) await c.query('DELETE FROM social.pilot_sessions WHERE pilot_id=$1',[uid]);
       else if(token) await c.query('DELETE FROM social.pilot_sessions WHERE token_hash=$1',[token]);
-      cookie=sessionCookie('');
+      cookie=sessionCookie('',hosted);
       uid=email=null;
     } else if(isAuth) {
       email=credentials.email;
@@ -222,7 +229,7 @@ async function requestHandler({pool,smtp,web,invoke,tag,rate},headers,cmd,b) {
       await c.query('DELETE FROM social.pilot_sessions WHERE token_hash=$1 OR expires_at<=now()',[token]);
       await c.query(`INSERT INTO social.pilot_sessions(token_hash,pilot_id,expires_at)
         VALUES ($1,$2,now()+make_interval(secs=>$3))`,[digest(secret),uid,sessionTTL]);
-      cookie=sessionCookie(secret);
+      cookie=sessionCookie(secret,hosted);
     } else {
       check(uid,noAuth,401);
       check(!Object.hasOwn(b,'_pilot') || b._pilot===uid,'Сменился аккаунт. Откройте профиль заново.',409);
@@ -237,10 +244,19 @@ async function requestHandler({pool,smtp,web,invoke,tag,rate},headers,cmd,b) {
   });
 }
 
-export function register(app,{pool,smtp,web,allowed,invoke}) {
-  const otpKey=randomBytes(32);
+export function register(app,{pool,smtp,web,hosted,allowed,invoke}) {
+  const otpKey=hosted?hosted.otpKey:randomBytes(32);
   const tag=(email,purpose,code)=>createHmac('sha256',otpKey).update(email+'\0'+purpose+'\0'+code).digest();
-  const options={pool,smtp,web,invoke,tag,rate:limiter()};
+  const options={pool,smtp,hosted,web:hosted?undefined:web,invoke,tag,rate:limiter()};
+  // Caddy forward_auth calls this route before passing the WebSocket to flight.
+  // Never send the cookie, address or profile graph to the flight process.
+  if(hosted) app.get('/api/social/flight-session',async (req,reply)=>{
+    const token=getSession(req.headers,hosted);
+    if(!token) return reply.code(401).send();
+    const {rows:[pilot]}=await pool.query(identitySQL,[token]);
+    if(!pilot) return reply.code(401).send();
+    return reply.header('X-Quadro-Pilot',pilot.id).code(204).send();
+  });
   app.post('/api/social/pilot',{
     bodyLimit:maxBody,
     errorHandler(error,req,reply) {
@@ -255,13 +271,15 @@ export function register(app,{pool,smtp,web,allowed,invoke}) {
       const {cmd,b={}}=req.body;
       check(typeof cmd==='string'&&safeCommand.test(cmd)&&isObject(b));
       clean(b);
-      const {payload,cookie,failure}=await requestHandler(options,req.headers,cmd,b);
+      const {payload,cookie,failure}=await requestHandler(options,req.raw,cmd,b);
       if(failure) throw failure;
       if(cookie) reply.header('Set-Cookie',cookie);
+      if(hosted && payload.state) payload.state.hosted=true;
       return payload;
     } catch (e) {
-      if(e instanceof Rejection) return reply.code(e.status).send({error:e.message});
-      return reply.code(503).send({error:serverError});
+      if(e instanceof Rejection && !(hosted && e.message===serverError))
+        return reply.code(e.status).send({error:e.message});
+      return reply.code(503).send({error:hosted?serviceUnavailable:serverError});
     }
   });
 }

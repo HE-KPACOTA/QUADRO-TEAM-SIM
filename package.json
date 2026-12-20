@@ -11,7 +11,7 @@
     "social:backup": "node tools/quadro-social-01/cli.mjs backup",
     "social:restore-check": "node tools/quadro-social-01/cli.mjs restore-check",
     "dev:all": "node tools/quadro-social-01/cli.mjs all",
-    "social:test": "node --test tools/quadro-social-01/backend/*.test.mjs tools/quadro-social-01/tests/*.test.mjs",
+    "social:test": "node --test tools/quadro-social-01/backend/*.test.mjs tools/quadro-social-01/backend/pilot/*.test.mjs tools/quadro-social-01/tests/*.test.mjs tools/quadro-pilot-social/tests/*.test.mjs",
     "bf:setup": "node tools/betaflight/setup.mjs && npm ci --prefix tools/betaflight --ignore-scripts --no-audit --no-fund",
     "bf:doctor": "node tools/betaflight/setup.mjs --doctor && node tools/betaflight/smoke.mjs",
     "bf:window": "node tools/betaflight/window.mjs",
@@ -25,7 +25,12 @@
     "qa:install": "playwright install chromium --only-shell",
     "test:browser": "npm run build && playwright test",
     "qa": "npm test && npm run test:browser",
-    "qa:report": "playwright show-report --host 127.0.0.1 qa-artifacts/report"
+    "qa:report": "playwright show-report --host 127.0.0.1 qa-artifacts/report",
+    "play:online": "node tools/firstvds-client/start.mjs",
+    "firstvds:deps": "npm ci --ignore-scripts --no-audit --no-fund --prefix tools/betaflight && npm ci --ignore-scripts --no-audit --no-fund --prefix tools/quadro-social-01/backend",
+    "firstvds:test": "node --test server/firstvds/*.test.mjs tools/firstvds-client/*.test.mjs tools/quadro-pilot-fix/fix.test.mjs && npm run social:test && npm test --prefix desktop-mac",
+    "firstvds:pack": "npm run build && python3 server/firstvds/pack.py",
+    "firstvds:smoke": "playwright test main-menu.spec.js:117 arm-keys.spec.js simulator.spec.js:75"
   },
   "dependencies": {
     "three": "^0.178.0"

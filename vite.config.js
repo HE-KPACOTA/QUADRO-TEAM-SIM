@@ -20,8 +20,7 @@ async function enableLocalFlight(server) {
   }
 }
 
-// relative base so the build works at any path (GitHub Pages serves this
-// project at /hoarder-sams-fpv-drone-simulator/)
+// Relative assets support the bundled desktop frontend and the HTTPS host.
 export default defineConfig({
   base: './',
   plugins: [{ name:'quadro-local-sitl', configureServer:enableLocalFlight, configurePreviewServer:enableLocalFlight }],

@@ -11,7 +11,7 @@ function budget(ctx,key,max,span) {
   const limits=ctx.s.chatLimits??={};
   const k=key+':'+ctx.uid;
   const times=(limits[k]||[]).filter(t=>t>ctx.now-span);
-  assert(times.length<max,'Слишком часто. Повторите немного позже.');
+  assert(times.length<max,'Слишком часто. Повторите немного позже.',429);
   limits[k]=[...times,ctx.now];
 }
 function peer(ctx,id) {

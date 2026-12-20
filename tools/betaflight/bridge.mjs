@@ -21,12 +21,16 @@ function dbg(obj) {
   try { appendFileSync(dbgFile, JSON.stringify({ wall:Date.now(), ...obj }) + '\n'); } catch {}
 }
 
+export function flightSockets() {
+  return new WebSocketServer({noServer:true, maxPayload:limit, perMessageDeflate:false});
+}
+
 // Only a single, local same-origin pilot. No shell, path, arbitrary gRPC,
 // arbitrary port, file upload or development hook in the application API.
 export function attach(server) {
   const http = server.httpServer;
   if (!http) return;
-  const wss = new WebSocketServer({noServer:true, maxPayload:limit, perMessageDeflate:false});
+  const wss = flightSockets();
   let owner = null;
   server.middlewares.use((req,res,next) => {
     if (!req.url?.startsWith(base)) return next();
@@ -141,23 +145,32 @@ function startMspW(gen, port) {
   })();
 }
 
-async function serve(ws,paths) {
+// The HTTP host chooses the policy. No option in a client packet can enable MSP.
+export async function serve(ws,paths,{hosted=false}={}) {
   const engine = new Engine(paths);
   const armWindow = new ArmWindow();
   let gen = 0, ready = false, paused = true, loss = false, idle = 0;
   let closed = false, lastInput = Date.now(), msp, port, motors = false, requireLow = true;
   let lastCtl = 0, lastStateLog = 0;
+  const connected = Date.now();
+  let phaseSince = connected, frameWindow = connected, frames = 0, loadWindow = connected, loads = 0, queued = 0;
   let pending = Promise.resolve();
   let resolveClosed;
   const finished = new Promise(resolve => { resolveClosed = resolve; });
   function send(type,value) {
+    if (hosted && ws.bufferedAmount > 1024*1024) return ws.terminate();
     if (!closed && ws.readyState === 1) ws.send(JSON.stringify({gen,type,value}));
   }
   function stop(error) {
     if (closed) return;
     if (error) {
-      console.error('[QUADRO/SITL]',error.message,engine.lastLog || '');
-      send('failure', String(error.details || error.message).slice(0,320));
+      if (hosted) {
+        // Native errors may carry filesystem paths, port numbers or input data.
+        send('failure','SITL session ended');
+      } else {
+        console.error('[QUADRO/SITL]',error.message,engine.lastLog || '');
+        send('failure', String(error.details || error.message).slice(0,320));
+      }
     }
     closed = true;
     stopMspW();
@@ -165,7 +178,12 @@ async function serve(ws,paths) {
     resolveClosed();
   }
   function enqueue(fn) {
-    pending = pending.then(() => closed ? null : fn()).catch(stop);
+    if (hosted && queued >= 32) return stop(new Error('Too many queued requests'));
+    queued++;
+    pending = pending.then(() => {
+      queued--;
+      return closed ? null : fn();
+    }).catch(stop);
   }
   function radio(off) {
     if (loss === off) return;
@@ -220,6 +238,14 @@ async function serve(ws,paths) {
     if (Date.now() - seen > 10000) ws.ping();
   }, 15000);
   const check = setInterval(() => {
+    if (hosted) {
+      const now = Date.now();
+      // The game sends paused stick samples too. Those must not renew a lease.
+      if (now-connected > 30*60000 || (!gen && now-connected > 30000) ||
+          (!ready && now-phaseSince > 150000) || (ready && paused && now-phaseSince > 120000)) {
+        return stop(new Error('Session expired'));
+      }
+    }
     if (!gen && Date.now()-lastInput > 120000) return stop(new Error('Map upload timeout'));
     if (!ready || msp || paused) return;
     if (Date.now()-lastInput > 1500 && !loss) {
@@ -239,8 +265,21 @@ async function serve(ws,paths) {
     try {
       if (binary) throw new Error('Expected JSON');
       seen = Date.now();
+      if (hosted) {
+        if (seen-frameWindow >= 1000) { frameWindow = seen; frames = 0; }
+        // Only the first map may contain a full mesh. Subsequent loads reuse it.
+        if (++frames > 600 || (gen && raw.length > 128*1024)) throw new Error('Flight input limit');
+      }
       const p = JSON.parse(raw.toString());
+      if (hosted && p.type !== 'load' && (p.type !== 'control' || !gen || raw.length > 1024)) {
+        throw new Error('Unsupported flight request');
+      }
       if (p.type === 'load') {
+        if (hosted) {
+          if (seen-loadWindow >= 60000) { loadWindow = seen; loads = 0; }
+          if (++loads > 12) throw new Error('Too many resets');
+          phaseSince = seen;
+        }
         if (p.gen !== gen+1 || (gen && !ready)) throw new Error('Invalid load');
         gen = p.gen; // Route any rejection back to the generation that requested it.
         stopMspW();
@@ -272,12 +311,13 @@ async function serve(ws,paths) {
           if (closed) return;
           port = boot.port;
           engine.listen(receive,stop);
-          seen = lastInput = Date.now();
+          seen = lastInput = phaseSince = Date.now();
           ready = true;
           dbg({k:'loadDone', gen, ms:Date.now()-loadT0, port:boot.port});
           lastStateLog = 0;
-          if (process.env.QUADRO_BF_DEBUG) startMspW(gen, boot.port);
-          send('ready',{...boot, bridgeConfirmsArm:true, workshopProtocol});
+          if (!hosted && process.env.QUADRO_BF_DEBUG) startMspW(gen, boot.port);
+          const info = hosted ? {state:boot.state, hz:boot.hz, profile:boot.profile} : boot;
+          send('ready',{...info, bridgeConfirmsArm:true, workshopProtocol});
         });
         return;
       }
@@ -305,6 +345,7 @@ async function serve(ws,paths) {
         }
         if (paused !== !!p.paused) {
           paused = !!p.paused;
+          phaseSince = seen;
           const op = paused ? 'pause' : 'start';
           const sequence = gen;
           enqueue(async () => {
@@ -320,7 +361,7 @@ async function serve(ws,paths) {
             if (paused && ready && sequence === gen && !final.running) send('state', final);
           });
         }
-      } else if (p.type === 'config' && !idle) {
+      } else if (!hosted && p.type === 'config' && !idle) {
         idle = 1;
         enqueue(async () => {
           if (p.open && !msp && !motors && !loss && !paused) {

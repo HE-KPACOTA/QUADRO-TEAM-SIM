@@ -1,3 +1,4 @@
+import { availability } from '../betaflight/endpoint.js';
 import { art } from './assets.js';
 import { ic } from './icons.js';
 import './fonts.css';
@@ -28,10 +29,8 @@ async function checkBridge() {
   if (checking || document.hidden || document.querySelector('#start-overlay.hidden')) return;
   checking = true;
   try {
-    if (!['localhost','127.0.0.1','[::1]'].includes(location.hostname)) throw new Error();
-    const res = await fetch('/__quadro_bf/status',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(2500)});
-    const data = res.ok && await res.json();
-    health = data?.ready === true && typeof data.busy === 'boolean' ? data.busy ? 'busy' : 'ready' : 'offline';
+    const {state} = await availability(AbortSignal.timeout(3500));
+    health = state === 'unavailable' ? 'offline' : state;
   } catch { health = 'offline'; }
   finally { checking = false; document.dispatchEvent(new Event('quadro:bridge-indicator')); }
 }

@@ -1,4 +1,5 @@
 // QUADRO pilot entry. No changes to the menu layout or flight bindings.
+import { restorePilot } from './availability.js';
 import { request } from './profile-transport.js';
 export { request };
 let generation=0;
@@ -58,6 +59,8 @@ function start() {
     }
   };
   const n=generation;
-  request('revision').then(data=>{if(n===generation)bind(data.uid);}).catch(()=>{});
+  restorePilot(request).then(data=>{
+    if(data&&n===generation)bind(data.uid);
+  }).catch(e=>console.warn('[QUADRO] Не удалось проверить сессию пилота.',e.code||e.name));
 }
 start();

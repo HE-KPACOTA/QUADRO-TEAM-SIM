@@ -1,6 +1,10 @@
 import {randomUUID} from 'node:crypto';
-export function assert(test,msg='Проверьте введённые данные.') {
-  if(!test) throw new Error(msg);
+// Only these application errors carry a message intended for the pilot.
+export class Rejection extends Error {
+  constructor(message,status=400) { super(message); this.status=status; }
+}
+export function assert(test,msg='Проверьте введённые данные.',status=400) {
+  if(!test) throw new Rejection(msg,status);
 }
 export function str(value,maxLength=80,minLength=1) {
   assert(typeof value==='string','Ожидается текстовое поле.');

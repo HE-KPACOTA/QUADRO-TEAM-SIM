@@ -41,8 +41,13 @@ export async function assertLoopback({host}) {
   }
   throw fail('LOOPBACK','Проверьте локальное разрешение localhost.');
 }
+export function onlinePort(front,home=homedir()){
+  return front.host==='127.0.0.1' && front.port>=5187 && front.port<=5199 &&
+    !!lstatSync(join(home,'.quadro-sim','firstvds',front.port+'.origin'),{throwIfNoEntry:false});
+}
 export async function freeGame(front,test){
   await assertLoopback(front);
+  if(onlinePort(front))throw fail('ONLINE_PORT','Порт занят настройками play:online. Верните http://localhost:5173/ в server.json для локальной игры.');
   // A stale Vite may be serving on the other address family on macOS.
   for(const host of ['127.0.0.1','::1']){
     try { await test(front.port,host); }
@@ -83,6 +88,8 @@ export async function probe(origin,{ready=true}={}){
     try { return await read(site.origin,'/api/social/'+path,body); }
     catch(e) {
       if(e.code==='SIZE')throw e;
+      // Mac boot starts the local database on NO_SERVER. Never replace an online client with it.
+      if(onlinePort(site))throw fail('ONLINE_PORT','Сначала запустите npm run play:online для выбранного сервера.');
       throw fail('NO_SERVER',site.origin+' недоступен. Проверьте, запущена ли игра через npm run dev.');
     }
   };

@@ -1,3 +1,4 @@
+import { hosted } from './endpoint.js';
 import './help.css';
 
 const copy = {
@@ -16,6 +17,7 @@ export function installHelp() {
   const section = document.getElementById('qm-options');
   const launch = document.createElement('button');
   launch.type = 'button';
+  if (hosted) launch.hidden = true;
   launch.id = 'qe-open';
   launch.setAttribute('aria-controls', 'bf-osd-help');
   launch.setAttribute('aria-haspopup', 'dialog');

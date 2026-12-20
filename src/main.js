@@ -129,11 +129,25 @@ export function startFlight(audio, session = null, droneId, assembly = null) {
       event.preventDefault();
     });
   }
-  // Do not charge a background tab or a paused race.
+  // Do not charge a background tab or a paused race. Window transitions
+  // (the desktop client toggling fullscreen) report the page hidden for a
+  // few tens of milliseconds, so only pause once the hide outlasts them;
+  // a real backgrounded tab stays hidden.
+  let hiddenTimer = null;
   document.addEventListener('visibilitychange', () => {
     last = null;
-    if (document.hidden && !link.config && !menu.open) menu.show();
-    if (document.hidden) link.pauseNow();
+    if (!document.hidden) {
+      if (hiddenTimer) clearTimeout(hiddenTimer);
+      hiddenTimer = null;
+      return;
+    }
+    if (hiddenTimer) clearTimeout(hiddenTimer);
+    hiddenTimer = setTimeout(() => {
+      hiddenTimer = null;
+      if (!document.hidden) return;
+      if (!link.config && !menu.open) menu.show();
+      link.pauseNow();
+    }, 200);
   });
   new MutationObserver(() => { last = null; if (menu.open) link.pauseNow(); }).observe(menu.root, {
     attributes: true, attributeFilter: ['open'],

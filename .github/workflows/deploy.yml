@@ -1,38 +1,92 @@
-name: Deploy to GitHub Pages
-
+name: QUADRO · Ubuntu and FirstVDS
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: quadro-firstvds-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
-      - run: npm ci
-      - run: npm run build
-      - uses: actions/configure-pages@v5
+      - run: npm ci && npm run firstvds:deps
+      - run: npm test && npm run firstvds:test
+      - run: |
+          for f in tools/quadro-*/SHA256SUMS; do sha256sum -c --quiet "$f"; done
+          npm run firstvds:pack
+          cd artifacts
+          sha256sum -c QUADRO-FirstVDS.tar.gz.sha256
+          tar -xzf QUADRO-FirstVDS.tar.gz
+          cd quadro-firstvds
+          sha256sum --quiet -c SHA256SUMS
+          bash -n server/firstvds/ops.sh
+      - name: Test release on disposable Docker network
+        working-directory: artifacts/quadro-firstvds/server/firstvds
+        run: |
+          set -euo pipefail
+          export RELEASE_TAG=$(cat ../../RELEASE)
+          export DB_APP_PASSWORD=$(openssl rand -hex 32) DB_ADMIN_PASSWORD=$(openssl rand -hex 32)
+          export OTP_SECRET=$(openssl rand -hex 32)
+          export SITE_HOST=sim.example.org CERT_KIND=dns PUBLIC_ORIGIN=https://sim.example.org
+          export SMTP_HOST=smtp.example.org SMTP_PORT=587 SMTP_FROM=test@example.org SMTP_USER=mock SMTP_PASSWORD=mock
+          dc() { docker compose -p "ci-${GITHUB_RUN_ID}" -f compose.yml "$@"; }
+          dc --profile maintenance config --quiet
+          dc run --rm --no-deps -T --entrypoint caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          dc build api flight
+          dc up -d --wait --wait-timeout 120 db
+          dc run --rm --no-deps -T migrate
+          dc run --rm --no-deps -T migrate
+          dc up -d --no-build --wait --wait-timeout 120 api flight
+          dc exec -T api node server/firstvds/health.mjs
+          dc exec -T flight node server/firstvds/health.mjs flight
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
-          enablement: true
+          name: QUADRO-FirstVDS-${{ github.sha }}
+          path: |
+            artifacts/QUADRO-FirstVDS.tar.gz
+            artifacts/QUADRO-FirstVDS.tar.gz.sha256
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  pages:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.QUADRO_PUBLIC_ORIGIN != ''
+    needs: package
+    runs-on: ubuntu-24.04
+    environment: github-pages
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/configure-pages@v5
+      - name: Link to the actual hosted simulator
+        env:
+          PUBLIC_ORIGIN: ${{ vars.QUADRO_PUBLIC_ORIGIN }}
+        run: |
+          mkdir -p site
+          node <<'JS'
+          const url = new URL(process.env.PUBLIC_ORIGIN)
+          if (url.protocol !== 'https:' || url.origin !== process.env.PUBLIC_ORIGIN) process.exit(1)
+          require('fs').writeFileSync('site/index.html', `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QUADRO.TEAM SIM</title><style>body{background:#10141c;color:white;font:18px system-ui;padding:12vw}a{background:#c91b35;color:white;display:inline-block;padding:1em 2em;border-radius:.6em;text-decoration:none}</style><h1>QUADRO.TEAM SIM</h1><a href="${url.origin}/">Открыть симулятор</a></html>`)
+          JS
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          path: site
+      - uses: actions/deploy-pages@v4

@@ -1,3 +1,4 @@
+import { hosted } from '../betaflight/endpoint.js';
 // Display and shortcuts for the in-flight dialog. Controls and values remain native HTML.
 import './pause.css';
 import { settingsText, showPauseSettings } from '../pro/settings.js';
@@ -80,7 +81,7 @@ export function installPausePanel(menu, droneId, restart) {
   const bf = button('pause-bf','sliders',null,() => $('qe-open')?.click());
   bf.querySelector('span').textContent = 'Configurator · PID / Rates / OSD';
   bf.setAttribute('aria-haspopup','dialog');
-  el('.pause-flight').append(bf);
+  if (!hosted) el('.pause-flight').append(bf);
   const all = button('pause-all','gear','all',() => showPauseSettings('flight'));
   const mix = button('pause-sound','music','sound',() => showPauseSettings('sound'));
   for (const b of [all,mix]) b.setAttribute('aria-haspopup','dialog');

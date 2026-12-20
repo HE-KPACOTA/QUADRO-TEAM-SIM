@@ -1,3 +1,4 @@
+import { transport, hosted } from './endpoint.js';
 import { hangarBootMatches } from './hangarLink.js';
 import { profileIssues, workshopProtocol } from './workshopProfile.js';
 import { Radio, applySample } from './pilot.js';
@@ -18,6 +19,10 @@ const strings = {
   help:['Газ вниз · P / CH5 — ARM · B — Configurator','Газ уніз · P / CH5 — ARM · B — Configurator','Throttle down · P / CH5 to arm · B for Configurator'],
   reboot:['Перезапуск FC · опустите CH5','Перазапуск FC · апусціце CH5','FC reboot · lower CH5'],
 };
+if (hosted) {
+  strings.help = ['Газ вниз · P / CH5 — ARM','Газ уніз · P / CH5 — ARM','Throttle down · P / CH5 to arm'];
+  strings.down = ['Серверный полёт завершён · Esc → Меню','Палёт завершаны · Esc → Меню','Server flight ended · Esc → Menu'];
+}
 function label(id) {
   return strings[id][{ru:0,be:1,en:2}[document.documentElement.lang] ?? 0];
 }
@@ -39,7 +44,8 @@ export class FlightLink {
       'padding:5px 9px;background:#121721c9;color:white;font:650 clamp(11px,1vw,15px)/1.4 system-ui;' +
       'font-variant-numeric:tabular-nums;white-space:pre-line;max-width:92vw;pointer-events:none';
     document.body.append(this.banner);
-    const url = new URL('/__quadro_bf/flight', location.href);
+    if (!transport) throw Error('SITL unavailable');
+    const url = new URL(transport.socket, location.href);
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const socket = this.socket = new WebSocket(url);
     socket.onopen = () => this.send(this.payload);
@@ -52,7 +58,7 @@ export class FlightLink {
     socket.onclose = e => this.fail(this.error || 'SITL offline ('+e.code+')');
     window.addEventListener('pagehide', () => socket.close(), {once:true});
     document.addEventListener('keydown', e => {
-      if (e.code !== 'KeyB' || e.defaultPrevented || e.repeat || e.altKey || e.ctrlKey || e.metaKey ||
+      if (hosted || e.code !== 'KeyB' || e.defaultPrevented || e.repeat || e.altKey || e.ctrlKey || e.metaKey ||
         document.querySelector('dialog[open]') || !this.ready || this.quad.armed || this.radio.armed ||
         this.timer() || this.quad.crashed || this.radio.lost || this.paused) return;
       e.preventDefault();

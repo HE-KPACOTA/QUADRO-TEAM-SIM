@@ -1,3 +1,4 @@
+import { availability, hosted } from './endpoint.js';
 import { workshopProtocol } from './workshopProfile.js';
 import './only.css';
 import { ic } from '../pro/icons.js';
@@ -21,6 +22,15 @@ const words = {
     'Ready. P or CH5 to arm · M or CH6 for Acro / Angle · B for PID tuning in Betaflight Configurator.'],
 };
 
+if (hosted) Object.assign(words, {
+  wait:['Проверка сервера…','Праверка сервера…','Checking server…'],
+  unavailable:['Сервер полётов недоступен. Повторите проверку позже.','Сервер палётаў недаступны. Паўтарыце пазней.','Flight server unavailable. Try again later.'],
+  busy:['Серверный полёт занят. Можно летать в локальном клиенте.','Сервер заняты. Можна лётаць у лакальным кліенце.','Flight slot in use. Local flight remains available.'],
+  login:['Для полёта на сервере войдите в профиль пилота.','Для палёту на серверы ўвайдзіце ў профіль пілота.','Sign in to your pilot profile for server flight.'],
+  enter:['Войти в профиль','Увайсці ў профіль','Sign in'],
+  ready:['Серверный полёт до 30 минут. P или CH5 — ARM. Настройки FC действуют до выхода.','Палёт на серверы да 30 хвілін. P або CH5 — ARM. Налады FC да выхаду.','Server flight up to 30 minutes. P or CH5 to arm. FC settings last for this session.'],
+});
+
 export function addControllerPicker(root, repaint, settings) {
   const box = document.createElement('div');
   box.id = 'qf-controller';
@@ -40,13 +50,13 @@ export function addControllerPicker(root, repaint, settings) {
   function paint() {
     const lang = {ru:0,be:1,en:2}[document.documentElement.lang] ?? 0;
     const status = state();
-    const failed = ['unavailable','busy','update'].includes(status);
+    const failed = ['unavailable','busy','update','login'].includes(status);
     box.dataset.state = status;
     box.firstChild.setAttribute('aria-label',words.title[lang]+' · Betaflight SITL');
     message.textContent = words[invalid && status==='ready' ? 'desk' : status][lang];
     box.firstChild.title=message.textContent;
     message.classList.toggle('qf-error', failed);
-    retry.textContent = words.retry[lang];
+    retry.textContent = (status === 'login' ? words.enter : words.retry)[lang];
     retry.disabled = retry.hidden = !failed;
   }
 
@@ -64,28 +74,27 @@ export function addControllerPicker(root, repaint, settings) {
     paint();
     repaint();
     const timer = setTimeout(() => request.abort(), 4000);
-    let status;
+    let result;
     try {
-      if (['localhost','127.0.0.1','[::1]'].includes(location.hostname)) {
-        const response = await fetch('/__quadro_bf/status', {
-          cache:'no-store', signal:request.signal, redirect:'error',
-        });
-        if (response.ok) status = await response.json();
-      }
-    } catch { /* Missing bridge, invalid JSON or timeout all block launch. */ }
+      result = await availability(request.signal, true);
+    } catch { /* The controller stays locked when the status cannot be verified. */ }
     finally { clearTimeout(timer); }
     if (!root.open || active !== request) return false;
     active = null;
-    compatible = status?.workshopProtocol === workshopProtocol;
-    info = request.signal.aborted || status?.ready !== true || typeof status.busy !== 'boolean'
-      ? 'unavailable' : status.busy ? 'busy' : 'ready';
+    compatible = result?.protocol === workshopProtocol;
+    info = request.signal.aborted ? 'unavailable' : result?.state || 'unavailable';
     document.dispatchEvent(new CustomEvent('quadro:picker-health',{detail:info}));
     paint();
     repaint();
     return state() === 'ready';
   }
 
-  retry.onclick = check;
+  retry.onclick = () => {
+    const pilot = document.getElementById('quadro-pilot-button');
+    if (state() !== 'login' || !pilot) return check();
+    root.close();
+    pilot.click();
+  };
   document.addEventListener('quadro:language',paint);
   paint();
   return { check, cancel, blocked:() => state() !== 'ready',

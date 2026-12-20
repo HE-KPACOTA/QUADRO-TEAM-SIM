@@ -141,16 +141,26 @@ async function verify(profile, real) {
     await click('qf-start');
     await until(() => js('window.__sim?.quad?.time > 0'), 'свободный полёт', 45000);
     assert.equal(await js('document.getElementById("qm-exit").getClientRects().length'), 0);
-    const readOSD = () => js('document.getElementById("osd-arm").textContent');
-    const before = await readOSD();
+    const flightReady = armed => js(`(() => {
+      const q = window.__sim.quad;
+      const osd = document.getElementById('bf-osd');
+      const status = document.getElementById('bf-status');
+      return q.sitl && q.time > 5 && q.fc?.running && q.fc.radio?.linkUp &&
+        q.fc.fcTelemetry?.batteryV > 0 && q.armed === ${armed} &&
+        q.fc.motorCmd?.length === 4 && q.fc.motorCmd.every(m => ${armed} ? m > 0 : m === 0) &&
+        osd?.offsetWidth > 0 && osd.offsetHeight > 0 && osd.width > 1 && osd.height > 1 &&
+        status?.textContent.includes('SITL') && (!${armed} || status.textContent.includes('LQ'));
+    })()`);
+    await until(() => flightReady(false), 'SITL, экран OSD и остановленные моторы', 45000);
     key('F',['control','meta']);
     await wait(350);
-    assert.equal(await readOSD(), before);
+    assert.equal(await flightReady(false), true, 'Полноэкранный режим не включает моторы');
     key('F',['control','meta']);
     await wait(350);
     if (mac) assert.equal(c.full(),true);
+    assert.equal(await flightReady(false), true, 'Возврат в полный экран не включает моторы');
     key('P');
-    await until(async () => (await readOSD()) !== before, 'моторы');
+    await until(() => flightReady(true), 'четыре работающих мотора и LQ на HUD');
     key('Escape');
     await until(() => js('document.getElementById("menu").open'), 'пауза');
     if (mac) assert.equal(c.full(),true);

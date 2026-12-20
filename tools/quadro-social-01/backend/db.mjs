@@ -71,13 +71,38 @@ async function assertEmptyOrManaged(c) {
 // Locks live for the duration of a dedicated connection. CREATE DATABASE runs outside BEGIN.
 export async function prepare(cfg) {
   validate(cfg);
+  return bootstrap(cfg);
+}
+
+async function bootstrap(cfg, hosted) {
   await connect(cfg.admin, async c => {
     await lock(c);
+    if (hosted) {
+      const {rows:[r]} = await c.query("SELECT current_setting('server_version_num')::int / 10000 AS major");
+      if (r.major !== 18) throw Error('Для сервера нужен PostgreSQL 18.');
+    }
     const exists = await ensureKnownDb(c);
     if (exists) await connect(adminDb(cfg), async d => {
-      if (await assertEmptyOrManaged(d)) await state(d,await sources(),true);
+      if (await assertEmptyOrManaged(d)) {
+        if (hosted) {
+          // A look-alike view must not run as the database administrator.
+          const {rows:[r]} = await d.query(`SELECT count(*)=2 AS owned
+            FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+            WHERE c.oid IN (to_regclass('quadro_meta.schema_migrations'),to_regclass('social.installation'))
+              AND c.relkind='r' AND c.relowner=n.nspowner AND c.relowner='quadro_admin'::regrole`);
+          if (!r.owned) throw Error('Не удалось подтвердить владельца служебных таблиц.');
+        }
+        const files = await sources();
+        const old = await state(d,files,true);
+        if (hosted && old.count < files.length) hosted.beforeUpdate();
+      } else if (hosted) {
+        const {rows:[r]} = await d.query(`SELECT shobj_description(oid, 'pg_database') AS label
+          FROM pg_database WHERE datname=current_database()`);
+        if (r.label !== 'QUADRO social runtime 01') throw Error('Неизвестная пустая база quadro_sim.');
+      }
     });
     if (!(await ensureSafeRole(c))) await transaction(c, async () => {
+      if (hosted) await c.query('SET LOCAL log_parameter_max_length=0; SET LOCAL log_parameter_max_length_on_error=0');
       await c.query("SET LOCAL password_encryption='scram-sha-256'");
       await c.query('CREATE ROLE quadro_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS');
       await c.query("COMMENT ON ROLE quadro_app IS 'QUADRO social runtime 01'");
@@ -87,7 +112,10 @@ export async function prepare(cfg) {
         EXECUTE format('ALTER ROLE quadro_app PASSWORD %L',current_setting('quadro.bootstrap_pass'));
       END $bootstrap$`);
     });
-    if (!exists) await c.query("CREATE DATABASE quadro_sim OWNER quadro_admin TEMPLATE template0 ENCODING 'UTF8'");
+    if (!exists) {
+      await c.query("CREATE DATABASE quadro_sim OWNER quadro_admin TEMPLATE template0 ENCODING 'UTF8'");
+      if (hosted) await c.query("COMMENT ON DATABASE quadro_sim IS 'QUADRO social runtime 01'");
+    }
     await c.query(`REVOKE ALL ON DATABASE quadro_sim FROM PUBLIC;
       GRANT CONNECT ON DATABASE quadro_sim TO quadro_app`);
   });
@@ -123,13 +151,17 @@ export async function readiness(pool) {
 }
 export async function migrate(cfg) {
   validate(cfg);
+  return applyMigrations(cfg, old => dump(cfg,old));
+}
+
+async function applyMigrations(cfg, beforeUpdate) {
   const files = await sources();
   return connect(adminDb(cfg), async c => {
     await lock(c);
     const known = await assertEmptyOrManaged(c);
     const old = known ? await state(c,files,true) : {count:0};
     if (old.count === files.length) return old.version;
-    if (known) await dump(cfg,old);
+    if (known) await beforeUpdate(old);
     await transaction(c, async () => {
       if (!known) await c.query(`
         REVOKE CREATE ON SCHEMA public FROM PUBLIC;
@@ -154,6 +186,10 @@ export async function migrate(cfg) {
 }
 export async function verify(cfg) {
   validate(cfg);
+  return verifyRuntime(cfg);
+}
+
+async function verifyRuntime(cfg, checkGrants) {
   return connect(cfg.db, async c => {
     if (!await ensureSafeRole(c) || !await ensureKnownDb(c)) throw Error('Неверные роли PostgreSQL.');
     const {rows:[r]}=await c.query(`SELECT current_user='quadro_app' AND current_database()='quadro_sim'
@@ -164,10 +200,32 @@ export async function verify(cfg) {
       AND NOT has_table_privilege('quadro_meta.schema_migrations','INSERT,UPDATE,DELETE,TRUNCATE')
       AND NOT has_table_privilege('social.installation','INSERT,UPDATE,DELETE,TRUNCATE') AS ok`);
     if (!r.ok) throw Error('Неверные права прикладной роли PostgreSQL.');
+    if (checkGrants) await checkGrants(c);
     return state(c,await sources());
   });
 }
 
+// Separate entry point. Local commands still validate loopback and take their own dumps.
+// No connection strings, overrides, or environment-supplied host names are accepted.
+export async function provisionCompose({adminPassword, appPassword, backupConfirmed, checkGrants}) {
+  if ([adminPassword,appPassword].some(p=>typeof p !== 'string' || !/^[a-f0-9]{64}$/i.test(p)) ||
+      appPassword === adminPassword || typeof checkGrants !== 'function') {
+    throw Error('Проверьте параметры миграции PostgreSQL.');
+  }
+  const endpoint = {host:'db',port:5432,options:'-c search_path=pg_catalog'};
+  const cfg = {
+    admin:{...endpoint,user:'quadro_admin',database:'postgres',password:adminPassword},
+    db:{...endpoint,user:'quadro_app',database:'quadro_sim',password:appPassword}
+  };
+  function beforeUpdate() {
+    if (backupConfirmed !== true) {
+      throw Object.assign(Error('Сначала создайте резервную копию БД.'), {code:'BACKUP_REQUIRED'});
+    }
+  }
+  await bootstrap(cfg,{beforeUpdate});
+  await applyMigrations(cfg,beforeUpdate);
+  return verifyRuntime(cfg,checkGrants);
+}
 
 async function cli(cfg,tool,target,args) {
   if (!isAbsolute(cfg.pgBin)) throw Error('Укажите полный путь к PostgreSQL.');
