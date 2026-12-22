@@ -13,6 +13,19 @@ const text = {
   timeout:['Сервер не ответил', 'Проверьте адрес игры в терминале и повторите подключение.'],
   crash:['Игра остановилась', 'Окно симулятора закрылось с ошибкой. Попробуйте подключиться ещё раз.'],
 };
+if (navigator.platform.startsWith('Win')) {
+  const hints=document.querySelectorAll('footer kbd');
+  hints[0].textContent='F11';
+  hints[1].textContent='Alt + F4';
+}
+if(navigator.userAgent.includes('QuadroDesktop/')) Object.assign(text,{
+  localConfig:['Проверьте адрес','Сохраните прежний server.json. Для автономного клиента используйте локальный адрес, заданный при установке.'],
+  localFailed:['Модуль игры не запустился','Закройте приложение и повторите запуск. Если ошибка повторится, восстановите клиент из установщика этой версии.'],
+  localBusy:['Порт уже занят','Закройте предыдущую копию симулятора или локальный сервер, затем нажмите «Повторить».'],
+  offline:['Нет подключения','Закройте предыдущую копию игры и нажмите «Повторить».'],
+  wrong:['Здесь нет игры','Проверьте адрес в server.json. Выбранный сервер не вернул страницу симулятора.'],
+  timeout:['Нет ответа','Повторите подключение или перезапустите клиент.']
+});
 const el = id => document.getElementById(id);
 el('retry').onclick = () => window.quadro.retry();
 el('reveal').onclick = () => window.quadro.reveal();

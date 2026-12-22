@@ -1,3 +1,4 @@
+import { desktopApp } from '../desktop.js';
 import { cutClass } from './cut-frame.js';
 import { desk, surface } from './dom.js';
 import {sync} from './net.js'
@@ -333,10 +334,9 @@ function expand(){
  $('[data-act=full]').innerHTML=i(on?'x':'expand',18);
  if(on)$('#model').focus()
 }
-// The local desktop client permits only QUADRO JSON downloads. Offer
-// copyable CSV in the same window and leave its download policy untouched.
+// The legacy desktop client only accepts JSON and needs the copy fallback.
 function exportSheet(filename,text,mime){
- if(!/Electron\//i.test(navigator.userAgent))return download(filename,text,mime);
+ if(desktopApp || !/Electron\//i.test(navigator.userAgent))return download(filename,text,mime);
  dialog('Таблица CSV',
   '<p>Текст выделен. Скопируйте его с помощью ⌘C и сохраните в файле '+e(filename)+'. Разделитель — точка с запятой.</p>'+
   '<textarea aria-label="Содержимое CSV" id="wsCsv" wrap="off" readonly></textarea>'+

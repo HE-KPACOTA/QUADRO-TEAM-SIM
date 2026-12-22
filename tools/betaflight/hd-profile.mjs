@@ -2,7 +2,7 @@
 // Configurator has changed the EEPROM. An imported quad keeps its PAL seed.
 // The active HD settings are saved by the FC, on its own copy of the EEPROM.
 import { lstat, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, toNamespacedPath } from 'node:path';
 import { videoProfile } from '../../src/betaflight/videoProfile.js';
 import { modelId } from './contract.mjs';
 import { firmware, osdLayout } from './profiles.mjs';
@@ -13,7 +13,8 @@ import { withSitl } from './sitl-client.mjs';
 export function firmwareKey(dir, id) {
   const stem = 'quadro-' + id;
   let hash = 0x84222325;
-  for (const byte of Buffer.from(join(dir, 'quads', stem + '.toml'))) {
+  // Rust canonicalize() prefixes Windows paths with the extended path namespace.
+  for (const byte of Buffer.from(toNamespacedPath(join(dir, 'quads', stem + '.toml')))) {
     hash = Math.imul(hash ^ byte, 0x1b3);
   }
   return stem + '-' + (hash >>> 0).toString(16).padStart(8, '0');

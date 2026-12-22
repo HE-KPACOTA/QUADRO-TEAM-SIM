@@ -29,7 +29,7 @@ export class Engine {
     const portFile = join(this.work, 'port');
     const child = this.child = spawn(sim, [
       '--listen', '127.0.0.1:0', '--port-file', portFile, '--data-dir', data,
-    ], { cwd:this.work, env:nativeEnv(this.paths), stdio:['ignore','ignore','pipe'] });
+    ], { cwd:this.work, windowsHide:true, env:nativeEnv(this.paths), stdio:['ignore','ignore','pipe'] });
     this.onExit = () => { if (child.exitCode == null) child.kill('SIGTERM'); };
     process.once('exit', this.onExit);
     child.stderr.on('data', chunk => { this.lastLog = ((this.lastLog || '') + chunk).slice(-2000); });

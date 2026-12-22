@@ -38,3 +38,9 @@ dist/
 /server/firstvds/*.dump
 /server/firstvds/__pycache__/
 /.opencode/commands/quadro-firstvds.md
+
+# Desktop build products and OpenCode delivery
+/desktop-win/release/
+/.quadro-desktop-*/
+/.opencode/commands/quadro-desktop.md
+/desktop-runtime/smoke-output/

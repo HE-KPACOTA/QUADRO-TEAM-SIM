@@ -41,13 +41,19 @@ function load(key, initial, adjustable) {
   };
 }
 
-// A return from flight uses location.reload(). Skip only that navigation.
+// A flight returns with reload(). The desktop hangar uses location.replace()
+// and a one-use ticket. Leave the ticket for desktopReturn() to consume.
 function returning() {
-  let home = false;
+  let home = false, hangar = false;
   try {
     const when = Number(sessionStorage.getItem(returnKey));
     sessionStorage.removeItem(returnKey);
     home = Math.abs(Date.now() - when) < 30000;
+    if (home) {
+      const route = JSON.parse(sessionStorage.getItem('quadro.h8.route'));
+      hangar = !!route?.ticket && route.ticket === sessionStorage.getItem('quadro.h8.ticket')
+        && Math.abs(when - route.t) < 30000;
+    }
   } catch {}
   document.addEventListener('click', e => {
     if (e.target.closest?.('#qf-home')) {
@@ -55,7 +61,8 @@ function returning() {
     }
   }, true);
   const navigation = performance.getEntriesByType('navigation')[0]?.type;
-  if (navigation === 'back_forward' || (home && navigation === 'reload')) return true;
+  if (navigation === 'back_forward' || (home && navigation === 'reload') ||
+      (hangar && navigation === 'navigate')) return true;
   try {
     const from = new URL(document.referrer);
     return navigation !== 'reload' && from.origin === location.origin &&

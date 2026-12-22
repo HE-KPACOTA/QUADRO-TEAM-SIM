@@ -1,3 +1,4 @@
+import { desktopApp } from '../desktop.js';
 const modes={free:'Полёт',trial:'Тренировка',solo:'Личная гонка',team:'Командный зачёт'};
 const outcomes={finish:'Финиш',land:'Посадка',crash:'Краш',abort:'Прерван'};
 const mode=f=>!f.gateCount?'free':!f.eventId?'trial':f.teamId?'team':'solo';
@@ -152,7 +153,7 @@ function exportCSV(rows,ui){
  const safe=v=>'"'+String(v??'').replace(/^\s*[=+\-@＝＋－＠]/,x=>"'"+x).replaceAll('"','""')+'"';
  const data=rows.map(f=>[new Date(f.at).toISOString(),f.name,version(f),f.mm,map(f),f.courseName,modes[mode(f)],f.durationMs,f.meters,f.maxKmh,f.touches,outcomes[f.outcome],f.timeMs||'',f.won?'Да':'Нет',f.splits.join('|')]);
  const csv=[head,...data].map(line=>line.map(safe).join(';')).join('\r\n');
- if(/Electron\//.test(navigator.userAgent)||document.querySelector('#qm-exit')){
+ if(!desktopApp && (/Electron\//.test(navigator.userAgent)||document.querySelector('#qm-exit'))){
   ui.pop('Экспорт журнала · CSV','<p>Клиент Mac разрешает скачивать только игровые проекты. Скопируй таблицу в файл .csv или скачай её из профиля в браузере на '+ui.esc(location.origin)+'.</p><textarea aria-label="CSV" readonly rows="9">'+ui.esc(csv)+'</textarea>',true);
   return;
  }

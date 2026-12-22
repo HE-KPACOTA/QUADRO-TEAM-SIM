@@ -1,5 +1,17 @@
+import { desktopApp } from '../desktop.js';
 // QUADRO Pilot 02.1. Never send credentials to a second origin or replay writes.
 function notice(code,message,transient=false){
+  if (desktopApp) {
+    // Preserve the transport code and retry policy. Don't show developer commands.
+    const kind = code.split(' · ')[0];
+    if (kind === 'NETWORK' || kind === 'TIMEOUT') {
+      message = 'Нет ответа от сервера профилей. Проверьте подключение и обновите профиль перед повтором действия.';
+    } else if (['PROXY','UNAVAILABLE'].includes(kind)) {
+      message = 'Сервер профилей временно недоступен. Проверьте подключение и повторите попытку позже.';
+    } else {
+      message = 'Не удалось подключиться к профилю. Проверьте версию приложения и повторите попытку.';
+    }
+  }
   return Object.assign(new Error(message+' ['+code+']'),{code,transient});
 }
 async function once(cmd,b,send){

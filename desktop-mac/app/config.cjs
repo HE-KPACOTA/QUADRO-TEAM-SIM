@@ -17,11 +17,11 @@ function parseURL(value) {
   return url.href;
 }
 
-function readServer(folder) {
+function readServer(folder, defaultURL=DEFAULT_URL) {
   const file = configPath(folder);
   fs.mkdirSync(folder, { recursive:true, mode:0o700 });
   try {
-    fs.writeFileSync(file, JSON.stringify({ url:DEFAULT_URL }, null, 2) + '\n', { flag:'wx', mode:0o600 });
+    fs.writeFileSync(file, JSON.stringify({ url:defaultURL }, null, 2) + '\n', { flag:'wx', mode:0o600 });
   } catch (e) {
     if (e.code !== 'EEXIST') throw e;
   }
@@ -44,13 +44,22 @@ function allowed(address, origin, socket = false) {
 function allowExport(origin, source, address, filename, mime) {
   try {
     const url = new URL(address);
-    return allowed(source, origin) && url.protocol === 'blob:' && url.origin === origin &&
-      /^[\p{L}\p{N}\s._-]+\.quadro\.json$/u.test(filename) && !/[\r\n]/.test(filename) &&
-      mime.split(';')[0] === 'application/json';
+    if (!allowed(source, origin) || url.protocol !== 'blob:' || url.origin !== origin ||
+        /[\\/\x00-\x1f]/.test(filename) || filename.length > 240) return false;
+    const type = mime.split(';')[0].trim().toLowerCase();
+    if (type === 'text/csv') {
+      return new URL(source).pathname === '/' &&
+        /^QUADRO-(?:[a-zA-Z0-9_-]+-(?:BOM|wires)|flights-\d{4}-\d{2}-\d{2})\.csv$/.test(filename);
+    }
+    return /^[\p{L}\p{N} ._-]+\.quadro\.json$/u.test(filename) && type === 'application/json';
   } catch { return false; }
 }
 
-function shortcut(input) {
+function shortcut(input, platform=process.platform) {
+  if (platform==='win32' && input.type==='keyDown' && !input.meta && !input.alt && !input.shift) {
+    if (input.code==='F11' && !input.control) return 'fullscreen';
+    if (input.code==='Comma' && input.control) return 'reveal';
+  }
   if (input.type !== 'keyDown' || !input.meta || input.alt || input.shift) return '';
   if (input.control && input.code === 'KeyF') return 'fullscreen';
   if (!input.control && input.code === 'KeyQ') return 'quit';

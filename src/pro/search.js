@@ -1,3 +1,5 @@
+import { windowsApp } from '../desktop.js';
+import { desktopSearch } from './desktopSearch.js';
 import { ic } from './icons.js';
 import routes from './search-index.json';
 import './search.css';
@@ -38,6 +40,7 @@ const words = {
   empty:['Совпадений нет. Измените запрос или выберите «Все разделы».',
     'Супадзенняў няма. Змяніце запыт або выберыце «Усе раздзелы».',
     'No matches. Change your search or choose “All sections”.'],
+  windows:['В клиенте Windows. Откроется главное меню.','У кліенце Windows. Адкрыецца галоўнае меню.','Windows client only. Opens the main menu.'],
   mac:['В клиенте macOS. Откроется главное меню.','У кліенце macOS. Адкрыецца галоўнае меню.','macOS client only. Opens the main menu.'],
   flight:['В полёте. Откроется связанный раздел меню.','Падчас палёту. Адкрыецца адпаведны раздзел меню.','In flight. Opens the related menu instead of starting a flight.'],
   editor:['Выберите инструмент в редакторе.','Выберыце інструмент у рэдактары.','Choose the tool in the editor.'],
@@ -48,7 +51,7 @@ const words = {
   garage:['Откроется ангар.','Адкрыецца ангар.','Opens the hangar.'],
 };
 function hint(i) {
-  if ([0,1,4,5].includes(i)) return 'mac';
+  if ([0,1,4,5].includes(i)) return windowsApp ? 'windows' : 'mac';
   if ([2,85].includes(i)) return 'intro';
   if ([7,8].includes(i)) return 'prep';
   if ([21,22,24].includes(i)) return 'garage';
@@ -59,7 +62,7 @@ function hint(i) {
 }
 const normalize = value => value.toLowerCase().replaceAll('ё','е')
   .replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-const index = routes.map((item, i) => ({
+const index = routes.map(desktopSearch).map((item, i) => ({
   ...item, i, key: item.group[0], hint:hint(i),
   tokens: normalize([...item.title,...item.group,item.options].join(' ')),
   heading: normalize(item.title.join(' '))

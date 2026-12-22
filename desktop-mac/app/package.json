@@ -1,7 +1,8 @@
 {
   "name": "quadro-sim-local",
   "productName": "QUADRO.TEAM SIM",
-  "version": "1.0.0",
+  "version": "1.1.0",
+  "quadroABI": 1,
   "private": true,
   "main": "main.cjs"
 }

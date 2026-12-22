@@ -1,13 +1,17 @@
 import { spawnSync } from 'node:child_process';
 import {
-  chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
+  chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
   realpathSync, renameSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { availableParallelism } from 'node:os';
-import { join } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
-  assertInstalled, BF_SHA, BF_TAG, digest, nativeEnv, nativePaths, OFS_SHA, PROTO_SHA256,
+  assertInstalled, BF_SHA, BF_TAG, digest, executables, nativeEnv, nativePaths, OFS_SHA, PROTO_SHA256, runtimeInfo,
 } from './paths.mjs';
+
+// The Linux container builder copies only setup.mjs and paths.mjs.
+const win = process.platform === 'win32' ? await import('./windows-build.mjs') : null;
 
 // Never use an existing checkout or the upstream script's default ~/ofs tree.
 // Build in fresh directories. User overrides cannot replace the pinned patches.
@@ -23,7 +27,7 @@ function buildEnv() {
 
 function run(cmd, args, cwd, quiet = false, env = buildEnv()) {
   const result = spawnSync(cmd, args, {
-    cwd, env, encoding: 'utf8', stdio: quiet ? ['ignore', 'pipe', 'pipe'] : 'inherit',
+    cwd, env, windowsHide:true, encoding: 'utf8', stdio: quiet ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     timeout: quiet ? 30000 : undefined,
   });
   if (result.error || result.status !== 0) {
@@ -35,7 +39,8 @@ function run(cmd, args, cwd, quiet = false, env = buildEnv()) {
 function preflight(cwd) {
   console.log('Проверка инструментов', process.platform, process.arch);
   const versions = {};
-  for (const cmd of ['git', 'make', 'cc', 'cargo', 'rustc']) {
+  if (win) win.msys(run, buildEnv(), cwd);
+  for (const cmd of (win ? ['git', 'cargo', 'rustc'] : ['git', 'make', 'cc', 'cargo', 'rustc'])) {
     try {
       versions[cmd] = run(cmd, ['--version'], cwd, true).split('\n')[0];
       console.log(versions[cmd]);
@@ -52,7 +57,7 @@ function preflight(cwd) {
 
 function checkout(dir, url, sha, ref = sha) {
   mkdirSync(dir);
-  const git = (...args) => run('git', ['-c', 'core.autocrlf=false', ...args], dir);
+  const git = (...args) => run('git', ['-c', 'core.autocrlf=false', '-c', 'core.longpaths=true', ...args], dir);
   git('init', '--quiet');
   git('remote', 'add', 'origin', url);
   git('fetch', '--depth=1', '--no-tags', 'origin', ref);
@@ -84,7 +89,55 @@ function checkBinaries(paths) {
   }
 }
 
-function build(tmp, stage) {
+
+// Release CI asks explicitly for the source trees used in this build. Never
+// export the user's checkout, git metadata, local caches or EEPROMs.
+function exportRoot(value) {
+  const name = 'QUADRO_EXPORT_SOURCES';
+  if (!value || !isAbsolute(value) || existsSync(value)) {
+    throw Error(name + ' должен указывать новый абсолютный путь.');
+  }
+  const project = realpathSync(fileURLToPath(new URL('../..', import.meta.url)));
+  const dest = resolve(value);
+  let ancestor = dest;
+  while (!existsSync(ancestor)) {
+    const next = resolve(ancestor, '..');
+    if (next === ancestor) throw Error('Нет каталога для ' + name);
+    ancestor = next;
+  }
+  const location = relative(project, join(realpathSync(ancestor), relative(ancestor, dest)));
+  if (!isAbsolute(location) && location !== '..' && !location.startsWith('..' + sep)) {
+    throw Error('Путь ' + name + ' должен быть вне проекта.');
+  }
+  mkdirSync(resolve(dest, '..'), {recursive:true});
+  mkdirSync(dest, {mode:0o700});
+  return dest;
+}
+
+function sourceCopy(root, destination) {
+  cpSync(root, destination, {
+    recursive:true, verbatimSymlinks:true, errorOnExist:true, force:false,
+    filter:file => basename(file) !== '.git',
+  });
+}
+
+function seal(paths) {
+  if (!process.env.QUADRO_BF_RUNTIME || !lstatSync(paths.manifest).isFile()) {
+    throw Error('Укажите копию сборки в QUADRO_BF_RUNTIME.');
+  }
+  // This operation belongs to the release builder, after platform code
+  // signing and before the enclosing package is signed. It never runs in game.
+  const prior = JSON.parse(readFileSync(paths.manifest, 'utf8'));
+  if (prior.ofs !== OFS_SHA || prior.bf !== BF_SHA) throw Error('Не та версия сборки.');
+  const info = runtimeInfo(paths);
+  const draft = paths.manifest + '.new';
+  writeFileSync(draft, JSON.stringify(info, null, 2) + '\n', {flag:'wx'});
+  try { renameSync(draft, paths.manifest); }
+  finally { rmSync(draft, {force:true}); }
+  assertInstalled(paths);
+}
+
+function build(tmp, stage, sources) {
   const ofs = join(tmp, 'ofs');
   const bf = join(tmp, 'bf');
   const jobs = String(Math.min(availableParallelism(), 6));
@@ -96,49 +149,66 @@ function build(tmp, stage) {
   const signature = 'pub fn await_cleanup(launch: &[String]) -> AwaitCleanup {';
   changeOnce(join(ofs, 'crates/ofs-fc/src/sitl/process.rs'), signature,
     signature + '\n    if std::env::var_os("QUADRO_CHILD_ONLY").is_some() { return AwaitCleanup::NONE; }');
+  if (win) win.prepareWindowsOfs(ofs, changeOnce);
   console.log('Betaflight SITL', BF_TAG, BF_SHA);
   checkout(bf, 'https://github.com/betaflight/betaflight.git', BF_SHA, 'refs/tags/' + BF_TAG);
   const apply = name => run('git', ['apply', join(ofs, 'third_party/betaflight', name)], bf);
   apply('ofs-sitl.patch');
   if (process.platform === 'darwin') apply('ofs-sitl-macos.patch');
+  if (win) apply('ofs-sitl-windows.patch');
   restrictFirmware(bf);
-  run('git', ['submodule', 'update', '--init', '--recursive', '--depth', '1'], bf);
-  run('make', [
+  if (win) win.prepareWindowsUart(bf, changeOnce);
+  run('git', ['-c', 'core.autocrlf=false', '-c', 'core.longpaths=true',
+    'submodule', 'update', '--init', '--recursive', '--depth', '1'], bf);
+  if (sources) {
+    sourceCopy(bf, join(sources, 'bf'));
+    sourceCopy(ofs, join(sources, 'ofs'));
+  }
+  const bin = join(stage, 'bin');
+  mkdirSync(bin);
+  if (win) win.msys(run, buildEnv(), bf, stage, jobs);
+  else run('make', [
     'TARGET=SITL', 'EXTRA_FLAGS=-DENABLE_GAZEBO_BRIDGE=0 -DENABLE_SIMULATOR_EXTERNAL_TIME=1 -DUSE_CRSF_LINK_STATISTICS', '-j' + jobs,
   ], bf);
   const target = join(tmp, 'target');
   run('cargo', ['build', '--locked', '--release', '--target-dir', target, '-j', jobs, '-p', 'ofs-sim'], ofs);
 
-  const bin = join(stage, 'bin');
-  mkdirSync(bin);
-  for (const [from, name] of [
-    [join(target, 'release/ofs-sim'), 'ofs-sim'],
-    [join(bf, 'obj/main/betaflight_SITL.elf'), 'betaflight_SITL.elf'],
+  const native = executables(stage);
+  for (const [from, dest] of [
+    [join(target, 'release', basename(native.sim)), native.sim],
+    [join(bf, 'obj/main', basename(native.sitl)), native.sitl],
   ]) {
-    copyFileSync(from, join(bin, name));
-    chmodSync(join(bin, name), 0o700);
+    copyFileSync(from, dest);
+    if (!win) chmodSync(dest, 0o700);
   }
   // Keep the OFS resources, source and license text outside the static build.
   cpSync(ofs, join(stage, 'ofs'), { recursive: true, filter: path => path !== join(ofs, '.git') });
   copyFileSync(join(bf, 'LICENSE'), join(stage, 'LICENSE-Betaflight'));
-  const sim = join(bin, 'ofs-sim');
-  const sitl = join(bin, 'betaflight_SITL.elf');
-  checkBinaries({ runtime: stage, sim, sitl });
-  writeFileSync(join(stage, 'installed.json'), JSON.stringify({
-    ofs: OFS_SHA, bf: BF_SHA, sim: digest(sim), sitl: digest(sitl),
-  }, null, 2) + '\n', { flag: 'wx' });
+  const paths = {runtime:stage, ...native, proto:join(stage,'ofs/proto/ofs/v1/sim.proto')};
+  checkBinaries(paths);
+  const info = runtimeInfo(paths);
+  writeFileSync(join(stage, 'installed.json'), JSON.stringify(info, null, 2) + '\n', {flag:'wx'});
+  if (sources) {
+    if (win) sourceCopy(join(stage, 'MSYS2-NOTICES'), join(sources,'MSYS2-NOTICES'));
+    writeFileSync(join(sources, 'metadata.json'), JSON.stringify({
+      ...info, platform:process.platform, arch:process.arch, betaflightTag:BF_TAG,
+      sources:['https://github.com/hugowis/open-fpv-sim','https://github.com/betaflight/betaflight'],
+    }, null, 2) + '\n', {flag:'wx'});
+  }
 }
 
 function install(paths) {
   // GNU make in Betaflight cannot reliably build under paths with spaces.
-  // macOS and Linux have /tmp. Only remove the directories this run created.
-  preflight('/tmp');
+  const temp = win ? win.preflightDir() : '/tmp';
+  preflight(temp);
+  const sources = process.env.QUADRO_EXPORT_SOURCES === undefined
+    ? null : exportRoot(process.env.QUADRO_EXPORT_SOURCES);
   mkdirSync(paths.root, { recursive: true, mode: 0o700 });
   const stage = mkdtempSync(join(paths.root, '.install-'));
   let tmp;
   try {
-    tmp = mkdtempSync('/tmp/quadro-bf-');
-    build(tmp, stage);
+    tmp = mkdtempSync(join(temp, 'quadro-bf-'));
+    build(tmp, stage, sources);
     if (existsSync(paths.runtime)) throw new Error('Уже существует ' + paths.runtime);
     renameSync(stage, paths.runtime);
   } finally {
@@ -148,18 +218,25 @@ function install(paths) {
 }
 
 function main(args) {
-  if (args.length > 1 || (args[0] && !['--paths', '--doctor', '--preflight'].includes(args[0]))) {
-    throw new Error('node tools/betaflight/setup.mjs [--paths|--doctor|--preflight]');
+  if (args.length > 1 || (args[0] && !['--paths', '--doctor', '--preflight', '--seal'].includes(args[0]))) {
+    throw new Error('node tools/betaflight/setup.mjs [--paths|--doctor|--preflight|--seal]');
   }
   const paths = nativePaths();
   if (args[0] === '--paths') return console.log(JSON.stringify(paths, null, 2));
-  if (!['darwin', 'linux'].includes(process.platform)) throw new Error('Установщик рассчитан на macOS и Linux.');
-  if (args[0] === '--preflight') return preflight('/tmp');
-  if (!args.length && !existsSync(paths.runtime)) install(paths);
+  if (!['darwin', 'linux', 'win32'].includes(process.platform) || (win && process.arch !== 'x64')) {
+    throw new Error('Установщик рассчитан на macOS, Linux и Windows x64.');
+  }
+  if (args[0] === '--seal') return seal(paths);
+  if (args[0] === '--preflight') return preflight(win ? win.preflightDir() : '/tmp');
+  if (!args.length && process.env.QUADRO_EXPORT_SOURCES !== undefined &&
+    (existsSync(paths.runtime) || process.env.QUADRO_BF_RUNTIME !== undefined)) {
+    throw Error('Для экспорта исходников требуется новая сборка в свежем QUADRO_BF_HOME.');
+  }
+  if (!args.length && !existsSync(paths.runtime) && process.env.QUADRO_BF_RUNTIME === undefined) install(paths);
   try {
     assertInstalled(paths);
   } catch (error) {
-    if (existsSync(paths.runtime)) {
+    if (existsSync(paths.runtime) && process.env.QUADRO_BF_RUNTIME === undefined) {
       throw new Error('Проверка установки не прошла. Сохраните и перенесите в сторону только каталог ' + paths.runtime +
         ', затем повторите установку. Сохранения остаются в ' + paths.data, { cause: error.cause });
     }

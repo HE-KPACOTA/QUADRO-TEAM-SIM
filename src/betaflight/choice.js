@@ -1,3 +1,4 @@
+import { desktopApp } from '../desktop.js';
 import { availability, hosted } from './endpoint.js';
 import { workshopProtocol } from './workshopProfile.js';
 import './only.css';
@@ -21,6 +22,16 @@ const words = {
     'Гатовы да палёту. P ці CH5 — ARM · M ці CH6 — Acro / Angle · B — налады PID у Betaflight Configurator.',
     'Ready. P or CH5 to arm · M or CH6 for Acro / Angle · B for PID tuning in Betaflight Configurator.'],
 };
+
+if (desktopApp && !hosted) Object.assign(words, {
+  wait:['Проверка Betaflight SITL…','Праверка Betaflight SITL…','Checking Betaflight SITL…'],
+  unavailable:['SITL недоступен. Повторите проверку. Если ошибка повторится, перезапустите приложение.',
+    'SITL недаступны. Паўтарыце праверку. Калі памылка паўторыцца, перазапусціце праграму.',
+    'SITL is unavailable. Check again. If the problem persists, restart the app.'],
+  update:['Версии игры и SITL различаются. Обновите приложение и повторите проверку.',
+    'Версіі гульні і SITL адрозніваюцца. Абнавіце праграму і паўтарыце праверку.',
+    'The game and SITL versions differ. Update the app and check again.'],
+});
 
 if (hosted) Object.assign(words, {
   wait:['Проверка сервера…','Праверка сервера…','Checking server…'],

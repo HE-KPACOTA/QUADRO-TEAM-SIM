@@ -238,7 +238,7 @@ function makeKit(ui,team) {
    const ids=team?t.members:[i],h=474*ids.length;
    const file=`<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="${h*2}" viewBox="0 0 900 ${h}">${font}<title>${esc(t.name)} · ${team?'Весь состав':shown(i)}</title>${ids.map((n,j)=>`<g transform="translate(0 ${474*j})">${svg(t,n,false,c,!font)}<g transform="translate(460 0)">${svg(t,n,true,c,!font)}</g></g>`).join('')}</svg>`;
    if(/Electron\//.test(navigator.userAgent)||document.querySelector('#qm-exit')){
-     pop('Экспорт формы · SVG','<p>Клиент Mac разрешает скачивать только игровые проекты. Скопируй текст в файл с расширением .svg или скачай сохранённую форму из профиля в браузере на '+esc(location.origin)+'.</p><textarea aria-label="SVG" readonly rows="9">'+esc(file)+'</textarea>',true);
+     pop('Экспорт формы · SVG','<p>Скопируйте текст в файл с расширением .svg или скачайте сохранённую форму из профиля в браузере.</p><textarea aria-label="SVG" readonly rows="9">'+esc(file)+'</textarea>',true);
      return;
    }
    const href=URL.createObjectURL(new Blob([file],{type:'image/svg+xml;charset=utf-8'}));

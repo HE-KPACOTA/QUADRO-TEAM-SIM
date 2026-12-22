@@ -1,0 +1,156 @@
+name: QUADRO Desktop
+on:
+  push:
+    tags: ['desktop-v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    steps:
+      - name: Keep source and lockfiles unchanged on the Windows runner
+        if: runner.os == 'Windows'
+        run: |
+          git config --global core.autocrlf input
+          git config --global core.longpaths true
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Check release version
+        if: github.event_name == 'push'
+        run: node -e "if ('desktop-v'+require('./desktop-mac/app/package.json').version!==process.env.GITHUB_REF_NAME)process.exit(1)"
+      - name: MSYS2 for Betaflight
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MSYS
+          release: false
+          update: true
+          install: base-devel gcc make git patch diffutils python
+      - name: Locate MSYS2
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: echo "QUADRO_MSYS_ROOT=$(cygpath -aw /)" >> "$(cygpath -au "$GITHUB_ENV")"
+      - name: Locate Inno Setup 6
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (!(Test-Path (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'))) {
+            choco install innosetup -y --version=6.4.3 --allow-downgrade --no-progress
+          }
+      - run: rustup update stable --no-self-update
+      - run: rustup default stable
+      - run: npm ci
+      - run: npm ci --ignore-scripts --prefix desktop-mac
+      - run: npm run build
+      - run: npm run bf:setup
+        env:
+          QUADRO_EXPORT_SOURCES: ${{ runner.temp }}/quadro-src
+      - run: npm run bf:doctor
+      - run: npm test --prefix desktop-mac
+      - run: node --test desktop-runtime/worker.test.mjs tools/betaflight/windows.test.mjs
+      - name: Check existing menus in Chromium
+        if: runner.os == 'macOS'
+        run: |
+          npm run qa:install
+          npx playwright test desktop-integrity.spec.js
+      - name: Package and verify Apple Silicon disk image
+        if: runner.os == 'macOS'
+        env:
+          QUADRO_UI_PUBLIC: ${{ vars.QUADRO_UI_PUBLIC }}
+        run: |
+          npm run dmg --prefix desktop-mac
+          npm run dmg --prefix desktop-mac -- --verify
+          mkdir -p artifacts
+          cp desktop-mac/release/QUADRO-SIM-arm64.dmg{,.sha256} artifacts/
+          tar -czf artifacts/QUADRO-sources-mac.tar.gz -C "$RUNNER_TEMP/quadro-src" .
+      - name: Package and verify Windows x64 setup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          QUADRO_UI_PUBLIC: ${{ vars.QUADRO_UI_PUBLIC }}
+        run: |
+          ./desktop-win/package.ps1
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          Copy-Item desktop-win/release/QUADRO-SIM-Setup-x64.exe,desktop-win/release/QUADRO-SIM-Setup-x64.exe.sha256 artifacts/
+          tar -czf artifacts/QUADRO-sources-win.tar.gz -C "$env:RUNNER_TEMP/quadro-src" .
+          if ($LASTEXITCODE) {throw 'archive failed'}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 10
+          compression-level: 0
+
+  release:
+    if: github.event_name == 'push' && github.repository == 'HE-KPACOTA/QUADRO-TEAM-SIM'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Only publish a tag matching tested main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          test "$sha" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          gh run list -R "$GITHUB_REPOSITORY" --workflow deploy.yml --event push --commit "$sha" --json conclusion --limit 1 --jq '.[0].conclusion' | grep -Fx success
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: artifacts
+          merge-multiple: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci && npm run build
+      - name: Sign optional compatible interface update
+        env:
+          QUADRO_UI_PRIVATE: ${{ secrets.QUADRO_UI_PRIVATE }}
+          QUADRO_UI_PUBLIC: ${{ vars.QUADRO_UI_PUBLIC }}
+        run: node desktop-runtime/sign-ui.cjs dist artifacts
+      - name: Verify the exact set before publishing
+        working-directory: artifacts
+        run: |
+          for f in QUADRO-SIM-arm64.dmg QUADRO-SIM-Setup-x64.exe; do
+            test -s "$f"
+            test "$(sha256sum "$f")" = "$(cat "$f.sha256")"
+          done
+          for os in mac win; do
+            tar -tzf "QUADRO-sources-$os.tar.gz" > "$RUNNER_TEMP/source-list"
+            grep -q 'metadata.json$' "$RUNNER_TEMP/source-list"
+            grep -q '/bf/' "$RUNNER_TEMP/source-list"
+            grep -q '/ofs/' "$RUNNER_TEMP/source-list"
+          done
+          sha256sum QUADRO-* > SHA256SUMS
+          sha256sum --quiet -c SHA256SUMS
+      - name: Create complete GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" artifacts/* --verify-tag --latest \
+            --title "QUADRO.TEAM SIM · $GITHUB_REF_NAME · Desktop beta" \
+            --notes-file docs/desktop/RELEASE.md

@@ -1,6 +1,6 @@
 // End-to-end, local and headless. Never open a pilot's saved profile here.
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { assertInstalled } from './paths.mjs';
 import { Engine } from './engine.mjs';
@@ -143,6 +143,7 @@ async function legacyPilot(engine) {
 async function main() {
   const paths = assertInstalled();
   // paths.root is canonical, app-owned and outside Vite's serving root.
+  await mkdir(paths.root, { recursive:true, mode:0o700 });
   const data = await mkdtemp(join(paths.root, '.smoke-'));
   const engine = new Engine({ ...paths, data });
   let stage = 'OFS';

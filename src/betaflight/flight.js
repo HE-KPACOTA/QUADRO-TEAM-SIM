@@ -1,3 +1,4 @@
+import { desktopApp } from '../desktop.js';
 import { transport, hosted } from './endpoint.js';
 import { hangarBootMatches } from './hangarLink.js';
 import { profileIssues, workshopProtocol } from './workshopProfile.js';
@@ -19,6 +20,11 @@ const strings = {
   help:['Газ вниз · P / CH5 — ARM · B — Configurator','Газ уніз · P / CH5 — ARM · B — Configurator','Throttle down · P / CH5 to arm · B for Configurator'],
   reboot:['Перезапуск FC · опустите CH5','Перазапуск FC · апусціце CH5','FC reboot · lower CH5'],
 };
+if (desktopApp && !hosted) {
+  strings.mismatch = ['SITL не подтвердил сборку. Проверьте её в ангаре и обновите приложение.',
+    'SITL не пацвердзіў зборку. Праверце яе ў ангары і абнавіце праграму.',
+    'SITL could not confirm this build. Check the build in the hangar and update the app.'];
+}
 if (hosted) {
   strings.help = ['Газ вниз · P / CH5 — ARM','Газ уніз · P / CH5 — ARM','Throttle down · P / CH5 to arm'];
   strings.down = ['Серверный полёт завершён · Esc → Меню','Палёт завершаны · Esc → Меню','Server flight ended · Esc → Menu'];
@@ -141,7 +147,7 @@ export class FlightLink {
         if (issues.length) return this.fail(label('mismatch') + '\n' + issues.join(' · '));
       }
       if (!hangarBootMatches(spec?.hangar,value)) {
-        return this.fail('Версии ангара и моста SITL различаются. Обновите и перезапустите локальный сервер.');
+        return this.fail(desktopApp && !hosted ? label('mismatch') : 'Версии ангара и моста SITL различаются. Обновите и перезапустите локальный сервер.');
       }
       if (value.state.hangar) quad.hangar = value.state.hangar;
       quad.restHeight = value.profile.height;

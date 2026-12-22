@@ -19,6 +19,8 @@ verify_app() {
   arm64_only "$app/Contents/MacOS/$product"
   [[ -f "$app/Contents/Resources/app/main.cjs" && -f "$app/Contents/Resources/QUADRO.icns" ]] ||
     fail "Неполный комплект $app"
+  [[ -f "$app/Contents/Resources/quadro-runtime/dist/index.html" && -x "$app/Contents/Resources/quadro-runtime/native/bin/ofs-sim" ]] ||
+    fail "Нет локального клиента или Betaflight."
   codesign --verify --deep --strict --verbose=2 "$app"
 }
 check_image() {
@@ -59,7 +61,16 @@ brand() {
   put_string "$plist" CFBundleVersion "$version"
   plutil -lint "$plist"
 }
-sign() { codesign --force --sign - --timestamp=none "$1"; }
+sign() {
+  local args=(--force --sign "${QUADRO_MAC_IDENTITY:--}")
+  if [[ -n "${QUADRO_MAC_IDENTITY:-}" ]]; then
+    args+=(--options runtime --timestamp)
+    if [[ "$1" == *.app ]]; then args+=(--entitlements scripts/runtime.plist); fi
+  else
+    args+=(--timestamp=none)
+  fi
+  codesign "${args[@]}" "$1"
+}
 
 [[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || fail 'Нужен Mac с Apple Silicon и терминал arm64.'
 [[ "$#" == 0 || ( "$#" == 1 && "$1" == --verify ) ]] || fail 'Используйте npm run dmg или npm run dmg -- --verify'
@@ -108,6 +119,15 @@ mkdir "$stage"
 ditto --norsrc --noextattr "$dist/Electron.app" "$app"
 rm -f "$resources/default_app.asar" "$resources/electron.icns"
 ditto --norsrc --noextattr app "$resources/app"
+node ../desktop-runtime/branding.cjs "$resources"
+runtime="$resources/quadro-runtime"
+node ../desktop-runtime/stage.mjs "$runtime"
+for native in "$runtime/native/bin/ofs-sim" "$runtime/native/bin/betaflight_SITL.elf"; do
+  arm64_only "$native"
+  sign "$native"
+done
+QUADRO_BF_RUNTIME="$runtime/native" node ../tools/betaflight/setup.mjs --seal
+node ../desktop-runtime/smoke.mjs "$runtime"
 ditto --norsrc --noextattr assets/QUADRO.icns "$resources/QUADRO.icns"
 cp "$dist/LICENSE" "$resources/LICENSE.electron.txt"
 cp "$dist/LICENSES.chromium.html" "$resources/"
@@ -141,9 +161,17 @@ done
 for framework in "$frameworks"/*.framework; do sign "$framework"; done
 sign "$app"
 verify_app "$app"
+"$app/Contents/MacOS/$product" --quadro-self-test
 
 ln -s /Applications "$stage/Applications"
 hdiutil create -volname "$product" -fs HFS+ -srcfolder "$stage" -format UDZO "$work/$image"
+if [[ -n "${QUADRO_MAC_NOTARY_PROFILE:-}" ]]; then
+  [[ -n "${QUADRO_MAC_IDENTITY:-}" ]] || fail 'Требуется Developer ID'
+  codesign --force --sign "$QUADRO_MAC_IDENTITY" --timestamp "$work/$image"
+  xcrun notarytool submit "$work/$image" --keychain-profile "$QUADRO_MAC_NOTARY_PROFILE" --wait
+  xcrun stapler staple "$work/$image"
+  xcrun stapler validate "$work/$image"
+fi
 check_image "$work/$image"
 (cd "$work" && shasum -a 256 "$image" > "$image.sha256")
 # Publish only after mounting and checking the new image. Keep the previous pair.

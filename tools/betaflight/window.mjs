@@ -1,14 +1,14 @@
 // Local integration test. Only Gamepad API input is synthetic. Read __sim
 // for assertions, never mutate the simulator or the pilot's saved profile.
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, symlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 import { WebSocket } from 'ws';
-import { assertInstalled, nativePaths } from './paths.mjs';
+import { assertInstalled } from './paths.mjs';
 
 // npm run bf:window                  — Спринт
 // npm run bf:window -- --luzhniki    — Лужники, центр поля
@@ -166,13 +166,14 @@ async function fly(page, url) {
 
 async function main() {
   const source = assertInstalled();
+  await mkdir(source.root, { recursive:true, mode:0o700 });
   const temp = await mkdtemp(join(source.root, '.window-'));
   const root = fileURLToPath(new URL('../../', import.meta.url));
   let vite, browser, page, url;
   try {
     // Reuse only the verified build. EEPROM, logs and browser storage are new.
     process.env.QUADRO_BF_HOME = temp;
-    await symlink(source.runtime, nativePaths().runtime, 'dir');
+    process.env.QUADRO_BF_RUNTIME = source.runtime;
     assertInstalled();
     vite = await createServer({
       root, cacheDir: join(temp, 'cache'), clearScreen:false,

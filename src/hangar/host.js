@@ -1,3 +1,4 @@
+import { desktopApp } from '../desktop.js';
 import { packFlightBuild,validateFlightBuild } from '../workshop/contract.js';
 import './host.css';
 
@@ -186,7 +187,7 @@ export async function openHangar(preset,selected,section,from,nativeReturn){
     clearTimeout(waiter);
     try{
       const api=frame.contentWindow.hangarSession;
-      if(!api)throw Error('Файл ангара недоступен. Проверьте сборку и перезапустите локальный сервер.');
+      if(!api)throw Error(desktopApp?'Файл ангара недоступен. Проверьте установку приложения.':'Файл ангара недоступен. Проверьте сборку и перезапустите локальный сервер.');
       await api.select({preset,slot:selected?.dispatch?.slot,imported:selected?.dispatch?null:selected});
       if(ended)return;
       session=api;

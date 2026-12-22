@@ -18,14 +18,16 @@ function exitPrompt(language) {
   return { type:'question', title:'QUADRO.TEAM SIM', message,
     buttons:[cancel, confirm], defaultId:0, cancelId:0 };
 }
-function createClient(folder, { reveal, quit, prepare, ask = dialog.showMessageBox }) {
+function createClient(folder, { reveal, quit, prepare, embedded=false, checking=false, getAddress=readServer, onReady, ask = dialog.showMessageBox }) {
   const win = new BrowserWindow({
+    ...(embedded && process.platform==='win32' ? {icon:join(process.resourcesPath,'QUADRO.ico')} : {}),
     show:false, width:1280, height:800, minWidth:680, minHeight:480,
     title:'QUADRO.TEAM SIM', backgroundColor:'#f6f7fa',
     autoHideMenuBar:true, fullscreenable:!mac,
     webPreferences:{ ...isolated, preload:join(__dirname, 'bridge.cjs') },
   });
   const shell = win.webContents;
+  if (embedded) shell.setUserAgent(shell.getUserAgent()+' QuadroDesktop/1');
   const store = session.fromPartition('persist:quadro');
   let view, target = '', origin = '', pending, busy = false, closed = false;
   const full = () => mac ? win.isSimpleFullScreen() : win.isFullScreen();
@@ -36,6 +38,19 @@ function createClient(folder, { reveal, quit, prepare, ask = dialog.showMessageB
     resize();
   }
   function toggle() { if (!closed) setFull(!full()); }
+  let closing=false,confirming=false;
+  async function requestQuit(language='ru') {
+    if (confirming || closing || closed) return;
+    if (!view?.getVisible()) {closing=true;quit();return;}
+    confirming=true;
+    try {
+      const answer=await ask(win,exitPrompt(language));
+      if (!closed && answer.response===1) {closing=true;quit();}
+    } finally {confirming=false;}
+  }
+  if(embedded)win.on('close',e=>{
+    if(!closing && !closed) { e.preventDefault(); void requestQuit(); }
+  });
   function protectKeys(contents) {
     contents.on('before-input-event', (event, input) => {
       const action = shortcut(input);
@@ -43,7 +58,8 @@ function createClient(folder, { reveal, quit, prepare, ask = dialog.showMessageB
       event.preventDefault();
       if (input.isAutoRepeat) return;
       if (action === 'fullscreen') toggle();
-      if (action === 'quit') quit();
+      if (action === 'quit') embedded?void requestQuit():quit();
+      if (action === 'reveal') reveal();
     });
   }
   protectKeys(shell);
@@ -78,7 +94,7 @@ function createClient(folder, { reveal, quit, prepare, ask = dialog.showMessageB
     }
   }
   function fail(type) {
-    if (closed) return;
+    if (closed || closing) return;
     cancel();
     removeGame();
     busy = false;
@@ -92,6 +108,7 @@ function createClient(folder, { reveal, quit, prepare, ask = dialog.showMessageB
   store.webRequest.onBeforeRequest((request, done) => {
     const { url, resourceType } = request;
     const localData = /^(data:|blob:)/.test(url) && resourceType !== 'mainFrame';
+    if(checking && (url.startsWith(origin+'/api/social/') || url===origin+'/__quadro_pilot/bridge'))return done({cancel:true});
     done({ cancel:resourceType === 'subFrame' || !(localData || allowed(url, origin, true)) });
   });
   const download = (event, item, source) => {
@@ -100,7 +117,9 @@ function createClient(folder, { reveal, quit, prepare, ask = dialog.showMessageB
       event.preventDefault();
       return;
     }
-    item.setSaveDialogOptions({ title:'Сохранить карту QUADRO', filters:[{ name:'Карта QUADRO', extensions:['json'] }] });
+    const csv = item.getFilename().endsWith('.csv');
+    const label=csv?'Таблица QUADRO':item.getFilename().endsWith('.workshop.quadro.json')?'Сборка QUADRO':'Карта QUADRO';
+    item.setSaveDialogOptions({ title:'Сохранить файл QUADRO', filters:[{ name:label, extensions:[csv?'csv':'json'] }] });
   };
   store.on('will-download', download);
 
@@ -109,7 +128,7 @@ function createClient(folder, { reveal, quit, prepare, ask = dialog.showMessageB
     busy = true;
     target = '';
     try {
-      target = readServer(folder);
+      target = getAddress(folder);
       origin = new URL(target).origin;
     } catch { fail('config'); return; }
     update('connecting');
@@ -150,6 +169,7 @@ function createClient(folder, { reveal, quit, prepare, ask = dialog.showMessageB
     });
     view = current;
     const game = current.webContents;
+    if (embedded) game.setUserAgent(game.getUserAgent()+' QuadroDesktop/1');
     const active = () => !closed && current === view;
     protectKeys(game);
     let asking = false;
@@ -159,6 +179,7 @@ function createClient(folder, { reveal, quit, prepare, ask = dialog.showMessageB
       const valid = () => active() && current.getVisible() && !game.isDestroyed() &&
         frame && frame === game.mainFrame && allowed(frame.url, origin);
       if (asking || !valid()) return;
+      if (embedded) { await requestQuit(language); return; }
       asking = true;
       try {
         const answer = await ask(win, exitPrompt(language));
@@ -191,6 +212,7 @@ function createClient(folder, { reveal, quit, prepare, ask = dialog.showMessageB
       resize();
       current.setVisible(true);
       game.focus();
+      if(onReady)onReady(game,target);
     });
     try { await game.loadURL(target); }
     catch { if (active() && pending === task) fail('offline'); }
@@ -220,6 +242,6 @@ function createClient(folder, { reveal, quit, prepare, ask = dialog.showMessageB
     setFull(true);
     await connect();
   }
-  return { win, start, toggle, full, game:() => view?.webContents };
+  return { win, start, toggle, full, requestQuit, permitClose:()=>{closing=true}, failed:()=>fail('localFailed'), game:() => view?.webContents };
 }
 module.exports = { createClient };

@@ -1,11 +1,12 @@
 // The browser suite must not use a pilot's EEPROM, MSP state or Blackbox logs.
-import { mkdtemp, rm, symlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { preview } from 'vite';
-import { assertInstalled, nativePaths } from './paths.mjs';
+import { assertInstalled } from './paths.mjs';
 
 const source = assertInstalled();
+await mkdir(source.root, { recursive:true, mode:0o700 });
 const temp = await mkdtemp(join(source.root, '.qa-'));
 process.env.QUADRO_BF_HOME = temp;
 let vite, stopping = false;
@@ -27,7 +28,7 @@ async function close() {
   else console.warn('SITL is still using the test profile at', temp);
 }
 try {
-  await symlink(source.runtime, nativePaths().runtime, 'dir');
+  process.env.QUADRO_BF_RUNTIME = source.runtime;
   assertInstalled();
   vite = await preview({ preview:{host:'127.0.0.1',port:4173,strictPort:true,open:false} });
   const result = await fetch('http://127.0.0.1:4173/__quadro_bf/status');

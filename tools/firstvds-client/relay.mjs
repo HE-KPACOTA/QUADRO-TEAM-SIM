@@ -24,11 +24,14 @@ export function parseOrigin(value) {
   return u.origin;
 }
 
-export function local(req, write = false) {
+export function local(req, write = false, clientHost = '127.0.0.1') {
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(clientHost)) return false;
   const { localPort, localAddress, remoteAddress } = req.socket;
   const { host, origin, 'sec-fetch-site':site } = req.headers;
-  return localAddress === '127.0.0.1' && remoteAddress === localAddress &&
-    host === localAddress + ':' + localPort &&
+  const loopback = (clientHost !== '[::1]' && localAddress === '127.0.0.1') ||
+    (clientHost !== '127.0.0.1' && localAddress === '::1');
+  return loopback && remoteAddress === localAddress &&
+    host === clientHost + ':' + localPort &&
     (origin === 'http://' + host || (!write && origin === undefined)) &&
     (site === 'same-origin' || (!write && (site === undefined || site === 'none')));
 }
@@ -98,7 +101,8 @@ function send(origin, path, body, session, signal) {
   });
 }
 
-export function createRelay(remote, port) {
+export function createRelay(remote, port, clientHost = '127.0.0.1') {
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(clientHost)) throw Error('Invalid loopback host');
   const origin = parseOrigin(remote);
   const jar = sessions(origin, port);
   return async (req, res, next) => {
@@ -110,7 +114,7 @@ export function createRelay(remote, port) {
         'Cross-Origin-Resource-Policy':'same-origin', 'X-Content-Type-Options':'nosniff' });
       res.end(JSON.stringify(data));
     };
-    if (!local(req, post && req.method === 'POST')) return end(403);
+    if (!local(req, post && req.method === 'POST', clientHost)) return end(403);
     if (!post && !reads.has(path)) {
       if (path.startsWith('/api/') || path.startsWith('/__quadro_pilot/')) return end(404);
       return next();
