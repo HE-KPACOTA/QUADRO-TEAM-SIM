@@ -32,7 +32,7 @@ e7456f8b3819e33a0c30974741567265c20a994893a8c69103bc54e64d2921ea  tools/quadro-p
 e95ed08c89dc9417927630b6e26db3a3dce43f60fb2b9ef86dd695ba2d101cbc  tools/quadro-pilot-social/client/logs.css
 40fb3fdd34bca05672c88d8da6ddf93de5ea08fb72a452ba65c20847282515a8  tools/quadro-pilot-social/client/logs.js
 e9fe651f0823143cfa943d19244e76ed47684c5d2adaf01cc5aef928adcd1f40  tools/quadro-pilot-social/client/media/action.jpg
-7d1bc6dada2ef281c64e4d904ab9cc2b993ecc4291474be72b4ca568db32979d  tools/quadro-pilot-social/client/media/aux.jpg
+7d1bc6dada2ef281c64e4d904ab9cc2b993ecc4291474be72b4ca568db32979d  tools/quadro-pilot-social/client/media/auxiliary.jpg
 432c21ee9b62f6bd6ef962fdd0b41dac385665167bf82cef9c864f724340fded  tools/quadro-pilot-social/client/media/bird.jpg
 0fcb11a1dd1fa57f1928cf7831b8f02291d6833188f096682cdec0c865ec8f1f  tools/quadro-pilot-social/client/media/citygate.jpg
 49955b05fe3080f480f5fec82f6d3c30e460cbe3b4d70628327bce5c235cdf7c  tools/quadro-pilot-social/client/media/day2.jpg
@@ -48,7 +48,7 @@ e73ad9476b0506e09ebf232a3361f271c302ef76f62e692eee34dc6434cd8890  tools/quadro-p
 dc7887ab36671791e15f170d9db28e144a6a80fea82cbc9c9f250e7db582a779  tools/quadro-pilot-social/client/media/vader.webp
 5d7dc85fd3f8d42dcd05cbc21aa2e9cd4a0bcdf6dbfcbf6352cd3b8f6cac07d5  tools/quadro-pilot-social/client/media/void.webp
 27abfe7fd3213654fb7ad4bda1d35f0c21ae40de6658c482b147f11d4f5dd6c4  tools/quadro-pilot-social/client/profile-transport.js
-d70353360283e86b412c31d162ff4bef1c12b6544156d3260a2427d1b662d9a2  tools/quadro-pilot-social/client/profile.js
+cfa6225b95b3753625255851a9dbc4011e3904cdbed13ecec57637cd20a0546c  tools/quadro-pilot-social/client/profile.js
 cf50ad9c96bb7239f631b4b83126b7f7400f1fb81ba494ff5789b0d47207c569  tools/quadro-pilot-social/client/projects-hash.js
 a2448c887e8457d9d51c735a9d6c3efa8a43d3b68d58f300775774da02aab506  tools/quadro-pilot-social/client/projects.css
 fcf77f7ebb4534139052881e209ebcb626644f61c6eb628720621120e0740bcb  tools/quadro-pilot-social/client/projects.js

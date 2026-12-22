@@ -50,7 +50,7 @@ src/pro/hud.css
 src/pro/hud.js
 src/pro/icons.js
 src/pro/media/action.jpg
-src/pro/media/aux.jpg
+src/pro/media/auxiliary.jpg
 src/pro/media/bird.jpg
 src/pro/media/citygate.jpg
 src/pro/media/day2.jpg

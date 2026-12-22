@@ -1,7 +1,7 @@
 // Static URL expressions work in the Vite client and in Node's geometry tests.
 export const art = {
   'action': new URL('./media/action.jpg',import.meta.url).href,
-  'aux': new URL('./media/aux.jpg',import.meta.url).href,
+  'aux': new URL('./media/auxiliary.jpg',import.meta.url).href,
   'bird': new URL('./media/bird.jpg',import.meta.url).href,
   'citygate': new URL('./media/citygate.jpg',import.meta.url).href,
   'day2': new URL('./media/day2.jpg',import.meta.url).href,

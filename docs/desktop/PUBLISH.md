@@ -10,7 +10,7 @@
 bash desktop-runtime/release.sh publish
 ```
 
-Скрипт выбирает единственный проверенный адрес для чтения и записи, отправляет только этот коммит, ждёт успешного Ubuntu CI, затем отправляет аннотированный тег `desktop-v1.1.0` для версии 1.1.0. Если серверная или одна из настольных проверок завершилась неудачно, выпуск останавливается. Windows и Mac собираются на разных машинах. Перед публикацией проверяются версия, соответствие main, тесты, наличие обоих архивов исходников и контрольные суммы. После выпуска Mac скачивает через gh оба установщика и сверяет их SHA-256.
+Скрипт выбирает единственный проверенный адрес для чтения и записи, отправляет только этот коммит, ждёт успешного Ubuntu CI, затем отправляет аннотированный тег `desktop-v1.1.1` для версии 1.1.1. Если серверная или одна из настольных проверок завершилась неудачно, выпуск останавливается. Windows и Mac собираются на разных машинах. Перед публикацией проверяются версия, соответствие main, тесты, наличие обоих архивов исходников и контрольные суммы. После выпуска Mac скачивает через gh оба установщика и сверяет их SHA-256.
 
 Для патча OpenCode можно вместо этого использовать `bash .quadro-desktop-v1/run.sh publish` из исходной копии. Никаких команд из следующего раздела дополнительно не нужно. Если запуск прервался, повторите тот же publish. Для временного сбоя Actions сначала используйте `gh run rerun НОМЕР --failed -R HE-KPACOTA/QUADRO-TEAM-SIM`. Не перемещайте выпущенные теги. Для исправления кода сделайте новый коммит, увеличьте версию приложения и повторите выпуск с новым тегом.
 
@@ -40,15 +40,15 @@ run=$(gh run list -R "$repo" --workflow deploy.yml --event push --commit "$sha" 
 test -n "$run" &&
 gh run watch "$run" -R "$repo" --exit-status &&
 test "$(git ls-remote quadro refs/heads/main | cut -f1)" = "$sha" &&
-git tag -a desktop-v1.1.0 "$sha" -m 'QUADRO.TEAM SIM Desktop 1.1.0' &&
-git -c push.followTags=false push quadro refs/tags/desktop-v1.1.0:refs/tags/desktop-v1.1.0
+git tag -a desktop-v1.1.1 "$sha" -m 'QUADRO.TEAM SIM Desktop 1.1.1' &&
+git -c push.followTags=false push quadro refs/tags/desktop-v1.1.1:refs/tags/desktop-v1.1.1
 ```
 
 ```bash
 desktop=$(gh run list -R "$repo" --workflow desktop.yml --event push --commit "$sha" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
 test -n "$desktop" &&
 gh run watch "$desktop" -R "$repo" --exit-status &&
-gh release view desktop-v1.1.0 -R "$repo"
+gh release view desktop-v1.1.1 -R "$repo"
 ```
 
 Для отдельной тестовой сборки без релиза используйте `gh workflow run desktop.yml -R "$repo" --ref main` после попадания workflow в main. Результат доступен в артефактах запуска. Обычный push в main проходит проверки FirstVDS. Клиенты в Releases публикуются по тегу. Ни одна из этих операций не копирует файлы на VDS.

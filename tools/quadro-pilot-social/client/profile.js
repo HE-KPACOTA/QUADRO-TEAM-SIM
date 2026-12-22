@@ -2,7 +2,7 @@ import {faces} from './icons.js';
 import {shirtPreview} from './teams.js';
 import {fleet} from '../fleet/catalog.js';
 const media=import.meta.glob('./media/*',{eager:true,query:'?url',import:'default'});
-const covers=['dusk.jpg','action.jpg','aux.jpg','bird.jpg','day2.jpg','gate.jpg','scene-north.webp','track.jpg'].map(n=>media['./media/'+n]);
+const covers=['dusk.jpg','action.jpg','auxiliary.jpg','bird.jpg','day2.jpg','gate.jpg','scene-north.webp','track.jpg'].map(n=>media['./media/'+n]);
 const photo=model=>media['./media/'+model+'.webp']||new URL('../fleet/images/solovey.png',import.meta.url).href;
 const duration=n=>n>=3600?Math.floor(n/3600)+' ч '+Math.floor(n%3600/60)+' мин':n>=60?Math.floor(n/60)+' мин '+Math.floor(n%60)+' с':Math.floor(n||0)+' с';
 const vals=o=>Object.values(o||{});
