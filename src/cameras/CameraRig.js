@@ -98,7 +98,7 @@ export class CameraRig {
       );
       if (!this._chaseInit) { this._chasePos.copy(want); this._chaseInit = true; }
       this._chasePos.lerp(want, 1 - Math.exp(-5 * dt));
-      const minY = this.terrain.getHeight(this._chasePos.x, this._chasePos.z) + 0.35;
+      const minY = this.terrain.getHeight(this._chasePos.x, this._chasePos.z, quad.pos.y) + 0.35;
       if (this._chasePos.y < minY) this._chasePos.y = minY;
       this.ext.position.copy(this._chasePos);
       this.ext.lookAt(quad.pos);

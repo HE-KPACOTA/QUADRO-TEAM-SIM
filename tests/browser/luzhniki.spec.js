@@ -1,3 +1,4 @@
+import { sprint } from '../../map-editor/src/model.js';
 import { test, expect } from '@playwright/test';
 
 test('Лужники · выбор старта, взлёт и возврат на балкон', async ({page},info) => {
@@ -10,7 +11,9 @@ test('Лужники · выбор старта, взлёт и возврат н
   const button = k => page.locator('#qf-'+k);
   await page.goto('/');
   await page.locator('#btn-start').click();
-  await button('sprint').click();
+  await page.locator('#qf-file').setInputFiles({
+    name:'sprint.quadro.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify(sprint('Спринт'))),
+  });
   await button('race').click();
   await button('luzhniki').click();
   await expect(button('race')).toBeDisabled();
@@ -26,7 +29,7 @@ test('Лужники · выбор старта, взлёт и возврат н
     }));
   }
   expect(posters.size).toBe(4);
-  await button('savok').click();
+  await button('drift').click();
   await expect(button('pad')).toBeHidden();
   await expect(button('point')).toBeVisible();
   await button('luzhniki').click();

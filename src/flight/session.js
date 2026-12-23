@@ -1,5 +1,5 @@
 import { isStadium, stadiumPoint } from '../luzhniki/entry.js';
-import { isSavok, cityPoint } from '../savok/entry.js';
+import { isAtlas } from '../atlas/entry.js';
 import { configureDrone } from '../fleet/specs.js';
 import { prepareMap } from './map.js';
 import { worldSteps, issue } from '../../map-editor/src/race/course.js';
@@ -10,14 +10,8 @@ import { positionAtStart, raceSite, sitesFor } from './raceSites.js';
 async function openVenue(type, point, siteId, spec, cfg) {
   const site = raceSite(type, siteId, spec.mm);
   if (site && site.pad!==point) throw new RangeError('Unexpected launch site');
-  let session;
-  if (type==='luzhniki') {
-    const { makeStadium } = await import('../luzhniki/world.js');
-    session = { world:makeStadium(point, cfg) };
-  } else {
-    const { loadCity } = await import('../savok/load.js');
-    session = loadCity(point, cfg);
-  }
+  const { makeStadium } = await import('../luzhniki/world.js');
+  const session = { world:makeStadium(point, cfg) };
   if (!spec.mm) return session;
   const [{ addRaceGates }, { Trials }, { cityView }] = await Promise.all([
     import('../savok/raceGates.js'), import('../savok/trials.js'), import('../savok/trialHud.js'),
@@ -33,7 +27,11 @@ async function openVenue(type, point, siteId, spec, cfg) {
 export async function prepareSession({doc, race, drone, raceSiteId, assembly}, cfg) {
   const spec = configureDrone(cfg, drone, assembly?.spec);
   if (isStadium(doc)) return openVenue('luzhniki', stadiumPoint(doc,race), raceSiteId, spec, cfg);
-  if (isSavok(doc)) return openVenue('savok', cityPoint(doc,race), raceSiteId, spec, cfg);
+  if (isAtlas(doc)) {
+    if (race || raceSiteId != null) throw new RangeError('Free flight only');
+    const { makeAtlas } = await import('../atlas/world.js');
+    return { world:await makeAtlas(doc,cfg) };
+  }
   if (raceSiteId != null) throw new RangeError('Race sites require a built-in venue');
   const world = await prepareMap(doc, cfg);
   if (!race) return { world };

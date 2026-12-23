@@ -7,22 +7,23 @@ const windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Electron/45.8.1 Quadr
 
 test.describe('Desktop · macOS', () => {
   test.use({ userAgent:mac });
-  test('Савок → Ангар PRO → та же точка без повторного интро', async ({page}) => {
+  test('Заброшка → Ангар PRO → та же точка без повторного интро', async ({page}) => {
     await page.goto('/');
     await page.evaluate(() => localStorage.setItem('quadro.intro.enabled.v1','1'));
     await page.reload();
     await expect(page.locator('#qa-skip')).toBeVisible();
     await page.keyboard.press('Escape');
     await page.locator('#btn-start').click();
-    await page.locator('#qf-savok').click();
+    await page.locator('#qf-zabroshka').click();
+    await page.locator('#qf-point').selectOption('basement');
     const card = page.locator('#qf-card');
-    await expect(card).toContainText(/Башиловская, 7/i);
+    await expect(card).toContainText(/Подвал · Насосная/i);
     const site = await page.locator('#qf-point').inputValue();
     await page.locator('#fleet-hangar-pro').click();
     await expect(page).toHaveURL(/quadro-hangar-v8\.html$/);
     await page.locator('#quadro-h8 .h-back').click();
     await expect(page.locator('#qf-dialog[open]')).toBeVisible();
-    await expect(card).toContainText(/Башиловская, 7/i);
+    await expect(card).toContainText(/Подвал · Насосная/i);
     await expect(page.locator('#qf-point')).toHaveValue(site);
     await expect(page.locator('#qa-intro')).toHaveCount(0);
     await page.locator('#qf-back').click();

@@ -94,9 +94,9 @@ test('Стадионы · три трассы на класс и отдельн�
   }
 });
 
-test('Все 24 старта · точка, направление, класс, приглашение и независимые рекорды', () => {
+test('Все 12 стартов Лужников · точка, направление, класс, приглашение и независимые рекорды', () => {
   const keys = new Set();
-  for (const type of ['luzhniki','savok']) {
+  for (const type of ['luzhniki']) {
     const sites = sitesFor(type);
     assert.equal(sites.length,12);
     for (const spec of [...specs,droneSpec('type-r'),droneSpec('solovey')]) {
@@ -135,7 +135,9 @@ test('Все 24 старта · точка, направление, класс, 
       }
     }
   }
-  assert.equal(keys.size,24);
+  assert.equal(keys.size,12);
+  for (const id of ['zabroshka','drift']) assert.deepEqual(sitesFor(id),[]);
+  assert.throws(()=>sitesFor('savok'),RangeError);
   assert.throws(()=>raceSite('savok','luz-main-200',200));
   assert.throws(()=>raceSite('luzhniki','factory',200));
   assert.throws(()=>raceSite('file','factory',200));

@@ -97,15 +97,16 @@ test('Текстовые кнопки и обработка ошибки заг�
   await expect(page.locator('#qm-board')).toHaveClass(/qm-no-art/);
   await expect(page.locator('#btn-start')).toHaveAccessibleName('Палёт');
   await page.locator('#btn-start').click();
-  // Stock does not load a separate map module. Fail the flight entry, not
-  // a recoverable venue import that correctly returns the pilot to setup.
-  await page.locator('#qf-stock').click();
-  await expect(page.locator('#qf-stock')).toHaveAttribute('aria-pressed', 'true');
+  // Only the flight entry should fail. A venue import is recoverable in the picker.
+  await page.locator('#qf-drift').click();
+  await expect(page.locator('#qf-drift')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#qf-name')).toHaveText('Дрыфт');
+  await expect(page.locator('#qf-spot')).toHaveText('Піт-лэйн · Боксы');
   await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
   await expect(page.locator('#qf-start')).toBeEnabled();
   let stop;
   const waiting = new Promise(resolve => { stop = resolve; });
-  await page.route('**/*.js', async route => { await waiting; await route.abort(); });
+  await page.route(/\/main(?:-[^/?]+)?\.js(?:\?.*)?$/, async route => { await waiting; await route.abort(); });
   try {
     await page.locator('#qf-start').click();
     await expect(page.locator('#qm-status')).toHaveText('Загрузка трасы…');

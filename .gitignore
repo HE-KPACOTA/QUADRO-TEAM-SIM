@@ -44,3 +44,12 @@ dist/
 /.quadro-desktop-*/
 /.opencode/commands/quadro-desktop.md
 /desktop-runtime/smoke-output/
+
+# Local maps delivery
+/.quadro-maps-v1/
+/.opencode/commands/quadro-atlas.md
+
+# Release tool and its local state
+/.quadro-release-*/
+/.opencode/commands/quadro-release-*.md
+/desktop-runtime/__pycache__/

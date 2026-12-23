@@ -5,6 +5,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assertInstalled, dllDigests } from '../tools/betaflight/paths.mjs';
+import { verifyMaps } from './verify-maps.mjs';
 import { assets } from './static.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -54,6 +55,7 @@ export async function stage(destination, { dist = client, native = assertInstall
   if (!lstatSync(out).isDirectory() || readdirSync(out).length) throw Error('Runtime target must be an empty directory');
   writeFileSync(join(out,'package.json'), '{"type":"module","private":true}\n', {flag:'wx'});
   for (const [file, info] of files) copy(info.path, join(out,'dist',file.slice(1)));
+  verifyMaps(join(out,'dist'));
 
   for (const path of [
     ...sources, 'desktop-runtime/worker.mjs','desktop-runtime/static.mjs','tools/firstvds-client/relay.mjs',

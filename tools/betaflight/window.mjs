@@ -10,7 +10,7 @@ import { createServer } from 'vite';
 import { WebSocket } from 'ws';
 import { assertInstalled } from './paths.mjs';
 
-// npm run bf:window                  — Спринт
+// npm run bf:window                  — Дрифт
 // npm run bf:window -- --luzhniki    — Лужники, центр поля
 const stadium = process.argv.includes('--luzhniki');
 
@@ -91,11 +91,11 @@ async function fly(page, url) {
   await page.click('#btn-start');
   await page.click('[data-drone="void"]');
   if (stadium && !(await page.locator('#qf-luzhniki').count())) {
-    throw new Error('В этой версии нет карты «Лужники». Для «Спринта» запустите npm run bf:window.');
+    throw new Error('В этой версии нет карты «Лужники». Для «Дрифта» запустите npm run bf:window.');
   }
-  const map = stadium ? '#qf-luzhniki' : '#qf-sprint';
+  const map = stadium ? '#qf-luzhniki' : '#qf-drift';
   await page.click(map);
-  await page.click('#qf-free');
+  await page.locator('#qf-free[aria-pressed=true]').waitFor({state:'attached'});
   assert.equal(await page.getAttribute(map,'aria-pressed'), 'true');
   const controller = page.locator('#qf-fc');
   await controller.waitFor({state:'visible'});
@@ -107,7 +107,7 @@ async function fly(page, url) {
   await page.locator('#bf-osd').waitFor();
   if (stadium) assert.equal(await page.evaluate(() => window.__sim.world.doc.name), 'Лужники');
   assert.ok(load > 0 && boot === load, 'Нет подтверждения старта SITL');
-  console.log('✓ VOID · ' + (stadium ? 'Лужники' : 'Спринт') + ' · активны SITL, телеметрия и экран OSD');
+  console.log('✓ VOID · ' + (stadium ? 'Лужники' : 'Дрифт') + ' · активны SITL, телеметрия и экран OSD');
   const start = await height();
   const beforeArm = losses;
   await key('KeyP');

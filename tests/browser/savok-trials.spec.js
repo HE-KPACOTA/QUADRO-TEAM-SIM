@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { waitForFc } from './waitForFc.js';
 
-test('Савок · приглашение, привязка класса, отсчёт, пауза, ARM и возврат в полёт', async ({page},info) => {
+test('Лужники · приглашение, привязка класса, отсчёт, пауза, ARM и возврат в полёт', async ({page},info) => {
   test.setTimeout(240000);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -11,22 +11,23 @@ test('Савок · приглашение, привязка класса, от�
   await page.goto('/');
   const q = id => page.locator('#'+id);
   await q('btn-start').click();
-  await q('qf-savok').click();
-  await q('qf-point').selectOption('oval');
+  await q('qf-luzhniki').click();
+  await q('qf-pad').selectOption('field');
   await page.locator('#fleet [data-drone=solovey]').click();
   await expect(q('qf-msg')).toContainText('без гоночного класса');
   await page.locator('#fleet [data-drone=void]').click();
   await expect(q('qf-msg')).toContainText('пробел');
+  await q('qf-pad').selectOption('race:luz-main-200');
   await expect(q('qf-controller')).toHaveAttribute('data-state','ready');
   await q('qf-start').click();
   await waitForFc(page);
   const badge = q('savok-trial');
   await expect(badge).toHaveAttribute('data-mode','join',{timeout:85000});
-  await expect(badge).toContainText('Тройная лестница');
+  await expect(badge).toContainText('Тройной каскад');
   await expect(badge).toContainText('200 мм');
   await expect(q('raceHud')).toBeHidden();
   expect(await page.evaluate(() => window.__sim.trials.tracks.map(track=>track.mm))).toEqual([200,200,200]);
-  await page.screenshot({path:info.outputPath('savok-join.png')});
+  await page.screenshot({path:info.outputPath('luz-join.png')});
   await page.keyboard.press('Escape');
   await expect(q('menu')).toBeVisible();
   expect(await page.evaluate(()=>window.__sim.timer)).toBeNull();
@@ -70,7 +71,7 @@ test('Савок · приглашение, привязка класса, от�
     const {quad,timer,trials}=window.__sim;
     return [trials.active.mm,timer.index,quad.battery.racing,quad.armed,quad.fc.motorCmd];
   })).toEqual([200,0,true,false,[0,0,0,0]]);
-  await page.screenshot({path:info.outputPath('savok-first-gate.png')});
+  await page.screenshot({path:info.outputPath('luz-first-gate.png')});
   await page.keyboard.press('p');
   await page.waitForFunction(()=>window.__sim.quad.armed && window.__sim.quad.fc.motorCmd.every(m=>m>0));
   // Race time follows the FC clock. Consumption is based on the simulated

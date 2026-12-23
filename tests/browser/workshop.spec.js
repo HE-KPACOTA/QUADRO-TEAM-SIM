@@ -39,14 +39,22 @@ test('Мастерская · отказ ARM, перепайка, точка г�
   await expect(page.locator('#tester .safe').first()).toBeVisible();
   await click('#save');
   await click('#naming .primary');
+  await expect(page.locator('.maps button[data-map]')).toHaveCount(3);
+  await click('.maps [data-map="2"]');
+  await page.selectOption('#spot','basement');
+  await expect(page.locator('#spot')).toHaveValue('basement');
+  await click('.maps [data-map="3"]');
+  await expect(page.locator('#spot option')).toHaveCount(4);
+  await click('.maps [data-map="0"]');
   await page.selectOption('#spot', {index:1});
   await act('deploy');
   await expect(page.locator('#qf-pad')).toHaveValue('race:luz-main-200');
   await expect(page.locator('#fleet-issue')).toBeHidden();
   await click('#fleet-3d');
   await expect(page.locator('#fleet-canvas[data-model]')).toBeVisible();
-  await click('#qf-sprint');
-  await click('#qf-free');
+  await click('#qf-zabroshka');
+  await expect(page.locator('#qf-point')).toHaveValue('yard');
+  await expect(page.locator('#qf-race')).toBeDisabled();
   await click('#qf-start');
   await waitForFc(page);
   const snapshot = () => page.evaluate(() => {

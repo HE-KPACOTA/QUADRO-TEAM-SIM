@@ -24,8 +24,8 @@ test('Свободный полёт · клавиша P при выключен�
   await page.goto('/');
   await page.locator('#btn-start').click();
   await page.locator('[data-drone="void"]').click();
-  await page.locator('#qf-sprint').click();
-  await page.locator('#qf-free').click();
+  await page.locator('#qf-drift').click();
+  await expect(page.locator('#qf-free')).toHaveAttribute('aria-pressed','true');
   await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
   await expect(page.locator('#qf-start')).toBeEnabled();
   await page.locator('#qf-start').click();

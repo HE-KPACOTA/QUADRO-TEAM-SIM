@@ -11,9 +11,10 @@ function destination(i, item) {
   const extra = {};
   if ([0,1,4,5].includes(i)) tab = 'home';
   if ([2,85].includes(i)) tab = 'prefs-system';
-  if (i===9 || i===10) extra.map = i===9 ? 'savok' : 'luzhniki';
-  if (i>=12 && i<=19) {
-    extra.map = i>=16 ? 'savok' : 'luzhniki';
+  if (item.map) extra.map=item.map;
+  if (item.site) extra.site=item.site;
+  if (i>=12 && i<=15) {
+    extra.map = 'luzhniki';
     extra.mm = [75,130,200,330][i%4];
   }
   if (i===23) { tab = 'lab'; extra.section = 'saved'; }
@@ -110,7 +111,7 @@ export function installSearch() {
       const button = el('button');
       button.append(el('small',row.group[lang]),el('b',row.title[lang]));
       // Venue, course and audio track names are also useful in other languages.
-      if (lang===0 || (row.i>=12 && row.i<=19))
+      if (lang===0 || (row.i>=12 && row.i<=15))
         button.append(el('p',row.options));
       if (lang!==0 && row.i===84) button.append(el('p',row.options.split(' · ').slice(1).join(' · ')));
       if (row.hint) button.append(el('span',t(row.hint)));

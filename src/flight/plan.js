@@ -1,9 +1,10 @@
-import { defs, parseMap, sprint, rad } from '../../map-editor/src/model.js';
+import { defs, parseMap, rad } from '../../map-editor/src/model.js';
 import { issue, worldSteps } from '../../map-editor/src/race/course.js';
 import { Ground } from '../../map-editor/src/ground.js';
 
-export function readChoice(type, raw, radius, label) {
-  const doc = type === 'sprint' ? sprint(label) : parseMap(raw);
+export function readChoice(type, raw, radius) {
+  if (type !== 'file') throw new RangeError('Expected an imported course');
+  const doc = parseMap(raw);
   // Match the exact triangles used by the editor without creating a GPU scene.
   const steps = worldSteps(doc, { heights:doc.heights, getHeight:Ground.prototype.getHeight });
   const fits = r => !issue(doc, steps, r);

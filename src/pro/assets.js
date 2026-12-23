@@ -3,7 +3,6 @@ export const art = {
   'action': new URL('./media/action.jpg',import.meta.url).href,
   'aux': new URL('./media/auxiliary.jpg',import.meta.url).href,
   'bird': new URL('./media/bird.jpg',import.meta.url).href,
-  'citygate': new URL('./media/citygate.jpg',import.meta.url).href,
   'day2': new URL('./media/day2.jpg',import.meta.url).href,
   'day3': new URL('./media/day3.jpg',import.meta.url).href,
   'dusk': new URL('./media/dusk.jpg',import.meta.url).href,
@@ -17,17 +16,6 @@ export const art = {
   'mark': new URL('./media/mark.svg',import.meta.url).href,
   'moth26': new URL('./media/moth26.webp',import.meta.url).href,
   'pyro': new URL('./media/pyro.webp',import.meta.url).href,
-  'bash': new URL('./media/scene-bash.webp',import.meta.url).href,
-  'bebel': new URL('./media/scene-bebel.webp',import.meta.url).href,
-  'court': new URL('./media/scene-court.webp',import.meta.url).href,
-  'lane': new URL('./media/scene-lane.webp',import.meta.url).href,
-  'market': new URL('./media/scene-market.webp',import.meta.url).href,
-  'north': new URL('./media/scene-north.webp',import.meta.url).href,
-  'oval': new URL('./media/scene-oval.webp',import.meta.url).href,
-  'pisc': new URL('./media/scene-pisc.webp',import.meta.url).href,
-  'school': new URL('./media/scene-school.webp',import.meta.url).href,
-  'sprint': new URL('./media/scene-sprint.webp',import.meta.url).href,
-  'stock': new URL('./media/scene-stock.webp',import.meta.url).href,
   'solovey': new URL('./media/solovey.webp',import.meta.url).href,
   'spin': new URL('./media/spin.jpg',import.meta.url).href,
   'stand': new URL('./media/stand.jpg',import.meta.url).href,
@@ -38,4 +26,3 @@ export const art = {
   'void': new URL('./media/void.webp',import.meta.url).href,
 };
 art.logo = art.mark;
-art.savok = art.bash;

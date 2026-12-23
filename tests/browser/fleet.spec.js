@@ -1,3 +1,4 @@
+import { sprint } from '../../map-editor/src/model.js';
 import { test, expect } from '@playwright/test';
 import { waitForFc } from './waitForFc.js';
 
@@ -85,11 +86,14 @@ for (const [id, race] of [['moth26', false], ['pyro', true]]) {
     await page.goto('/');
     await page.locator('#btn-start').click();
     if (race) {
-      await page.locator('#qf-sprint').click();
+      await page.locator('#qf-file').setInputFiles({
+    name:'sprint.quadro.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify(sprint('Спринт'))),
+  });
       await page.locator('#qf-race').click();
-    } else await page.locator('#qf-stock').click();
+    } else await page.locator('#qf-zabroshka').click();
     await drone(page, id).click();
-    await expect(page.locator(race ? '#qf-sprint' : '#qf-stock')).toHaveAttribute('aria-pressed', 'true');
+    if (race) await expect(page.locator('#qf-source')).toHaveText('sprint.quadro.json');
+    else await expect(page.locator('#qf-zabroshka')).toHaveAttribute('aria-pressed','true');
     await expect(page.locator(race ? '#qf-race' : '#qf-free')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
     await page.locator('#qf-start').click();

@@ -27,8 +27,8 @@ test('OSD · реальный DisplayPort рисует ячейки атласа
   await page.goto('/');
   await page.locator('#btn-start').click();
   await page.locator('[data-drone="type-r"]').click();
-  await page.locator('#qf-sprint').click();
-  await expect(page.locator('#qf-sprint')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#qf-drift').click();
+  await expect(page.locator('#qf-drift')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
   await expect(page.locator('#qf-start')).toBeEnabled();
   await page.locator('#qf-start').click();

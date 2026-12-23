@@ -11,7 +11,7 @@ const seed = {
   'quadro.fleet.v1':'void',
   'quadro.menu.music.v1':JSON.stringify({on:true,level:36,track:'apex'}),
   'quadro.ui.sounds.v1':JSON.stringify({on:false,level:12}),
-  'quadro.pro.flight.v1':JSON.stringify({map:'savok',site:'court',race:false}),
+  'quadro.pro.flight.v1':JSON.stringify({map:'drift',site:'arc',race:false}),
   'quadro.ui.test-sentinel':'existing-data'
 };
 const errors=new WeakMap();
@@ -31,7 +31,7 @@ test('Pro · загрузка сохранённого профиля и изм�
   },seed);
   await page.goto('/');
   const home=page.locator('#qm-board');
-  for(const name of ['Савок','VOID','HDZero','ACRO','Apex Run']) await expect(home).toContainText(name);
+  for(const name of ['Дрифт','Внешняя дуга','VOID','HDZero','ACRO','Apex Run']) await expect(home).toContainText(name);
   await page.click('#qm-options-btn');
   await expect(page.locator('#qm-fov')).toHaveValue('114');
   await expect(page.locator('#qm-mode')).toHaveValue('acro');
@@ -52,10 +52,10 @@ test('Pro · загрузка сохранённого профиля и изм�
   await expect(page.locator('#qa-track')).toHaveValue('apex');
   await page.click('#qm-done');
   await page.click('#btn-start');
-  await expect(page.locator('#qf-point')).toHaveValue('court');
+  await expect(page.locator('#qf-point')).toHaveValue('arc');
   await page.click('#qf-dialog .pro-tools [data-pro-go=settings]');
   await page.keyboard.press('Escape');
-  await expect(page.locator('#qf-point')).toHaveValue('court');
+  await expect(page.locator('#qf-point')).toHaveValue('arc');
 });
 
 test('Pro · поиск, выбор трассы, ангар и возврат без запуска',async({page})=>{
@@ -120,14 +120,28 @@ test('Pro · быстрый старт вызывает штатный SITL с �
   await page.addInitScript(()=>{
     localStorage.setItem('fpvsim.settings.v1',JSON.stringify({quality:'low',audio:false}));
     localStorage.setItem('quadro.fleet.v1','pyro');
-    localStorage.setItem('quadro.pro.flight.v1',JSON.stringify({map:'sprint',race:false}));
+    localStorage.setItem('quadro.pro.flight.v1',JSON.stringify({map:'zabroshka',site:'yard',race:false}));
   });
   await page.goto('/');
   await page.click('#pro-quick');
   await waitForFc(page);
+  expect(await page.evaluate(()=>window.__sim.world.doc.name)).toBe('Заброшка');
   expect(await page.evaluate(()=>[window.__sim.quad.spec.id, window.__sim.quad.sitl,window.__sim.quad.armed])).toEqual(['pyro',true,false]);
   await page.keyboard.press('Escape');
   await expect(page.locator('#menu')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('#menu')).toBeHidden();
 });
+
+for (const map of ['savok','stock','sprint']) {
+  test('Pro · прежний выбор '+map+' безопасно переходит на поле Лужников',async({page})=>{
+    const old = JSON.stringify({map,site:'race:oval-200',race:true});
+    await page.addInitScript(record=>localStorage.setItem('quadro.pro.flight.v1',record),old);
+    await page.goto('/');
+    await expect(page.locator('#qm-board [data-home-text=map]')).toHaveText('Лужники');
+    await page.click('#btn-start');
+    await expect(page.locator('#qf-luzhniki')).toHaveAttribute('aria-pressed','true');
+    await expect(page.locator('#qf-pad')).toHaveValue('field');
+    expect(await page.evaluate(()=>localStorage.getItem('quadro.pro.flight.v1'))).toBe(old);
+  });
+}

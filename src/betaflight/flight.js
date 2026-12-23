@@ -177,11 +177,14 @@ export class FlightLink {
       quad.fc = this.state = value;
     } else if (type === 'state' && this.ready && value.timeS > this.state.timeS && !quad.crashed) {
       const dt = value.timeS - this.state.timeS;
+      const before = this.world.contact && quad.pos.clone();
+      const lastTime = this.state.timeS;
       this.advancedAt = performance.now();
       this.state = value;
       applySample(quad,value,this.basis,dt);
       this.osd.sample(value, quad.pos, quad.hangar);
-      if (this.world.outside?.(quad.pos)) {
+      if (this.world.outside?.(quad.pos) ||
+          (before && this.world.contact(before,quad.pos,lastTime,quad.time,quad.cfg.physics.colliderRadius))) {
         quad.crashed = quad.justCrashed = true;
         quad.armed = false;
         quad.motor = 0;

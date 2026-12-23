@@ -11,7 +11,7 @@ async function boot(page,id) {
   });
   await page.goto('/');
   await page.click('#btn-start');
-  await page.click('#qf-stock');
+  await page.click('#qf-zabroshka');
   await page.click('#fleet [data-drone="'+id+'"]');
   await page.click('#fleet-hangar-pro');
   await expect(page.locator('#quadro-h8 .h-apply')).toBeEnabled();
@@ -86,7 +86,7 @@ test('Ангар PRO · VADER A, тренировка без помех, PAL в 
 
 test.describe('Маршрут клиента без вложенных страниц',()=>{
   test.use({userAgent:'Mozilla/5.0 (Macintosh) Chrome/145.0.0.0 Electron/45.8.1 Safari/537.36'});
-  test('Савок → Хуторской мост → Ангар PRO → камера → возврат к тому же старту',async({page})=>{
+  test('Дрифт → Перекладка → Ангар PRO → камера → возврат к тому же старту',async({page})=>{
     const errors=[];
     page.on('pageerror',err=>errors.push(err.message));
     await page.route('**/*',route=>{
@@ -95,8 +95,8 @@ test.describe('Маршрут клиента без вложенных стра�
     });
     await page.goto('/');
     await page.click('#btn-start');
-    await page.click('#qf-savok');
-    await page.selectOption('#qf-point','north');
+    await page.click('#qf-drift');
+    await page.selectOption('#qf-point','esses');
     await page.click('#fleet [data-drone=moth26]');
     await page.click('#fleet-hangar-pro');
     await expect(page.locator('#quadro-h8.h8-native .h-apply')).toBeEnabled();
@@ -108,7 +108,7 @@ test.describe('Маршрут клиента без вложенных стра�
     await expect(page.locator('#qf-dialog')).toBeVisible();
     await expect(page.locator('#fleet-builds')).toHaveValue('h8-moth26');
     await expect(page.locator('#qf-camera')).toContainText('32° / 138° H');
-    await expect(page.locator('#qf-point')).toHaveValue('north');
+    await expect(page.locator('#qf-point')).toHaveValue('esses');
     await expect(page.locator('#qf-start')).toBeEnabled();
     expect(errors).toEqual([]);
   });

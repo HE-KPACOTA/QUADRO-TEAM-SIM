@@ -1,3 +1,4 @@
+import { sprint } from '../../map-editor/src/model.js';
 import { test, expect } from '@playwright/test';
 import { waitForFc } from './waitForFc.js';
 
@@ -18,7 +19,9 @@ test('PID · старые локальные банки не подменяют 
   }, { keys, profiles });
   await page.reload();
   await page.locator('#btn-start').click();
-  await page.locator('#qf-sprint').click();
+  await page.locator('#qf-file').setInputFiles({
+    name:'sprint.quadro.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify(sprint('Спринт'))),
+  });
   await page.locator('#qf-race').click();
   for (const id of ['pyro','void','type-r','solovey','vader','moth26']) {
     await page.locator('#fleet [data-drone="' + id + '"]').click();
@@ -58,8 +61,8 @@ test('SITL · проверка сервера при запуске ловит �
   await page.goto('/');
   await page.locator('#btn-start').click();
   await page.locator('[data-drone="void"]').click();
-  await page.locator('#qf-sprint').click();
-  await expect(page.locator('#qf-sprint')).toHaveAttribute('aria-pressed','true');
+  await page.locator('#qf-drift').click();
+  await expect(page.locator('#qf-drift')).toHaveAttribute('aria-pressed','true');
   await ready(page);
   await page.route(endpoint, route => route.fulfill({ json:{ready:true, busy:true} }), { times:1 });
   await page.locator('#qf-start').click();
@@ -69,7 +72,7 @@ test('SITL · проверка сервера при запуске ловит �
   expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
   await page.locator('#qf-retry').click();
   await ready(page);
-  await expect(page.locator('#qf-sprint')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('#qf-drift')).toHaveAttribute('aria-pressed','true');
   await expect(page.locator('[data-drone="void"]')).toHaveAttribute('aria-pressed','true');
 });
 
@@ -98,8 +101,8 @@ test('SITL · B открывает Configurator, пауза блокирует �
   await page.goto('/');
   await page.locator('#btn-start').click();
   await page.locator('[data-drone="void"]').click();
-  await page.locator('#qf-sprint').click();
-  await expect(page.locator('#qf-sprint')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#qf-drift').click();
+  await expect(page.locator('#qf-drift')).toHaveAttribute('aria-pressed', 'true');
   await ready(page);
   await page.locator('#qf-start').click();
   await waitForFc(page);

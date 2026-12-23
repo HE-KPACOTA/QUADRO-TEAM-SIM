@@ -32,7 +32,7 @@ test('VOID · реальный MSP DisplayPort 53×20, HD-глифы, выход
   await page.goto('/');
   await page.locator('#btn-start').click();
   await page.locator('[data-drone="void"]').click();
-  await page.locator('#qf-sprint').click();
+  await page.locator('#qf-drift').click();
   await expect(page.locator('#qf-controller')).toHaveAttribute('data-state','ready');
   await page.locator('#qf-start').click();
   await waitForFc(page);

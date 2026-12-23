@@ -13,7 +13,7 @@ test('SITL · обрыв связи при ARM останавливает сеа
   await page.setViewportSize({width:720,height:420});
   await page.goto('/');
   await page.locator('#btn-start').click();
-  await page.locator('#qf-sprint').click();
+  await page.locator('#qf-drift').click();
   await page.locator('[data-drone="void"]').click();
   await expect(page.locator('#qf-controller')).toHaveAttribute('data-state','ready');
   await page.locator('#qf-start').click();
@@ -48,7 +48,7 @@ test('SITL · пауза дольше пяти секунд допустима, 
   await page.setViewportSize({width:720,height:420});
   await page.goto('/');
   await page.locator('#btn-start').click();
-  await page.locator('#qf-sprint').click();
+  await page.locator('#qf-drift').click();
   await page.locator('[data-drone="void"]').click();
   await expect(page.locator('#qf-controller')).toHaveAttribute('data-state','ready');
   await page.locator('#qf-start').click();

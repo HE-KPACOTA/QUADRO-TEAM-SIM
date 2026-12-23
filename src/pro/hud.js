@@ -2,8 +2,9 @@ import { ic } from './icons.js';
 import './hud.css';
 
 const strings = {
-  industrial: ['Промзона', 'Прамзона', 'Industrial park'],
-  savok: ['Савок', 'Савок', 'Savok'],
+  zabroshka: ['Заброшка','Закінуты завод','Abandoned Mill'],
+  drift: ['Дрифт','Дрыфт','Drift'],
+  imported: ['Моя карта','Мая карта','Custom map'],
   luzhniki: ['Лужники', 'Лужнікі', 'Luzhniki'],
   free: ['Свободный полёт', 'Свабодны палёт', 'Free flight'],
   trial: ['На время', 'На час', 'Time trial'],
@@ -121,8 +122,8 @@ export function mountFlightHud({ link, menu, rig, session, canvas }) {
     const timer = link.timer();
     if (changed) {
       locale = language;
-      const place = !mapName ? t('industrial') : mapName === 'Лужники' ? t('luzhniki') :
-        mapName === 'Савок' ? t('savok') : mapName;
+      const place = !mapName ? t('imported') : mapName === 'Лужники' ? t('luzhniki') :
+        mapName === 'Заброшка' ? t('zabroshka') : mapName === 'Дрифт' ? t('drift') : mapName;
       setText(title, place);
       title.title = place;
       for (const [node, key] of [[radio, 'radio'], [pause, 'pause']]) {

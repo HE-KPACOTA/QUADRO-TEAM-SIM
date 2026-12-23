@@ -134,7 +134,8 @@ dialog .title{font-size:clamp(20px,2.1vw,27px)}
 .drone>span{display:flex;align-items:center;justify-content:space-between}
 .drone strong,.confirm strong{display:block;font-size:21px;margin-left:2px;word-break:break-word}
 .drone .icon{color:var(--red)}
-.maps,.pair{grid-template-columns:1fr 1fr}
+.pair{grid-template-columns:1fr 1fr}
+.maps img{aspect-ratio:16/9;object-fit:cover}
 .maps button{padding:7px;gap:6px;text-align:center}
 .maps img,.screen{display:block;width:100%;border-radius:6px}
 .screen{margin-top:16px}

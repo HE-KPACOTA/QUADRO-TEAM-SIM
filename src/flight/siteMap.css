@@ -2,9 +2,9 @@
 .qp-body #qs-map {grid-template-columns:24fr 44fr 28fr}
 .qs-select h2 {margin:0 0 .11em;font:700 clamp(38px,3.3vw,74px)/1.14 Sport,system-ui,sans-serif;text-transform:uppercase;transform:skewX(-9deg)}
 .qs-select h3 {margin:.44em 0 -.3em}
-.qs-select :is(.qs-venues,.qs-classes) {display:flex;gap:.22em;padding:.28em;background:#0d111a;border-radius:.6em}
-.qs-select :is(.qs-venues,.qs-classes) button {flex:1;background:none;border:none;min-height:calc(var(--row)*.9)}
-.qs-select :is(.qs-venues,.qs-classes) button[aria-pressed=true] {background:linear-gradient(112deg,#404a5b,#313b4b)}
+.qs-select .qs-classes {display:flex;gap:.22em;padding:.28em;background:#0d111a;border-radius:.6em}
+.qs-select .qs-classes button {flex:1;background:none;border:none;min-height:calc(var(--row)*.9)}
+.qs-select .qs-classes button[aria-pressed=true] {background:linear-gradient(112deg,#404a5b,#313b4b)}
 .qs-list {display:grid;grid-template-rows:repeat(3,1fr);gap:var(--gap);flex:1;padding:.28em 0}
 .qs-list button {font-size:1.04em;padding:.65em;gap:.75em;background:#ffffff03;border:1px solid #ffffff0c}
 .qs-list i {background:#3a4659;display:grid;place-items:center;min-width:2.1em;height:2.24em;border-radius:.45em;font:700 1em Sport,system-ui,sans-serif}

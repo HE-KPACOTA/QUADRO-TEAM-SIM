@@ -22,7 +22,7 @@ const row=(cells,mine=false)=>`<tr class="${mine?'ev-me':''}">${cells.map(c=>'<t
 const place=n=>n?`<b class="ev-pos ${n<=3?'ev-top':''}">${n}</b>`:'—';
 const sizes=cls.map(mm=>[mm,mm+' мм']);
 const courseLabel=(u,e)=>u.esc(maps[e.map]+' · '+e.courseName);
-const courseOptions=(u,mm)=>all(u.state.courses).filter(c=>c.mm===mm).map(c=>[c.id,maps[c.map]+' · '+c.name]);
+const courseOptions=(u,mm)=>all(u.state.courses).filter(c=>c.map==='luzhniki' && c.mm===mm).map(c=>[c.id,maps[c.map]+' · '+c.name]);
 let eventFilter='all',size=0,mode='all',rankClass=200,reg='stock',group='all',tab='track',preview=false;
 function diagram(c){
  if(!c?.pts)return '';
@@ -54,7 +54,7 @@ function eventsList(u){
  <span>${e.team?'Команды по 3 пилота':'Личный зачёт'} · ${model[e.model]||'Весь класс'} · Заявки ${e.board.length}</span>
  <div class="muted">${stamp(e.start)} — ${stamp(e.end)}</div>
  ${link('events',e.id,state(u,e)==='done'?'Протокол':'Открыть гонку')}</section>`).join('')||'<section class="pane"><h2>Гонок пока нет</h2><p>Создайте заезд для друзей или выберите другой фильтр.</p></section>'}</div>
- <h2 class="ev-heading">Штатные трассы</h2><div class="grid3">${all(u.state.courses).filter(c=>!size||c.mm===size).map(c=>`<button class="ev-tile" data-go="ranks" data-id="${c.id}"><span><small>${maps[c.map]} · ${c.mm} мм</small><b>${u.esc(c.name)}</b></span>${diagram(c)}</button>`).join('')}</div>`;
+ <h2 class="ev-heading">Штатные трассы</h2><div class="grid3">${all(u.state.courses).filter(c=>c.map==='luzhniki' && (!size||c.mm===size)).map(c=>`<button class="ev-tile" data-go="ranks" data-id="${c.id}"><span><small>${maps[c.map]} · ${c.mm} мм</small><b>${u.esc(c.name)}</b></span>${diagram(c)}</button>`).join('')}</div>`;
 }
 const ownCourses=(u,mm)=>all(u.state.projects).filter(p=>p.kind==='track'&&p.visibility==='copy'&&!p.archived&&p.mm===mm&&p.owner===u.state.me?.id);
 function formRace(u,id){
@@ -173,7 +173,7 @@ function cup(u){
 function rankings(u,id,personal){
  const {courses,me,raceRatings:{pilots,period}}=u.state,uid=me?.id;
  if(personal&&!me)return link('login','','Войти','primary');
- const c=courses[id]||all(courses).find(c=>c.mm===rankClass);
+ const c=courses[id]||all(courses).find(c=>c.map==='luzhniki' && c.mm===rankClass);
  const currentTab=personal?'mine':courses[id]?'track':id==='teams'?'teams':tab;
  const track=currentTab==='track',total=currentTab==='total',teams=currentTab==='teams';
  const mm=track?c.mm:rankClass;

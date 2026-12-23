@@ -29,10 +29,13 @@ jobs:
       - run: |
           for f in tools/quadro-*/SHA256SUMS; do sha256sum -c --quiet "$f"; done
           npm run firstvds:pack
+          node desktop-runtime/verify-maps.mjs dist
+          python3 -B desktop-runtime/publish_test.py
           cd artifacts
           sha256sum -c QUADRO-FirstVDS.tar.gz.sha256
           tar -xzf QUADRO-FirstVDS.tar.gz
           cd quadro-firstvds
+          node ../../desktop-runtime/verify-maps.mjs dist
           sha256sum --quiet -c SHA256SUMS
           bash -n server/firstvds/ops.sh
       - name: Test release on disposable Docker network
@@ -63,7 +66,7 @@ jobs:
             artifacts/QUADRO-FirstVDS.tar.gz.sha256
           compression-level: 0
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
 
   pages:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.QUADRO_PUBLIC_ORIGIN != ''

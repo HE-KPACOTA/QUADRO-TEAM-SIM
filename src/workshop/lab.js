@@ -16,7 +16,12 @@ import {makeView} from './view.js'
 import {icon as i} from './icons.js'
 import {miniature} from './miniatures.js'
 import media from './media.json';
-const {shots,venues,views}=media;
+import { atlasPads } from '../atlas/entry.js';
+import { atlasArt } from '../atlas/art.js';
+const {shots,views}=media;
+// Numeric ID 1 belonged to a retired venue. Never reuse it for another map.
+const newMap=(name,id)=>({name,img:atlasArt[id],pads:atlasPads(id).map(p=>({id:p.id,name:p.labels[0]}))});
+const venues={0:media.venues[0],2:newMap('Заброшка','zabroshka'),3:newMap('Дрифт','drift')};
 import {compose,landscape,assertLayout,geometry,videoTitle,titleFor,massTitle,massValue,changeLabel} from './composition.js'
 import {fullPool,preview,side,planDialog} from './picker.js'
 import {makeVault,token,copy} from './vault.js'
@@ -33,13 +38,14 @@ const dirty=()=>!same(content(b),content(source));
 const active=()=>vault.entries.find(a=>a.id===activeKey);
 const current=()=>t?.b||b;
 const classMM=a=>cutClass(a,models[a.id]);
-const races=(a,v)=>venues[v].races.filter(r=>r.mm===classMM(a));
+const starts=(a,v)=>venues[v].pads || venues[v].races.filter(r=>r.mm===classMM(a));
+const defaultStart=v=>venues[v].pads?.[0].id || 'free';
 const className=a=>classMM(a)?'Класс '+classMM(a)+' мм':'Свободный полёт';
 const firstMissing=()=>keys[b.p.indexOf(-1)];
 const stateKey=()=>keys.includes(sel)?'tools':sel;
 function clamp(a){
  prepare(a);sync(a);const r=assertLayout(a);a.layout.batteryZ=Math.max(-r,Math.min(r,a.layout.batteryZ));
- if(a.start.spot!=='free'&&!races(a,a.start.venue).some(z=>z.id===a.start.spot))a.start.spot='free';
+ if(!starts(a,a.start.venue).some(z=>z.id===a.start.spot))a.start.spot=defaultStart(a.start.venue);
  return a
 }
 function keep(){
@@ -227,8 +233,10 @@ function fly(){
  if(!s.ok)return actions.test();
  dialog('Карта и старт',
  '<div class="confirm">'+i('ok',33)+'<div><strong>'+e(titleFor(b))+'</strong><small>'+className(b)+' · '+massValue(s)+' · '+e(videoTitle(s))+(rev?' · Версия '+rev:'')+'</small></div></div>'+
- '<div class="maps">'+venues.map(({name,img},j)=>'<button data-map="'+j+'" aria-pressed="'+(v===j)+'"><img src="'+img+'" alt=""><b>'+name+'</b></button>').join('')+'</div>'+
- '<label>Место старта<select id="spot"><option value="free">Свободный полёт</option>'+races(b,v).map(a=>'<option value="'+e(a.id)+'" '+(a.id===spot?'selected':'')+'>Точка гонки · '+e(a.name)+' · '+a.mm+' мм</option>').join('')+'</select></label>'+
+ '<div class="maps">'+Object.entries(venues).map(([j,{name,img}])=>'<button data-map="'+j+'" aria-pressed="'+(v===+j)+'"><img src="'+img+'" alt=""><b>'+name+'</b></button>').join('')+'</div>'+
+ '<label>Место старта<select id="spot">'+(v===0?'<option value="free">Свободный полёт</option>':'')+
+ starts(b,v).map(a=>'<option value="'+e(a.id)+'" '+(a.id===spot?'selected':'')+'>'+
+ (v===0?'Точка гонки · '+e(a.name)+' · '+a.mm+' мм':'Свободный полёт · '+e(a.name))+'</option>').join('')+'</select></label>'+
  '<p class="note">Выбор сохраняется со сборкой. После перехода проверьте готовность Betaflight SITL и нажмите кнопку старта в ангаре.</p>'+
  '<div class="actions">'+ui('share','Экспорт JSON','file')+ui('close','К конструктору','back')+ui('deploy','К старту','play','primary')+'</div>',true);
  function update(venue,point){
@@ -236,12 +244,12 @@ function fly(){
   const a=active();if(a&&wasClean){a.build.start=copy(b.start);source.start=copy(b.start);vault.store()}
   keep();render()
  }
- all('[data-map]').forEach(x=>x.onclick=()=>{if(+x.dataset.map!==v){update(+x.dataset.map,'free');fly()}});
+ all('[data-map]').forEach(x=>x.onclick=()=>{if(+x.dataset.map!==v){update(+x.dataset.map,defaultStart(+x.dataset.map));fly()}});
  $('#spot').onchange=ev=>update(v,ev.target.value)
 }
 function saved(){
  const rows=vault.entries.map((x,j)=>{
-  const a=x.build,s=stats(a),date=x.time?new Date(x.time).toLocaleDateString('ru'):'Из версии 2',map=venues[a.start.venue],point=map.races.find(z=>z.id===a.start.spot);
+  const a=x.build,s=stats(a),date=x.time?new Date(x.time).toLocaleDateString('ru'):'Из версии 2',map=venues[a.start.venue],point=(map.pads||map.races).find(z=>z.id===a.start.spot);
   return '<div class="garageItem"><button data-open="'+j+'"><img alt="" src="'+(x.image||shots[a.id])+'"><span><b>'+e(titleFor(a))+'</b><small>'+e(models[a.id].name)+' · '+massValue(s)+' · '+e(videoTitle(s))+'</small><small>'+e(s.ok?map.name+' / '+(point?.name||'Свободный полёт'):'Черновик · '+s.num+' из 9')+'</small></span></button><span><b>v'+x.revision+'</b><small>'+date+'</small></span><button data-dl="'+j+'" title="Скачать JSON" aria-label="Скачать JSON">'+i('file',18)+'</button><button data-del="'+j+'" aria-label="Удалить" title="Удалить">'+i('remove',18)+'</button></div>'
  }).join('');
  dialog('Мои сборки','<p>Сборки хранятся на этом устройстве. Переносите их между устройствами через JSON.</p>'+ (rows||'<div class="garageEmpty">'+i('library',32)+'Сохраните первую сборку или загрузите файл из Мастерской Pro.</div>')+

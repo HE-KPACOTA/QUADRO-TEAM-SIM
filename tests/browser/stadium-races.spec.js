@@ -1,12 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { waitForFc } from './waitForFc.js';
-import { courses } from '../../src/savok/courses.js';
 import { arenaCourses } from '../../src/luzhniki/arenaCourses.js';
 import { parkCourses } from '../../src/luzhniki/parkCourses.js';
 
 const venues = [
   {map:'luzhniki', select:'#qf-pad', normal:'field', tracks:[...arenaCourses,...parkCourses]},
-  {map:'savok', select:'#qf-point', normal:'bash', tracks:courses},
 ];
 const models = {75:'moth26',130:'pyro',200:'void',330:'vader'};
 const drone = (page,id) => page.locator('#fleet [data-drone="'+id+'"]').click();
@@ -23,7 +21,7 @@ async function setup(page,width) {
   return errors;
 }
 
-test('Подготовка к полёту · все 24 точки гонок и смена класса', async ({page},info) => {
+test('Подготовка к полёту · все 12 точек гонок и смена класса', async ({page},info) => {
   const errors = await setup(page,1366);
   const start = page.locator('#qf-start');
   for (const {map,select,normal,tracks} of venues) {
@@ -84,7 +82,7 @@ test('Подготовка к полёту · все 24 точки гонок и
 });
 
 for (const {map,select,tracks} of venues) {
-  const track = map==='savok' ? tracks.find(t=>t.id==='factory') : parkCourses.find(t=>t.mm===200);
+  const track = parkCourses.find(t=>t.mm===200);
   test(map+' · SITL у старта «'+track.name+'»', async ({page},info) => {
     test.setTimeout(240000);
     const errors = await setup(page,1100);

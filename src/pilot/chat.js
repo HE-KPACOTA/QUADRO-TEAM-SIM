@@ -184,7 +184,7 @@ function attach(ui,id) {
  const items=links('project',projects,'Мои открытые проекты')+links('event',races,'Открытые гонки')+links('flight',flights,'Вылеты');
  const cards=items?output(ui,id,{action:'card',body:`<label>Вложение<select required name="object">${items}</select></label>
  <small class="muted">Проекты и гонки доступны по ссылке. Из вылета передаётся только краткая сводка.</small>`,label:'Отправить'}):'<p>Откройте доступ к проекту, чтобы отправить ссылку.</p>';
- const courses=vals(s.courses).filter(c=>c.map==='savok'||c.map==='luzhniki');
+ const courses=vals(s.courses).filter(c=>c.map==='luzhniki');
  const duel=teamId(id)||!courses.length?'':output(ui,id,{action:'challenge',body:`<h3>Дуэль · 24 часа</h3>
  <select name="course" aria-label="Трасса для дуэли" required>${courses.map(c=>`<option value="${esc(c.id)}">${c.map==='savok'?'Савок':'Лужники'} · ${esc(c.name)} · ${esc(c.mm)} мм</option>`).join('')}</select>
  <small class="muted">Приватная гонка двух пилотов. После создания каждый подтверждает участие на странице гонки.</small>`,label:'Создать и отправить вызов'});

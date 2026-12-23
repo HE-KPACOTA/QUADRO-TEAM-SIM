@@ -11,7 +11,7 @@ test('Карта с компьютера · смена трассы, повре�
   await page.locator('#btn-start').click();
   await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
   await expect(page.locator('span#qf-fc')).toHaveText('Betaflight SITL');
-  await page.locator('#qf-sprint').click();
+  await load(page,sprint('Учебный спринт'));
   await expect(page.locator('#qf-msg')).toHaveText('Чекпоинтов на трассе · 2');
   await expect(page.locator('#qf-preview')).toBeVisible();
   await page.locator('#qf-race').click();

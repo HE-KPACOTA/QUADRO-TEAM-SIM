@@ -1,4 +1,3 @@
-import { courses } from '../savok/courses.js';
 import { arenaCourses } from '../luzhniki/arenaCourses.js';
 import { parkCourses } from '../luzhniki/parkCourses.js';
 
@@ -9,7 +8,7 @@ const stadium = [...arenaCourses,...parkCourses].map(course => ({
 }));
 export function sitesFor(type) {
   if (type==='luzhniki') return stadium;
-  if (type==='savok') return courses;
+  if (type==='drift' || type==='zabroshka') return [];
   throw new RangeError('Unknown race venue');
 }
 

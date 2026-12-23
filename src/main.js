@@ -3,10 +3,8 @@ import { mountFlightHud } from './pro/hud.js';
 import { controllerText } from './ui/Controller.js';
 import * as THREE from 'three';
 import { config } from './config.js';
-import { World } from './world/World.js';
 import { FlightState } from './betaflight/state.js';
 import { InputManager } from './input/InputManager.js';
-import { configureDrone } from './fleet/specs.js';
 import { keepDrone } from './fleet/catalog.js';
 import { DroneModel } from './drone/DroneModel.js';
 import { CameraRig } from './cameras/CameraRig.js';
@@ -19,11 +17,11 @@ import { Menu } from './ui/Menu.js';
 import { pilotLogger } from './pilot/telemetry.js';
 
 export function startFlight(audio, session = null, droneId, assembly = null) {
-  if (!session) configureDrone(config, droneId, assembly?.spec);
+  if (!session?.world) throw new Error('Choose a map before launch');
   const canvas = document.getElementById('view');
   const scene = new THREE.Scene();
   const rendering = new Rendering(canvas, scene, config);
-  const world = session?.world ?? new World(scene, rendering.renderer, config);
+  const world = session.world;
   const trials = session?.trials;
   let timer = session?.timer ?? null;
   session?.world.attach(scene, rendering.renderer);
@@ -209,7 +207,7 @@ export function startFlight(audio, session = null, droneId, assembly = null) {
     trials?.update();
     model.update(quad, menu.open ? 0 : dt);
     model.group.visible = rig.mode !== 'fpv' || quad.crashed || !!quad.hangar?.powerOff;
-    world.update(now / 1000, quad.pos);
+    world.update(now / 1000, quad.pos, quad.time);
     rig.update(dt, quad);
     rendering.update(now / 1000, quad.speed, rig.mode === 'fpv', quad.hangar);
     audio.update(dt, quad, menu.open);

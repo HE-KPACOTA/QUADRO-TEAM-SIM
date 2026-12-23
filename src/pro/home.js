@@ -1,6 +1,8 @@
 import { mountBars, navigate, say } from './shell.js';
 import { ic } from './icons.js';
 import { art } from './assets.js';
+import { atlasPads } from '../atlas/entry.js';
+import { atlasArt } from '../atlas/art.js';
 import { fleet } from '../fleet/catalog.js';
 import { videoProfile } from '../betaflight/videoProfile.js';
 import { installSearch } from './search.js';
@@ -43,21 +45,20 @@ export function prepareHome(board, cfg, saved) {
   let current=saved(), sites=null;
   function paint() {
     const {id,mm,race,map,site,name,hd} = current;
-    const venue = map==='savok'||map==='luzhniki';
-    const course = venue && sites?.(map).find(s=>s.id===site);
-    const loc = $(map==='savok'?'qf-point':'qf-pad');
-    const spot = loc && [...loc.options].find(opt=>opt.value===site)?.textContent;
-    const main = {luzhniki:'dusk',savok:'bash',stock:'stock',sprint:'sprint'}[map] || 'dusk';
-    const area = ({luzhniki:say('Лужники','Лужнікі','Luzhniki'),savok:say('Савок','Савок','Savok'),
-      stock:say('Промзона','Прамзона','Industrial park'),sprint:say('Спринт','Спрынт','Sprint')})[map];
-    const sky = art[map==='savok'&&spot?site:main] || art[main];
+    const stadium = map==='luzhniki';
+    const course = stadium && sites?.(map).find(s=>s.id===site);
+    const pad = !stadium && atlasPads(map).find(p=>p.id===site);
+    const loc = $('qf-pad');
+    const spot = pad ? say(...pad.labels) : loc && [...loc.options].find(opt=>opt.value===site)?.textContent;
+    const area = ({luzhniki:say('Лужники','Лужнікі','Luzhniki'),
+      zabroshka:say('Заброшка','Закінуты завод','Abandoned Mill'),drift:say('Дрифт','Дрыфт','Drift')})[map];
+    const sky = stadium ? art.dusk : atlasArt[site] || atlasArt[map];
     if(image.getAttribute('src')!==sky) image.src=sky;
     const model = panel.querySelector('.heroShip img');
     model.src=art[id] || art['type-r'];
-    const count = sites && sites('luzhniki').length+sites('savok').length;
+    const count = sites && sites('luzhniki').length;
     const captions = {
-      map:area,place:course?.name || (venue && spot) ||
-        (map==='sprint'?say('Пробная трасса','Пробная траса','Practice track'):say('Старт','Старт','Launch')),
+      map:area,place:course?.name || spot || say('Старт','Старт','Launch'),
       top:race?say('Гонка','Гонка','Time'):say('Свободный','Вольны','Free'),
       sub:race?say('на время','на час','trial'):say('полёт','палёт','flight'),
       name,mm:mm ? mm+say(' мм',' мм',' mm') : say('Учебный','Навучальны','Trainer'),
@@ -65,7 +66,7 @@ export function prepareHome(board, cfg, saved) {
       quick:say('Быстрый старт','Хуткі старт','Quick start'),choose:say('Выбрать карту','Выбраць карту','Choose map'),
       active:say('Активный дрон','Актыўны дрон','Selected drone'),
       tracks:say('Гонки на время','Гонкі на час','Time trials'),
-      tracksSub: (count?count+say(' трассы · ',' трасы · ',' courses · '):'')+say('4 класса','4 класы','4 classes'),
+      tracksSub: (count?count+say(' трасс · ',' трас · ',' courses · '):'')+say('4 класса','4 класы','4 classes'),
       garage:say('Ангар','Ангар','Hangar'),garageSub:fleet.length+say(' дронов · Свои сборки',' дронаў · Свае зборкі',' drones · My builds'),
       lab:say('Мастерская','Майстэрня','Workshop'),labSub:say('Сборка · Пайка · Тесты','Зборка · Пайка · Тэсты','Parts · Soldering · Tests'),
       editor:say('Редактор карт','Рэдактар карт','Map editor'),editorSub:say('Рельеф · Объекты · Гонки','Рэльеф · Аб’екты · Гонкі','Terrain · Objects · Races')

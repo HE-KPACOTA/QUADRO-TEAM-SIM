@@ -17,7 +17,7 @@ export class FlightState {
     this.reset(0, 0, 0, 0);
   }
 
-  get altitude() { return this.pos.y - this.terrain.getHeight(this.pos.x, this.pos.z); }
+  get altitude() { return this.pos.y - this.terrain.getHeight(this.pos.x, this.pos.z, this.pos.y); }
   get speed() { return this.vel.length(); }
   setRace(active) { this.battery.racing = !!active; }
 

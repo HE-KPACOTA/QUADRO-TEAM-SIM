@@ -55,7 +55,6 @@ export function selection(type, value) {
 export const wrongClass = site => local('pick')+' '+size(site.mm)+' · '+compatible(site.mm);
 
 export function locationName(site, text) {
-  if (site.venue!=='luzhniki') return text(site.pad);
   if (site.stadium) return local('arena');
   return local('field')+' '+String(site.fieldNumber).padStart(2,'0');
 }
@@ -133,7 +132,6 @@ export function showSites(modal,type,selected,mm,text,drone,instant,choose) {
   modal.innerHTML=`
     <div class="qp-panel qs-select">
       <h2 id="qs-heading">${local('heading')}</h2>
-      <div class="qs-venues">${['luzhniki','savok'].map(map=>`<button data-venue="${map}" aria-pressed="${type===map}">${text(map)}</button>`).join('')}</div>
       <h3>${local('class')} · ${local('mm')}</h3>
       <div class="qs-classes"></div>
       <div class="qs-list"></div>
@@ -157,16 +155,13 @@ export function showSites(modal,type,selected,mm,text,drone,instant,choose) {
   const cover=result.querySelector('.qs-cover');
   const apply=result.querySelector('button');
   const verdict=result.querySelector('p');
-  for(const button of modal.querySelectorAll('[data-venue]')) {
-    button.onclick=()=>showSites(modal,button.dataset.venue,null,Number(modal.dataset.mm),text,drone,instant,choose);
-  }
   function preview(site) {
     const fit=site.mm===drone.mm;
     modal.dataset.site=site.id;
     for(const button of modal.querySelectorAll('button[data-site]')) {
       button.setAttribute('aria-pressed',String(site.id===button.dataset.site));
     }
-    const scene=type==='savok'?art[site.pad]||art.citygate:site.stadium?art.gate:art.aux;
+    const scene=site.stadium?art.gate:art.aux;
     cover.style.backgroundImage='linear-gradient(transparent 25%,#0a1119ed),url("'+scene+'")';
     cover.querySelector('small').textContent=locationName(site,text);
     cover.querySelector('b').textContent=site.name;

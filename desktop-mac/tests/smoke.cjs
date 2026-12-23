@@ -134,10 +134,10 @@ async function verify(profile, real) {
     const click = id => js('document.getElementById(' + JSON.stringify(id) + ').click()');
     await click('qm-done');
     await click('btn-start');
-    await until(() => js('!!document.getElementById("qf-sprint")'), 'дрон Sprint');
-    await click('qf-sprint');
+    await until(() => js('!!document.getElementById("qf-drift")'), 'карта Дрифт');
+    await click('qf-drift');
     await until(() => js('document.getElementById("qf-start")?.disabled === false'), 'выбор карты', 25000);
-    await click('qf-free');
+    assert.equal(await js('document.getElementById("qf-free").getAttribute("aria-pressed")'), 'true');
     await click('qf-start');
     await until(() => js('window.__sim?.quad?.time > 0'), 'свободный полёт', 45000);
     assert.equal(await js('document.getElementById("qm-exit").getClientRects().length'), 0);

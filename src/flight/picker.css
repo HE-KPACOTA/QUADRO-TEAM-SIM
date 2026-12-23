@@ -67,7 +67,6 @@
 .qf-over #qf-open {border-color:var(--hot)}
 .qf-launch {gap:calc(var(--gap)*1.4)}
 #qf-card {position:relative; isolation:isolate; overflow:hidden; background:#141a22; border-radius:.8em;flex:1;min-height:8.5em}
-#qf-card[data-stock=true]{background:url('../pro/media/scene-stock.webp') center/cover}
 #qf-card :where(canvas,img) {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}
 #qf-card canvas {object-fit:contain;background:#101b28}
 #qf-card div {position:absolute;bottom:0;width:100%;padding:11% 1.4em 1.2em;background:linear-gradient(transparent,#070911e8)}
@@ -80,7 +79,7 @@
   transform:skew(-22deg);margin-right:.95em;
 }
 #qf-card.has-spot #qf-source {display:none}
-#qf-city,#qf-stadium {display:flex;flex-direction:column;gap:var(--gap)}
+#qf-atlas,#qf-stadium {display:flex;flex-direction:column;gap:var(--gap)}
 .qf-launch label {font-size:.79em}
 .qf-race-count {order:1;padding:0 1em}
 .qf-race-count span {flex:1}
@@ -119,7 +118,7 @@
 }
 @media(max-width:815px){
   .qp-body :is(.qf-columns,#qs-map){display:flex;flex-direction:column;height:auto}
-  .qp-body .qf-picks {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .qp-body .qf-picks {grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
   .qf-picks img {max-height:65px}
   .qp-body .qf-picks small {font-size:.83em}
   .qp-body #qf-card{min-height:clamp(140px,45vw,320px)}

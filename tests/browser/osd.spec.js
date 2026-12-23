@@ -80,8 +80,8 @@ test('OSD · живой экран прошивки, телеметрия, вз�
   await page.reload();
   await page.locator('#btn-start').click();
   await page.locator('[data-drone="void"]').click();
-  await page.locator('#qf-sprint').click();
-  await expect(page.locator('#qf-sprint')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#qf-drift').click();
+  await expect(page.locator('#qf-drift')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
   await expect(page.locator('#qf-start')).toBeEnabled();
   await page.locator('#qf-start').click();

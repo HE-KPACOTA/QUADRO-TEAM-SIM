@@ -1,12 +1,12 @@
 import { writeFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
-import { pads } from '../../src/savok/plan.js';
+import { driftPads } from '../../src/atlas/driftPads.js';
 import { waitForFc } from './waitForFc.js';
 
-test('VADER · аналоговая мастерская, Хуторский мост, PAL и взлёт на Betaflight SITL', async ({page}, info) => {
+test('VADER · аналоговая мастерская, Шпилька, PAL и взлёт на Betaflight SITL', async ({page}, info) => {
   test.setTimeout(280_000);
   const title = 'VAIDER · Analog';
-  const bridge = pads.find(p => p.id === 'north');
+  const pad = driftPads.find(p => p.id === 'tire');
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   const click = selector => page.locator(selector).click();
@@ -76,8 +76,8 @@ test('VADER · аналоговая мастерская, Хуторский м�
   await page.selectOption('#fleet-builds', key);
   await expect(page.locator('#fleet-name')).toHaveText(title);
   await expect(specs).toContainText('PAL');
-  await click('#qf-savok');
-  await page.selectOption('#qf-point', bridge.id);
+  await click('#qf-drift');
+  await page.selectOption('#qf-point', pad.id);
   await expect(page.locator('#qf-controller')).toHaveAttribute('data-state','update');
   await expect(page.locator('#qf-status')).toContainText('Устаревший мост SITL');
   await expect(page.locator('#qf-start')).toBeDisabled();
@@ -105,7 +105,7 @@ test('VADER · аналоговая мастерская, Хуторский м�
       drone:quad.spec.id, hd:quad.spec.hd, key:quad.spec.buildKey,
       pair:quad.spec.workshop?.p.slice(5,7), cells:quad.fc.batteryCellVoltages.length};
   });
-  expect(actual).toEqual({map:'Савок', x:bridge.x, z:bridge.z, race:false,
+  expect(actual).toEqual({map:'Дрифт', x:pad.x, z:pad.z, race:false,
     drone:'vader', hd:false, key, pair:[1,1], cells:6});
   expect(acknowledged).toMatchObject({buildKey:key, hd:false, cols:30, rows:16, cells:6, capacityMah:2300});
   const screen = page.locator('#bf-osd');
@@ -113,7 +113,7 @@ test('VADER · аналоговая мастерская, Хуторский м�
   await expect(screen).toHaveAttribute('data-video','analog');
   await expect(screen).toHaveAttribute('data-grid','30x16');
   await page.waitForFunction(() => window.palGlyphs.size >= 3, null, {timeout:15_000});
-  await page.screenshot({path:info.outputPath('vader-analog-bridge.png')});
+  await page.screenshot({path:info.outputPath('vader-analog-drift.png')});
   await page.keyboard.press('KeyP');
   await page.waitForFunction(() => {
     const q = window.__sim.quad;

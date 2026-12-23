@@ -1,3 +1,4 @@
+import { sprint } from '../../map-editor/src/model.js';
 import { test, expect } from '@playwright/test';
 import { waitForFc } from './waitForFc.js';
 import { generate, obj } from '../../map-editor/src/model.js';
@@ -122,9 +123,11 @@ test('Спринт · расстояние и сторона входа счит
     };
   });
   await page.goto('/');
-  for (const id of ['btn-start','qf-sprint','qf-race']) {
-    await page.locator('#'+id).click();
-  }
+  await page.locator('#btn-start').click();
+  await page.locator('#qf-file').setInputFiles({
+    name:'sprint.quadro.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify(sprint('Спринт'))),
+  });
+  await page.locator('#qf-race').click();
   await expect(page.locator('#qf-controller')).toHaveAttribute('data-state','ready');
   await page.locator('#qf-start').click();
   await waitForFc(page);

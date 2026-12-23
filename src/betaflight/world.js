@@ -43,7 +43,7 @@ export function encodeWorld(world, { x, z, ground = 0, yaw = 0 }, reuse = false)
       grid = { n, size, heights };
     }
   } else if (terrain?.getHeight) {
-    floor = terrain.getHeight(x, z);
+    floor = terrain.physicsFloor ?? terrain.getHeight(x, z);
   }
   const pad = {spawn:[x,ground,z,yaw], groundOffset:Math.max(0,ground-floor)};
   return reuse ? pad : {...pad, boxes, grid};

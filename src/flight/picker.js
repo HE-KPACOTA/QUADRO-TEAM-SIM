@@ -9,7 +9,8 @@ import { addControllerPicker } from '../betaflight/choice.js';
 import { installGarage } from '../fleet/garage.js';
 import { t } from '../i18n/index.js';
 import { stadiumChoice } from '../luzhniki/entry.js';
-import { savokChoice } from '../savok/entry.js';
+import { atlasChoice, atlasPads } from '../atlas/entry.js';
+import { atlasArt } from '../atlas/art.js';
 
 const copy = {
   prep:['Старт','Старт','Launch'],
@@ -23,16 +24,22 @@ const copy = {
   upload:['Загрузить карту','Загрузіць карту','Load a map'],
   max:['до 3 МБ','да 3 МБ','up to 3 MB'],
   browse:['Все классы','Усе класы','All classes'],
-  day:['День','Дзень','Day'],
   dusk:['Вечер','Вечар','Dusk'],
   courses:['трасс','трас','courses'],
-  demo:['Пробная трасса','Пробная траса','Practice track'],
   title: ['Подготовка к полёту', 'Падрыхтоўка да палёту', 'Flight setup'],
   back: ['Назад', 'Назад', 'Back'],
   home: ['Главное меню', 'Галоўнае меню', 'Main menu'],
   map: ['Карта', 'Карта', 'Map'],
-  stock: ['Промзона', 'Прамзона', 'Industrial park'],
-  savok: ['Савок','Савок','Savok'],
+  zabroshka: ['Заброшка','Закінуты завод','Abandoned Mill'],
+  drift: ['Дрифт','Дрыфт','Drift'],
+  freestyle: ['Фристайл','Фрыстайл','Freestyle'],
+  chase: ['Съёмка тандема','Здымка тандэма','Tandem chase'],
+  millHint: ['Свободный полёт. Пролетите сквозь галерею, спуститесь в насосную и выйдите по рампе.',
+    'Свабодны палёт. Праляціце праз галерэю, спусціцеся ў помпавую станцыю і вылеціце па рампе.',
+    'Free flight. Fly through the gallery, dive into the pump room and exit up the ramp.'],
+  driftHint: ['Свободный полёт. Машины идут по кругу. Следуйте за парой или встретьте её на выходе из поворота.',
+    'Свабодны палёт. Машыны едуць па коле. Сачыце за парай або сустрэньце яе на выхадзе з павароту.',
+    'Free flight. The cars loop around the circuit. Follow the pair or catch them on the corner exit.'],
   luzhniki: ['Лужники', 'Лужнікі', 'Luzhniki'],
   venue: ['Москва · Вечер', 'Масква · Вечар', 'Moscow · Dusk'],
   field: ['Штрафная', 'Штрафная', 'Penalty area'],
@@ -47,18 +54,7 @@ const copy = {
     'Press Space after loading to accept the invitation. After the countdown, lower throttle and arm with P or CH5.'],
   invite: ['По приглашению у ворот · пробел', 'Па запрашэнні каля варот · прабел', 'Press Space at the gates to join'],
   list: ['Точки гонок', 'Пункты гонак', 'Race starts'],
-  city: ['Савёловский район · Москва','Савёлаўскі раён · Масква','Savyolovsky District · Moscow'],
   point: ['Место старта','Месца старту','Launch site'],
-  bash: ['Башиловская, 7','Башылаўская, 7','7 Bashilovskaya'],
-  court: ['Двор у дома № 9','Двор каля дома № 9','Courtyard · No. 9'],
-  pisc: ['Писцовая, 7А','Пісцовая, 7А','7A Pistsovaya'],
-  oval: ['Стадион','Стадыён','Stadium'],
-  school: ['Вятская, 29', 'Вяцкая, 29', '29 Vyatskaya'],
-  market: ['Бутырский рынок', 'Бутырскі рынак', 'Butyrsky Market'],
-  bebel: ['2-я Бебеля', '2-я Бебеля', '2nd Bebelya St.'],
-  lane: ['4-й Вятский переулок', '4-ы Вяцкі завулак', '4th Vyatsky Lane'],
-  north: ['Хуторские · мост', 'Хутарскія · мост', 'Khutorskaya · bridge'],
-  sprint: ['Спринт', 'Спрынт', 'Sprint'],
   custom: ['Выбрать карту с компьютера', 'Выбраць карту з камп’ютара', 'Choose a map from your computer'],
   drop: ['Или перетащите сюда файл .quadro.json', 'Або перацягніце сюды файл .quadro.json', 'Or drop a .quadro.json file here'],
   mode: ['Режим полёта', 'Рэжым палёту', 'Flight mode'],
@@ -72,9 +68,6 @@ const copy = {
     'На нулі ўключыцца таймер. Праляціце стартавыя вароты, потым кіруйцеся стрэлкамі.',
     'Timing starts at zero. Fly through the start gate, then follow the arrows.'],
   only: ['Эта карта только для свободного полёта.', 'Гэта карта толькі для свабоднага палёту.', 'This map is for free flight only.'],
-  nearby: ['Выбор места старта — только для свободного полёта. G — найти трассу, пробел у ворот — начать гонку.',
-    'Выбар месца старту — толькі для свабоднага палёту. G — знайсці трасу, прабел каля варот — пачаць гонку.',
-    'Launch in free flight. G locates a course. Press Space near the gates to race.'],
   trainer: ['Учебная модель без гоночного класса. Для гонок выберите другой дрон.',
     'Вучэбная мадэль без гоначнага класа. Для гонак выберы іншы дрон.',
     'This trainer has no racing class. Choose another drone to race.'],
@@ -88,8 +81,14 @@ const copy = {
   edge: ['Переместите площадку дальше от края карты.', 'Перасуньце пляцоўку далей ад краю карты.', 'Move the pad away from the map edge.'],
   models: ['Не удалось открыть карту. Проверьте файлы моделей трассы.', 'Не ўдалося адкрыць карту. Праверце файлы мадэляў трасы.', 'Could not open this map. Check the course model files.'],
 };
-const text = key => copy[key][{ru:0,be:1,en:2}[document.documentElement.lang] ?? 0];
-const choices=['luzhniki','savok','stock','sprint'];
+const language = () => ({ru:0,be:1,en:2}[document.documentElement.lang] ?? 0);
+const text = key => copy[key][language()];
+const choices=['luzhniki','zabroshka','drift'];
+const isAtlas = map => map==='zabroshka' || map==='drift';
+function validPad(map,site) {
+  const pads=atlasPads(map);
+  return pads.find(p=>p.id===site) || pads[0];
+}
 const savedSetup='quadro.pro.flight.v1';
 export function confirmedFlight(){
   let value={}, key='';
@@ -98,10 +97,11 @@ export function confirmedFlight(){
     value=JSON.parse(localStorage.getItem(savedSetup))||{};
   } catch { /* Local storage may be disabled. */ }
   const map=choices.includes(value.map)?value.map:'luzhniki';
-  const site=typeof value.site==='string' && value.site ? value.site : map==='luzhniki'?'field':map==='savok'?'bash':'';
+  const previous=map===value.map && typeof value.site==='string' ? value.site : '';
+  const site=isAtlas(map) ? validPad(map,previous).id : previous || 'field';
   const preset=savedDrone(), id=preset.id;
   const custom=key && value.key===key && value.id===id;
-  return {map,site,race:!!value.race,id,key,
+  return {map,site,race:map==='luzhniki' && !!previous && !!value.race,id,key,
     name:custom && typeof value.name==='string'?value.name:preset.name,
     mm:custom && Number.isFinite(value.mm)?value.mm:preset.mm,
     hd:custom && typeof value.hd==='boolean'?value.hd:videoProfile(id).hd};
@@ -118,8 +118,8 @@ export function installPicker(cfg, launch) {
     <div class="qf-columns">
       <section class="qf-map qp-panel">
         <h3>01　/　<span data-qf="map"></span></h3>
-        <div class="qf-picks">${choices.map((key,i)=>`<button id="qf-${key}"><img alt="" src="${art[key==='luzhniki'?'dusk':key]}">
-          <span><b data-qf="${key}"></b><small data-qf="${['dusk','day','free','demo'][i]}"></small></span>${ic('checkCircle')}</button>`).join('')}</div>
+        <div class="qf-picks">${choices.map((key,i)=>`<button id="qf-${key}"><img alt="" src="${key==='luzhniki'?art.dusk:atlasArt[key]}">
+          <span><b data-qf="${key}"></b><small data-qf="${['dusk','freestyle','chase'][i]}"></small></span>${ic('checkCircle')}</button>`).join('')}</div>
         <input type="file" id="qf-file" hidden accept=".json,application/json">
         <button id="qf-open">${ic('upload')}<span><b data-qf="upload"></b><small>.quadro.json · <span data-qf="max"></span></small></span></button>
         <button data-qp-go="editor">${ic('map')}<span data-qf="editor"></span></button>
@@ -131,20 +131,9 @@ export function installPicker(cfg, launch) {
           <canvas width="840" height="400" id="qf-preview" aria-hidden="true" hidden></canvas>
           <div><small id="qf-source"></small><b id="qf-name"></b><b id="qf-spot" hidden></b></div>
         </div>
-        <div id="qf-city" hidden>
+        <div id="qf-atlas" hidden>
           <label for="qf-point" data-qf="point"></label>
-          <button type="button" class="qf-race-count" aria-controls="qs-map"></button>
-          <select id="qf-point">
-            <option value="bash" data-qf="bash"></option>
-            <option value="court" data-qf="court"></option>
-            <option value="pisc" data-qf="pisc"></option>
-            <option value="oval" data-qf="oval"></option>
-            <option value="school" data-qf="school"></option>
-            <option value="market" data-qf="market"></option>
-            <option value="bebel" data-qf="bebel"></option>
-            <option value="lane" data-qf="lane"></option>
-            <option value="north" data-qf="north"></option>
-          </select>
+          <select id="qf-point"></select>
         </div>
         <div id="qf-stadium" hidden>
           <label for="qf-pad" data-qf="point"></label>
@@ -183,36 +172,30 @@ export function installPicker(cfg, launch) {
     paint();
     if (!start) return;
     show('prep');
-    const type=start.venue===1?'savok':'luzhniki';
-    await select(type);
-    if (choice.type!==type || pending || fault || !root.open) return;
-    const pad=$(type==='savok'?'point':'pad');
-    const value=start.spot==='free' ? (type==='savok'?'bash':'field') : 'race:'+start.spot;
-    if ([...pad.options].some(o=>o.value===value)) {
-      pad.value=value;setSite();paint();
-    } else {
-      fault='invalid';paint();
+    if (start.venue===2 || start.venue===3) {
+      await select(start.venue===2?'zabroshka':'drift', null, {site:start.spot});
+      return;
     }
-  },()=>({map:choice.type,site:choice.type==='savok'?$('point').value:choice.type==='luzhniki'?$('pad').value:'',race,file:choice.file,tab:current}));
+    const site = start.venue===0 && start.spot!=='free' ? 'race:'+start.spot : 'field';
+    await select('luzhniki', null, {site});
+  },()=>({map:choice.type,site:isAtlas(choice.type)?$('point').value:choice.type==='luzhniki'?$('pad').value:'',race,file:choice.file,tab:current}));
   const opticsButton=$('camera').closest('button');
   opticsButton.onclick=()=>garage.spec()?.hangar?.optics?garage.workshop('h8-optics'):navigate('prefs-flight');
   let courses;
   function showCounts() {
     if(!courses)return;
-    for(const map of ['savok','luzhniki']){
-      const node=$(map).querySelector('small');
-      node.textContent=text(node.dataset.qf)+' · '+courses(map).length+' '+text('courses');
-    }
+    const node=$('luzhniki').querySelector('small');
+    node.textContent=text(node.dataset.qf)+' · '+courses('luzhniki').length+' '+text('courses');
   }
   import('./raceSites.js').then(m=>{courses=m.sitesFor;showCounts();}).catch(()=>{});
   const opener = document.getElementById('btn-start');
   opener.setAttribute('aria-controls', root.id);
   opener.setAttribute('aria-haspopup','dialog');
 
-  let choice = {type:'stock'}, ticket = 0, pending = false, fault = '';
+  let choice = {type:'luzhniki'}, ticket = 0, pending = true, fault = '';
   let race = false, racing;
   function siteOptions(type) {
-    const select = $(type==='savok'?'point':'pad');
+    const select = $('pad');
     racing.fillSites(select,type);
     const count = select.querySelectorAll('option[value^="race:"]').length;
     const button = select.parentElement.querySelector('.qf-race-count');
@@ -222,12 +205,17 @@ export function installPicker(cfg, launch) {
       tracks({map:type},true);
     };
   }
+  function setAtlasPad(type, site) {
+    const field = $('point');
+    const pad = validPad(type,site);
+    field.replaceChildren(...atlasPads(type).map(p=>new Option(p.labels[language()],p.id)));
+    field.value = pad.id;
+    choice.doc = atlasChoice(type, pad.id);
+  }
   function setSite() {
-    const city = choice.type==='savok';
-    const value = $(city?'point':'pad').value;
+    const value = $('pad').value;
     const site = racing.selection(choice.type, value);
-    const make = city ? savokChoice : stadiumChoice;
-    choice.doc = make(site?.pad ?? value);
+    choice.doc = stadiumChoice(site?.pad ?? value);
     choice.site = site;
   }
   const mismatch = () => choice.site && choice.site.mm!==garage.spec().mm;
@@ -247,7 +235,7 @@ export function installPicker(cfg, launch) {
     const spec = garage.spec();
     const allowed = valid && course?.fits(spec.radius);
     if (!allowed) race = false;
-    for (const id of ['sprint','stock','savok','luzhniki','free','race']) {
+    for (const id of [...choices,'free','race']) {
       const selected = id==='free' ? !race : id==='race' ? race : id===type;
       $(id).setAttribute('aria-pressed',String(selected && valid));
     }
@@ -258,26 +246,25 @@ export function installPicker(cfg, launch) {
     $('start').querySelector('span').textContent = text(race?'go':'begin');
     $('name').textContent = pending ? t('loading') : fault ? text('error') : type==='file' ? doc.name : text(type);
     $('source').textContent = filename || (valid ? text('source') : '');
-    $('card').dataset.stock = String(type==='stock' && valid);
-    const city = type==='savok' && valid;
+    const atlas = isAtlas(type) && valid;
     const stadium = type==='luzhniki' && valid;
-    $('race').querySelector('small').textContent = text((city || stadium) && spec.mm ? 'invite' : 'route');
-    $('modes').hidden=city||stadium;
-    $('spot').hidden=!(city||stadium)||!!site;
-    if(!$('spot').hidden)$('spot').textContent=text(doc.point);
+    $('race').querySelector('small').textContent = text(stadium && spec.mm ? 'invite' : 'route');
+    $('modes').hidden=atlas||stadium;
+    $('spot').hidden=!(atlas||stadium)||!!site;
+    if(!$('spot').hidden)$('spot').textContent=atlas?$('point').selectedOptions[0].textContent:text(doc.point);
     $('card').classList.toggle('has-spot',!$('spot').hidden);
-    $('city').hidden = !city;
+    $('atlas').hidden = !atlas;
     $('stadium').hidden = !stadium;
-    $('city-image').hidden = !(city || stadium) || !!site;
-    $('preview').hidden = !valid || !doc || ((city || stadium) && !site);
+    $('city-image').hidden = !(atlas || stadium) || !!site;
+    $('preview').hidden = !valid || !doc || ((atlas || stadium) && !site);
     $('card').classList.toggle('qf-course',!!site && valid);
     if (site && valid) {
       $('name').textContent = site.name;
       $('source').textContent = text(type)+' · '+racing.locationName(site,text);
       racing.drawSite($('preview'),site);
-    } else if (city || stadium) {
-      $('source').textContent = text(city ? 'city' : 'venue');
-      $('city-image').src = art[(stadium?'lu-':'')+doc.point] || choice.images[doc.point];
+    } else if (atlas || stadium) {
+      $('source').textContent = text(atlas ? 'free' : 'venue');
+      $('city-image').src = atlas ? atlasArt[doc.point] || atlasArt[type] : art['lu-'+doc.point] || choice.images[doc.point];
     }
     const warning=document.getElementById('fleet-warning');
     warning.hidden=!mismatch();
@@ -285,27 +272,37 @@ export function installPicker(cfg, launch) {
     $('msg').classList.toggle('qf-error',!!fault || !!mismatch());
     $('msg').textContent = pending ? t('loading') : fault ? text(fault) :
       mismatch() ? racing.wrongClass(site) : site ? text('atGate') :
-      (stadium || city) && !spec.mm ? text('trainer') :
-      stadium ? text('over') : city ? text('nearby') : !allowed ? text('only') :
+      stadium && !spec.mm ? text('trainer') :
+      stadium ? text('over') : atlas ? text(type==='drift'?'driftHint':'millHint') : !allowed ? text('only') :
       race ? text('clock') : text('ready')+' · '+doc.race.points.length;
   }
   async function select(type,file,initial) {
+    if (!choices.includes(type) && type!=='file') {
+      type='luzhniki';
+      initial={site:'field'};
+    }
     const mine = ++ticket;
     choice = {type,file,filename:file?.name};
-    fault = ''; pending = type!=='stock'; race = false;
+    fault = ''; pending = true; race = false;
     if (file?.size>3000000) { fault='size'; pending=false; }
     paint();
     if (!pending) return;
     try {
-      if (type==='luzhniki' || type==='savok') {
+      if (isAtlas(type)) {
+        setAtlasPad(type,initial?.site);
+        pending=false;
+        paint();
+        return;
+      }
+      if (type==='luzhniki') {
         const [menu,{images}] = await Promise.all([
           import('./raceMenu.js'),
-          type==='luzhniki' ? import('../luzhniki/posters.js') : import('../savok/posters.js'),
+          import('../luzhniki/posters.js'),
         ]);
         if (mine!==ticket) return;
         racing = menu;
         siteOptions(type);
-        const pad=$(type==='savok'?'point':'pad');
+        const pad=$('pad');
         if(initial?.site){
           const val=[...pad.options].find(o=>o.value===initial.site||o.value==='race:'+initial.site)?.value;
           if(!val)throw Error('Unknown race site');
@@ -319,7 +316,7 @@ export function installPicker(cfg, launch) {
       }
       const [{readChoice,drawPlan},raw] = await Promise.all([import('./plan.js'),file?.text()]);
       if (mine!==ticket) return;
-      const selection = readChoice(type, raw, garage.spec().radius, text('sprint'));
+      const selection = readChoice(type, raw, garage.spec().radius);
       drawPlan($('preview'), selection);
       Object.assign(choice,selection);
       race=!!initial?.race;
@@ -345,8 +342,8 @@ export function installPicker(cfg, launch) {
     if (file) { show('prep'); select('file',file); }
   };
   $('point').onchange = () => {
-    if (choice.type!=='savok' || pending || fault) return;
-    setSite();
+    if (!isAtlas(choice.type) || pending || fault) return;
+    choice.doc=atlasChoice(choice.type, $('point').value);
     paint();
   };
   $('pad').onchange = () => {
@@ -354,7 +351,7 @@ export function installPicker(cfg, launch) {
     setSite();
     paint();
   };
-  for (const id of ['stock','sprint','savok','luzhniki']) $(id).onclick = () => select(id);
+  for (const id of choices) $(id).onclick = () => select(id);
   for (const id of ['free','race']) $(id).onclick = () => { race=id==='race'; paint(); };
   function back(){
     if(garage.collapseViewer())return;
@@ -389,26 +386,26 @@ export function installPicker(cfg, launch) {
   };
   function tracks(extra={},instant=false){
     show('tracks',true);
-    const type=['savok','luzhniki'].includes(extra.map)?extra.map:choice.type==='savok'?'savok':'luzhniki';
+    const type='luzhniki';
     racing.showSites(chart,type,extra.site || (choice.type===type&&!extra.mm?choice.site?.id:null),
       Number(extra.mm)||garage.spec().mm, text, garage.detail(), instant, async (map,id,compatible)=>{
         show('prep');
         if(map!==choice.type||fault||!choice.images)await select(map,null,{site:id});
         else{
-          const pad=$(map==='savok'?'point':'pad');
+          const pad=$('pad');
           pad.value='race:'+id;
           pad.dispatchEvent(new Event('change',{bubbles:true}));
         }
         if(!root.open || current!=='prep')return;
         if(!compatible&&!instant)show('garage',true);
-        else $(map==='savok'?'point':'pad').focus({preventScroll:true});
+        else $('pad').focus({preventScroll:true});
       });
   }
   root.onclose = () => {
     if (root.open) return;
     ++route;fc.cancel();
     root.classList.remove('qf-over');
-    if (pending) select('stock');
+    if (pending) ++ticket;
   };
   $('start').onclick = async () => {
     if (!root.open || pending || fault || mismatch() || fc.blocked() || garage.blocked()) return;
@@ -434,6 +431,7 @@ export function installPicker(cfg, launch) {
     root.querySelectorAll('[data-qf]').forEach(n => n.textContent = text(n.dataset.qf));
     showCounts();
     if (racing && choice.images) siteOptions(choice.type);
+    if (isAtlas(choice.type) && choice.doc) setAtlasPad(choice.type,choice.doc.point);
     if(racing && current==='tracks')tracks({...chart.dataset},chart.dataset.instant==='true');
     $('home').textContent = '← '+text('home');
     paint();
@@ -459,8 +457,11 @@ export function installPicker(cfg, launch) {
     let loading;
     if(extra.file)loading=select('file',extra.file,extra);
     else if(fresh || (tab!=='tracks' && (extra.map||extra.site||extra.race!==undefined))){
-      const map=choices.includes(extra.map)?extra.map:fresh?saved.map:choice.type;
-      if(choices.includes(map))loading=select(map,null,(extra.map||extra.site)?extra:{...saved,...extra});
+      if (extra.map && !choices.includes(extra.map)) loading=select('luzhniki',null,{site:'field'});
+      else {
+        const map=extra.map || (fresh?saved.map:choice.type);
+        if(choices.includes(map))loading=select(map,null,(extra.map||extra.site)?extra:{...saved,...extra});
+      }
     }
     const selection=ticket;
     await Promise.all([ready,loading]);

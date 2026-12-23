@@ -48,12 +48,12 @@ export function normalized(t){
  if(num(L.batteryZ,-50,50))b.layout.batteryZ=L.batteryZ;
  if(num(L.tilt,0,60))b.layout.tilt=L.tilt;
  if([0,90,180,270].includes(L.fcYaw))b.layout.fcYaw=L.fcYaw;
- if(t.start&&[0,1].includes(t.start.venue)&&typeof t.start.spot==='string')b.start={venue:t.start.venue,spot:t.start.spot.slice(0,40)};
+ if(t.start&&[0,2,3].includes(t.start.venue)&&typeof t.start.spot==='string')b.start={venue:t.start.venue,spot:t.start.spot.slice(0,40)};
  b.harness=validLoom(t.harness);sync(b);
  return b;
 }
 export function prepare(b){
- b.layout??={batteryZ:0,tilt:0,fcYaw:0};b.prints??=[];b.start??={venue:0,spot:'free'};return b
+ b.layout??={batteryZ:0,tilt:0,fcYaw:0};b.prints??=[];if(![0,2,3].includes(b.start?.venue))b.start={venue:0,spot:'free'};return b
 }
 export function download(filename,text,mime){
  const a=document.createElement('a'),url=URL.createObjectURL(new Blob([text],{type:mime||'text/plain'}));a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);

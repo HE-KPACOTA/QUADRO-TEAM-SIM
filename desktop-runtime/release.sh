@@ -19,7 +19,7 @@ for candidate in quadro origin; do
   if is_quadro "$candidate"; then remote="$candidate"; break; fi
 done
 [[ -n "$remote" ]] || die 'Не найден единственный адрес отправки HE-KPACOTA/QUADRO-TEAM-SIM в quadro или origin.'
-[[ $# == 1 && "$1" == publish ]] || die 'Используйте bash desktop-runtime/release.sh publish'
+[[ $# == 1 && ( "$1" == publish || "$1" == stage ) ]] || die 'Используйте bash desktop-runtime/release.sh stage|publish'
 export GH_HOST=github.com GH_PROMPT_DISABLED=1
 gh auth status --hostname github.com >/dev/null
 [[ "$(gh api user --jq .login)" == HE-KPACOTA ]] || die 'Активный аккаунт gh отличается от HE-KPACOTA.'
@@ -35,14 +35,15 @@ tag_head(){
   git ls-remote "$remote" "refs/tags/$tag" "refs/tags/$tag^{}" | awk '/\^\{\}$/ {p=$1;next} {a=$1} END{print p?p:a}'
 }
 wait_for_run(){
-  local name="$1" id='' count=0
+  local name="$1" branch="$2" id='' count=0
   until [[ -n "$id" ]]; do
     count=$((count+1))
     [[ $count -le 55 ]] || die "Запуск $name не найден. Проверьте Actions и повторите publish."
-    id=$(gh run list -R "$repo" --workflow "$name" --event push --commit "$sha" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+    id=$(gh run list -R "$repo" --workflow "$name" --event push --commit "$sha" --limit 20 --json databaseId,headBranch --jq "map(select(.headBranch==\"$branch\"))[0].databaseId // empty")
     if [[ -z "$id" ]]; then sleep 5; fi
   done
   printf 'https://github.com/%s/actions/runs/%s\n' "$repo" "$id"
+  run_id=$id
   gh run watch "$id" -R "$repo" --interval 15 --exit-status || die "Проверьте gh run view $id -R $repo --log-failed. Не передвигайте тег."
 }
 active=$(main_head)
@@ -56,7 +57,8 @@ if [[ "$active" != "$sha" ]]; then
   git -c push.followTags=false push "$remote" "$sha:refs/heads/main"
 fi
 [[ "$(main_head)" == "$sha" ]] || die 'Проверка отправленного коммита не пройдена.'
-wait_for_run deploy.yml
+wait_for_run deploy.yml main
+ubuntu_id=$run_id
 [[ "$(main_head)" == "$sha" ]] || die 'После CI изменился main, выпуск остановлен.'
 if [[ -z "$(tag_head)" ]]; then
   if ! git show-ref --verify --quiet "refs/tags/$tag"; then
@@ -65,20 +67,6 @@ if [[ -z "$(tag_head)" ]]; then
   git -c push.followTags=false push "$remote" "refs/tags/$tag:refs/tags/$tag"
 fi
 [[ "$(tag_head)" == "$sha" ]] || die 'Проверка тега не пройдена.'
-wait_for_run desktop.yml
-[[ "$(gh release view -R "$repo" "$tag" --json isDraft --jq .isDraft)" == false ]] || die 'Релиз остался в черновиках.'
-[[ "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" == "$tag" ]] || die 'Проверьте latest в Releases.'
-directory=$(mktemp -d "${TMPDIR:-/tmp}/QUADRO-download.XXXXXXXX")
-trap 'rm -rf -- "$directory"' EXIT
-(
-  cd "$directory"
-  gh release download "$tag" -R "$repo" --pattern 'SHA256SUMS' --pattern 'QUADRO-SIM-*'
-  for binary in QUADRO-SIM-arm64.dmg QUADRO-SIM-Setup-x64.exe; do
-    test -s "$binary"
-    digest=$(shasum -a 256 "$binary")
-    grep -Fx "$digest" SHA256SUMS
-    [[ "$digest" == "$(cat "$binary.sha256")" ]] || die "Ошибка SHA-256 $binary"
-  done
-)
-gh release view "$tag" -R "$repo" --json url --jq .url
-printf 'Проверены оба файла в GitHub Releases. Коммит %s\n' "$sha"
+wait_for_run desktop.yml "$tag"
+[[ "$(tag_head)" == "$sha" && "$(main_head)" == "$sha" ]] || die 'Ветка или тег изменились.'
+exec python3 -B desktop-runtime/publish.py "$sha" "$tag" "$ubuntu_id" "$1"
