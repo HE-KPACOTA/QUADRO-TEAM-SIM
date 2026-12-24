@@ -8,7 +8,15 @@
 |---|---|
 | [![Двор завода](docs/desktop/atlas/mill.jpg)](docs/desktop/atlas/mill.jpg) | [![Тандем на автодроме](docs/desktop/atlas/drift.jpg)](docs/desktop/atlas/drift.jpg) |
 
-**Версия 1.2.0 · Фристайл и дрифт.** [Описание обновления](docs/desktop/RELEASE.md) · [Все выпуски](https://github.com/HE-KPACOTA/QUADRO-TEAM-SIM/releases). Ссылки ниже ведут на последний опубликованный комплект для обеих платформ.
+**Версия 1.3.0 · Betaflight в Ангаре PRO.** [Описание обновления](docs/desktop/RELEASE.md) · [Все выпуски](https://github.com/HE-KPACOTA/QUADRO-TEAM-SIM/releases). Ссылки ниже ведут на последний опубликованный комплект для обеих платформ.
+
+## Настройка перед полётом
+
+В клиенте Mac или Windows выберите дрон в ангаре и откройте **Ангар PRO → Betaflight**. Запустите стенд и откройте Betaflight App на этом компьютере. Сохраните параметры в приложении Betaflight, отключитесь и проверьте, что контроллер прочитал изменения после перезапуска. [Пошаговое подключение и восстановление](docs/desktop/BENCH.md).
+
+| Подключение дрона | Проверка после перезапуска |
+|---|---|
+| [![Стенд](docs/desktop/bench/link.jpg)](docs/desktop/bench/link.jpg) | [![Изменения](docs/desktop/bench/verified.jpg)](docs/desktop/bench/verified.jpg) |
 
 <a id="download"></a>
 
@@ -58,7 +66,7 @@
 | [Мастерская](docs/desktop/OPTIONS.md#lab) | Комплектующие, собственные детали, версии сборки, разводка проводов, пайка, проверка совместимости и экспорт списков CSV. |
 | [Ангар PRO](docs/desktop/OPTIONS.md#hangar) | Детали карбоновой рамы, стойки, 3D-печать STL, примерка обвеса, крепления камеры, антенн и LED, диагностика и обслуживание. |
 | [FPV и связь](docs/desktop/OPTIONS.md#lens) | Оптика TrueLens, угол камеры, аналоговый PAL и HDZero, OSD, параметры видеолинии и радиоканала. |
-| [Управление](docs/desktop/OPTIONS.md#input) | Каналы и калибровка пульта, клавиатура, локальный Betaflight Configurator, PID, Rates, OSD, пауза. |
+| [Управление](docs/desktop/OPTIONS.md#input) | Каналы и калибровка пульта, клавиатура, стенд Betaflight, PID, Rates, фильтры, OSD, пауза. |
 | [Редакторы](docs/desktop/OPTIONS.md#maps) | Карты, объекты, ворота и контрольные точки, проверка маршрута, импорт и экспорт проекта. |
 | [Профиль пилота](docs/desktop/OPTIONS.md#pilot) | Вход по почте, пилоты, сообщения, команды и форма, соревнования, журнал полётов, статистика и рейтинги. |
 | [Настройки](docs/desktop/OPTIONS.md#settings) | Язык интерфейса, звук, заставка, изображение, управление и поиск по меню. |

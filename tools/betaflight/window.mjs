@@ -54,12 +54,13 @@ async function fly(page, url) {
   page.setDefaultTimeout(30000);
   // Observe the real socket. A slow compositor can skip the short fc === null
   // interval on reset, but it cannot skip the new load and ready generation.
-  let load = 0, boot = 0, losses = 0;
+  let load = 0, boot = 0, losses = 0, configSent = false;
   page.on('websocket', socket => {
     if (!socket.url().endsWith('/__quadro_bf/flight')) return;
     socket.on('framesent', ({ payload }) => {
       const packet = JSON.parse(payload);
       if (packet.type === 'load') load = packet.gen;
+      if (packet.type === 'config') configSent = true;
     });
     socket.on('framereceived', ({ payload }) => {
       const packet = JSON.parse(payload);
@@ -90,6 +91,20 @@ async function fly(page, url) {
   await page.goto(url);
   await page.click('#btn-start');
   await page.click('[data-drone="void"]');
+  await page.click('#fleet-hangar-pro');
+  const hangar = page.frameLocator('#quadro-h8 iframe');
+  await hangar.locator('[data-gr="dest:betaflight"]:visible').first().click();
+  await hangar.locator('#bf-stand[data-state=bench] [data-bf=start]').click();
+  const link = hangar.locator('#bf-stand[data-state=link] input[readonly]');
+  await checkMsp(await link.inputValue({timeout:75000}));
+  await hangar.locator('#bf-stand[data-state=review] [data-bf=verify]').click();
+  await hangar.locator('#bf-stand[data-state=verified]').waitFor({timeout:75000});
+  assert.equal(load,0,'Настройка платы запустила полёт');
+  await page.click('#quadro-h8 .h-apply');
+  await page.locator('#quadro-h8').waitFor({state:'detached'});
+  await page.waitForFunction(() => document.querySelector('#fleet-builds').value === 'h8-void');
+  console.log('✓ Ангар PRO · MSP_FC_VARIANT = BTFL через WebSocket · проверка EEPROM');
+
   if (stadium && !(await page.locator('#qf-luzhniki').count())) {
     throw new Error('В этой версии нет карты «Лужники». Для «Дрифта» запустите npm run bf:window.');
   }
@@ -151,17 +166,15 @@ async function fly(page, url) {
   assert.ok(Math.abs(await height() - start) < .02, 'R не вернул дрон на старт');
   console.log('✓ R · повторный запуск с площадки');
   await key('KeyB');
-  const address = await page.waitForFunction(() =>
-    document.querySelector('#bf-status')?.textContent.match(/ws:\/\/127\.0\.0\.1:\d{1,5}/)?.[0]);
-  await checkMsp(await address.jsonValue());
-  await key('KeyB');
   await page.waitForFunction(() => !document.querySelector('#bf-status').textContent.includes('ws://'));
   await ready();
   const resumed = await time();
   await page.waitForFunction(t => window.__sim.quad.time > t+.1 && window.__sim.quad.fc.radio.linkUp,
     resumed, { polling:100 });
   assert.deepEqual(errors, [], 'Ошибки страницы: ' + errors.join(', '));
-  console.log('✓ B · MSP_FC_VARIANT = BTFL через WebSocket · возврат к полёту');
+  assert.equal(configSent,false,'Отправлен устаревший запрос настройки во время полёта');
+  assert.equal((await (await fetch(url+'__quadro_bf/status')).json()).benchUrl,null);
+  console.log('✓ B · стенд недоступен в полёте, связь и время сохранены');
 }
 
 async function main() {

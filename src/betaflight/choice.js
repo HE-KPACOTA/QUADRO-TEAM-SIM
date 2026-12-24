@@ -18,9 +18,9 @@ const words = {
     'Outdated SITL bridge. Restart the updated game server and check again.'],
   desk:['SITL доступен. Для запуска нужна исправная сборка.', 'SITL даступны. Для запуску патрэбна спраўная зборка.', 'SITL online. A valid build is required to fly.'],
   retry:['Повторить проверку','Паўтарыць праверку','Check again'],
-  ready:['Готов к полёту. P или CH5 — ARM · M или CH6 — Acro / Angle · B — настройка PID в Betaflight Configurator.',
-    'Гатовы да палёту. P ці CH5 — ARM · M ці CH6 — Acro / Angle · B — налады PID у Betaflight Configurator.',
-    'Ready. P or CH5 to arm · M or CH6 for Acro / Angle · B for PID tuning in Betaflight Configurator.'],
+  ready:['Готов к полёту. P или CH5 — ARM · M или CH6 — Acro / Angle.',
+    'Гатовы да палёту. P ці CH5 — ARM · M ці CH6 — Acro / Angle.',
+    'Ready. P or CH5 to arm · M or CH6 for Acro / Angle.'],
 };
 
 if (desktopApp && !hosted) Object.assign(words, {

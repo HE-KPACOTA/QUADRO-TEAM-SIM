@@ -138,15 +138,17 @@ test('WS requires the exact local origin even without optional Fetch Metadata',a
   const dir = build(t);
   const url = await address();
   const origin = new URL(url).origin;
-  const path = '/__quadro_bf/flight';
   const headers = {origin,connection:'Upgrade',upgrade:'websocket'};
   t.after(await listen(url,dir,({httpServer}) => {
     httpServer.on('upgrade',(_req,socket) => socket.end('HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n'));
   }));
-  assert.equal(await raw(url,path,headers),204);
-  assert.equal(await raw(url,path,{...headers,'sec-fetch-site':'same-origin'}),204);
-  for (const other of [{origin:'https://example.invalid'},{origin:''},{'sec-fetch-site':'cross-site'}]) {
-    await assert.rejects(raw(url,path,{...headers,...other}),{code:'ECONNRESET'});
+  for (const path of ['/__quadro_bf/flight','/__quadro_bf/bench']) {
+    assert.equal(await raw(url,path,headers),204);
+    assert.equal(await raw(url,path,{...headers,'sec-fetch-site':'same-origin'}),204);
+    for (const other of [{origin:'https://example.invalid'},{origin:''},{'sec-fetch-site':'cross-site'}]) {
+      await assert.rejects(raw(url,path,{...headers,...other}),{code:'ECONNRESET'});
+    }
+    await assert.rejects(raw(url,path+'?q',headers),{code:'ECONNRESET'});
   }
-  await assert.rejects(raw(url,path+'?q',headers),{code:'ECONNRESET'});
+  await assert.rejects(raw(url,'/__quadro_bf/bench/',headers),{code:'ECONNRESET'});
 });

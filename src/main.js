@@ -55,7 +55,7 @@ export function startFlight(audio, session = null, droneId, assembly = null) {
     feedbackTimer = setTimeout(() => { box.hidden = true; }, 2200);
   }
   function trainingAction(action) {
-    if (!link.ready || link.config) return;
+    if (!link.ready) return;
     if (action === 'restart' && !quad.hangar?.grounded) {
       checkpoint = null;
       resetDrone();
@@ -70,7 +70,7 @@ export function startFlight(audio, session = null, droneId, assembly = null) {
   }
   function resetDrone() {
     if (quad.hangar?.grounded) return;
-    if (link.gen && (!link.ready || link.config)) return;
+    if (link.gen && !link.ready) return;
     const { x, z, ground = spawnGroundY, yaw } = trials?.active?.spawn || checkpoint || session?.world.spawn || config.spawn;
     pilotBook.reset();
     quad.reset(x, z, ground, yaw);
@@ -106,7 +106,7 @@ export function startFlight(audio, session = null, droneId, assembly = null) {
     // Listen before the keyboard stick handler on window. Never steal the
     // space bar from a menu, form control, intro, or a suspended tab.
     document.addEventListener('keydown', event => {
-      if (!link.ready || link.config) return;
+      if (!link.ready) return;
       if (event.repeat || event.defaultPrevented || event.isComposing ||
           event.metaKey || event.ctrlKey || event.altKey || event.shiftKey ||
           menu.open || document.hidden || document.querySelector('dialog[open], #start-overlay:not(.hidden)') ||
@@ -143,7 +143,7 @@ export function startFlight(audio, session = null, droneId, assembly = null) {
     hiddenTimer = setTimeout(() => {
       hiddenTimer = null;
       if (!document.hidden) return;
-      if (!link.config && !menu.open) menu.show();
+      if (!menu.open) menu.show();
       link.pauseNow();
     }, 200);
   });
@@ -158,7 +158,7 @@ export function startFlight(audio, session = null, droneId, assembly = null) {
     const dt = Math.min(seconds, 0.1);
     last = menu.open ? null : now;
 
-    input.update(dt, menu.open || !link.ready || !!link.config || link.restarting > quad.time, timer?.counting);
+    input.update(dt, menu.open || !link.ready || link.restarting > quad.time, timer?.counting);
     link.update(input, menu.open || document.hidden);
     dispatchLog.sample();
     if (quad.hangar?.grounded && !serviceNotified) {
@@ -214,7 +214,7 @@ export function startFlight(audio, session = null, droneId, assembly = null) {
 
     rendering.render();
     link.osd.update({state:link.state, fpv:rig.mode === 'fpv', paused:menu.open, canvas});
-    session?.draw?.(canvas, rig.active, quad.pos, quad, menu.open || !link.ready || !!link.config);
+    session?.draw?.(canvas, rig.active, quad.pos, quad, menu.open || !link.ready);
     showFlightHud();
   }
 

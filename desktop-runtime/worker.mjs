@@ -9,6 +9,7 @@ import { serveAssets } from './static.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const remote = 'https://sim.quadro.team';
 const ipv4 = '127.0.0.1';
+const channels = new Set(['/__quadro_bf/flight','/__quadro_bf/bench']);
 
 export function target(url) {
   const parsed = new URL(url);
@@ -61,7 +62,7 @@ export async function listen(url, dir, attach) {
         // A WebSocket upgrade must match the exact Origin. Chromium and
         // standalone clients may omit Fetch Metadata on this handshake.
         const site = req.headers['sec-fetch-site'];
-        if (!active || req.url !== '/__quadro_bf/flight' || req.headers.origin !== origin ||
+        if (!active || !channels.has(req.url) || req.headers.origin !== origin ||
             (site !== undefined && site !== 'same-origin') || !local(req,false,hostname) ||
             !accepted.emit('upgrade',req,socket,head)) socket.destroy();
       });

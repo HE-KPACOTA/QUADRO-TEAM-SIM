@@ -5,6 +5,9 @@ const origin = 'http://127.0.0.1:4173';
 process.env.FPV_QA_TIME ??= new Date().toISOString().replaceAll(':', '-');
 const run = 'qa-artifacts/run-' + process.env.FPV_QA_TIME.replace(/[^0-9TZ.-]/g, '_');
 const executablePath = process.env.FPV_CHROMIUM_PATH;
+// Same CSS viewport and flight checks as the main UI suite. On CPU-only
+// hosts use the smaller backing buffer also used in bf:window.
+const software = process.env.QUADRO_QA_SOFTWARE === '1';
 
 export default defineConfig({
   testDir: './tests/browser',
@@ -22,11 +25,12 @@ export default defineConfig({
   use: {
     storageState: { cookies: [], origins: [{ origin, localStorage: [{ name: 'quadro.intro.enabled.v1', value: '0' }] }] }, // QUADRO-AUDIO
     browserName: 'chromium',
-    launchOptions: executablePath ? { executablePath } : {},
+    launchOptions: { ...(executablePath ? { executablePath } : {}),
+      ...(software ? { args:['--enable-unsafe-swiftshader'] } : {}) },
     headless: true,
     baseURL: origin,
     viewport: { width: 1280, height: 800 },
-    deviceScaleFactor: 1,
+    deviceScaleFactor: software ? .375 : 1,
     screenshot: 'only-on-failure',
     actionTimeout: 20_000,
     navigationTimeout: 60_000,

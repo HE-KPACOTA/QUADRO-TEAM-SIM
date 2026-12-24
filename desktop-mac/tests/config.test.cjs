@@ -77,3 +77,40 @@ test('Комплект иконки включает 16–1024 пикселей'
   }
   assert.deepEqual([...sizes], [16,32,64,128,256,512,1024]);
 });
+
+test('Ангар PRO · только активный локальный стенд, системный Betaflight App и точное копирование', async () => {
+  const { benchAction } = require('../app/bench.cjs');
+  const origin='http://127.0.0.1:5187';
+  const address='ws://127.0.0.1:57801';
+  const calls=[];
+  const opts={
+    origin, address, action:'open', source:()=>origin+'/quadro-hangar-v8.html',
+    open:uri=>calls.push(uri), copy:value=>calls.push(value),
+    request:async(url, init)=>{
+      assert.equal(url,origin+'/__quadro_bf/status');
+      assert.equal(init.redirect,'error');
+      assert.equal(init.cache,'no-store');
+      return Response.json({ready:true,benchProtocol:1,benchUrl:address});
+    },
+  };
+  assert.ok(await benchAction(opts));
+  assert.ok(await benchAction({...opts,action:'copy'}));
+  assert.deepEqual(calls, ['https://app.betaflight.com/?connect=ws%3A%2F%2F127.0.0.1%3A57801',address]);
+  for (const bad of [null,12,'https://app.betaflight.com/','ws://localhost:57801','ws://127.0.0.1:80',
+    'ws://127.0.0.1:1023','ws://127.0.0.1:65536','ws://127.0.0.1:01234',address+'/path',address+'?x',
+    address+'\n',address+'#port',address+'@example.com:5678']) {
+    let count=0;
+    assert.equal(await benchAction({...opts,address:bad,request:()=>count++}),false);
+    assert.equal(count,0);
+  }
+  let checks=0;
+  for (const change of [{action:'shell'}, {origin:'https://example.com',source:()=> 'https://example.com/quadro-hangar-v8.html'},
+    {source:()=>origin+'/'}, {source:()=>origin+'/map-editor/index.html'},
+    {source:()=>checks++?null:opts.source()}, {address:'ws://127.0.0.1:57802'},
+    {request:()=>Response.json({ready:true,benchUrl:address})},
+    {request:()=>Response.json({ready:false,benchProtocol:1,benchUrl:address})},
+    {request:()=>Promise.reject(Error('offline'))}, {open:()=>Promise.reject(Error('blocked'))}]) {
+    assert.equal(await benchAction({...opts,...change}),false);
+  }
+  assert.equal(calls.length,2);
+});

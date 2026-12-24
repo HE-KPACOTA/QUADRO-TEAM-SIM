@@ -11,7 +11,7 @@ from unittest.mock import patch
 import publish as pub
 
 SHA = 'a' * 40
-TAG = 'desktop-v1.2.0'
+TAG = 'desktop-v1.3.0'
 RUN = '2255'
 
 

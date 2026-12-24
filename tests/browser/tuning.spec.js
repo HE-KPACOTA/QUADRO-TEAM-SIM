@@ -27,7 +27,8 @@ test('PID · старые локальные банки не подменяют 
     await page.locator('#fleet [data-drone="' + id + '"]').click();
     await ready(page);
     await expect(page.locator('#qf-fc')).toHaveText('Betaflight SITL');
-    await expect(page.locator('#qf-status')).toContainText('Betaflight Configurator');
+    await expect(page.locator('#qf-status')).toContainText(/CH5.*CH6.*Acro/);
+    await expect(page.locator('#qf-status')).not.toContainText(/Configurator|\bB\b/);
     await expect(page.locator('select#qf-fc, #qt-open, #qt-dialog')).toHaveCount(0);
     await expect(page.locator('#qf-race')).toHaveAttribute('aria-pressed', 'true');
   }
@@ -76,7 +77,7 @@ test('SITL · проверка сервера при запуске ловит �
   await expect(page.locator('[data-drone="void"]')).toHaveAttribute('aria-pressed','true');
 });
 
-test('SITL · готовность и PID доступны на трёх языках при ширине 370 пикселей', async ({ page }) => {
+test('SITL · перед полётом доступны команды ARM и режима на трёх языках при ширине 370 пикселей', async ({ page }) => {
   await page.setViewportSize({ width:370, height:720 });
   await page.goto('/');
   for (const [lang, word] of [['ru','Готов к полёту'], ['be','Гатовы да палёту'], ['en','Ready']]) {
@@ -86,15 +87,23 @@ test('SITL · готовность и PID доступны на трёх язы�
     await page.locator('#btn-start').click();
     await ready(page);
     await expect(page.locator('#qf-status')).toContainText(word);
-    await expect(page.locator('#qf-status')).toContainText(/B .*PID .*Betaflight Configurator/);
+    await expect(page.locator('#qf-status')).toContainText(/CH5.*CH6.*Acro/);
+    await expect(page.locator('#qf-status')).not.toContainText(/Configurator|\bB\b/);
     expect(await page.locator('#qf-dialog').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await page.locator('#qf-start').click({ trial:true });
     await page.locator('#qf-back').click();
   }
 });
 
-test('SITL · B открывает Configurator, пауза блокирует клавиши и сохраняет состояние FC', async ({ page }) => {
+test('SITL · B не вызывает настройку в полёте, пауза блокирует клавиши и сохраняет состояние FC', async ({ page }) => {
   test.setTimeout(190_000);
+  const attempts = [];
+  page.on('websocket', socket => {
+    if (socket.url().endsWith('/__quadro_bf/bench')) attempts.push('bench');
+    if (socket.url().endsWith('/__quadro_bf/flight')) socket.on('framesent', ({payload}) => {
+      if (JSON.parse(payload).type === 'config') attempts.push('config');
+    });
+  });
   await page.setViewportSize({ width:760, height:480 });
   await page.addInitScript(() => localStorage.setItem('fpvsim.settings.v1',
     JSON.stringify({ quality:'low', mode:'acro', audio:false })));
@@ -114,9 +123,8 @@ test('SITL · B открывает Configurator, пауза блокирует �
   const initial = await read();
   expect(initial).toMatchObject({ mode:'acro', armed:false, camera:'fpv' });
   await page.keyboard.press('KeyB');
-  await expect(banner).toContainText(/ws:\/\/127\.0\.0\.1:\d+/);
-  await page.keyboard.press('KeyB');
-  await expect(banner).not.toContainText('ws://');
+  await expect(banner).toContainText(/CH5/);
+  await expect(banner).not.toContainText(/ws:\/\/|tcp:\/\/|Configurator/);
   await waitForFc(page);
   await expect.poll(async () => (await read()).time).toBeGreaterThan(initial.time);
   await page.keyboard.press('Escape');
@@ -138,7 +146,8 @@ test('SITL · B открывает Configurator, пауза блокирует �
   for (const key of ['KeyB','KeyP','KeyM','KeyC']) await page.keyboard.press(key);
   await page.waitForTimeout(500);
   expect(await read()).toEqual(frozen);
-  await expect(banner).not.toContainText('ws://');
+  await expect(banner).not.toContainText(/ws:\/\/|tcp:\/\/|Configurator/);
+  expect(attempts).toEqual([]);
   await page.locator('#btn-resume').click();
   await expect.poll(async () => (await read()).time).toBeGreaterThan(frozen.time);
   expect(await read()).toMatchObject({ reset:initial.reset, mode:'acro', armed:false, camera:'fpv' });

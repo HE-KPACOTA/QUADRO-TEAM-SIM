@@ -8,7 +8,7 @@ import { workshopProtocol } from '../../src/betaflight/workshopProfile.js';
 import { workshopLoad } from './workshop-load.mjs';
 import { ArmWindow } from './arm-window.mjs';
 import { controls, local, neutral } from './contract.mjs';
-import { openConfigurator } from './msp.mjs';
+import { serveBench } from './bench.mjs';
 import { assertInstalled } from './paths.mjs';
 
 const base = '/__quadro_bf/';
@@ -31,7 +31,7 @@ export function attach(server) {
   const http = server.httpServer;
   if (!http) return;
   const wss = flightSockets();
-  let owner = null;
+  let owner = null, benchUrl = null;
   server.middlewares.use((req,res,next) => {
     if (!req.url?.startsWith(base)) return next();
     const reply = (code,type,bytes) => {
@@ -42,7 +42,7 @@ export function attach(server) {
     try {
       const paths = assertInstalled();
       if (req.url === base+'status') return reply(200,'application/json',JSON.stringify({
-        ready:true, busy:!!owner,
+        ready:true, busy:!!owner, benchProtocol:1, benchUrl,
         workshopProtocol:typeof Engine.prototype.loadWorkshop === 'function' ? workshopProtocol : null,
       }));
       if (req.url === base+'font.png') {
@@ -54,13 +54,15 @@ export function attach(server) {
     reply(404,'text/plain','Not found');
   });
   const upgrade = (req,socket,head) => {
-    if (req.url !== base+'flight') return;
+    const bench = req.url === base+'bench';
+    if (!bench && req.url !== base+'flight') return;
     if (!local(req,true) || owner) return socket.destroy();
     let paths;
     try { paths = assertInstalled(); } catch { return socket.destroy(); }
     wss.handleUpgrade(req,socket,head, ws => {
       owner = ws;
-      serve(ws,paths).catch(e => console.error('[SITL]',e)).finally(() => { owner = null; });
+      const session = bench ? serveBench(ws, paths, url => { benchUrl = url; }) : serve(ws, paths);
+      session.catch(e => console.error('[SITL]',e)).finally(() => { owner = benchUrl = null; });
     });
   };
   http.on('upgrade',upgrade);
@@ -149,8 +151,8 @@ function startMspW(gen, port) {
 export async function serve(ws,paths,{hosted=false}={}) {
   const engine = new Engine(paths);
   const armWindow = new ArmWindow();
-  let gen = 0, ready = false, paused = true, loss = false, idle = 0;
-  let closed = false, lastInput = Date.now(), msp, port, motors = false, requireLow = true;
+  let gen = 0, ready = false, paused = true, loss = false;
+  let closed = false, lastInput = Date.now(), motors = false, requireLow = true;
   let lastCtl = 0, lastStateLog = 0;
   const connected = Date.now();
   let phaseSince = connected, frameWindow = connected, frames = 0, loadWindow = connected, loads = 0, queued = 0;
@@ -206,7 +208,7 @@ export async function serve(ws,paths,{hosted=false}={}) {
       }
       // Enforce the original 1.2 s window before browser backpressure can
       // delay delivery. The independent 1.5 s input watchdog remains active.
-      if (!paused && !loss && !msp && !requireLow && value.running) {
+      if (!paused && !loss && !requireLow && value.running) {
         const denied = armWindow.observe(value.timeS, motors);
         if (denied !== null) {
           requireLow = true;
@@ -233,7 +235,7 @@ export async function serve(ws,paths,{hosted=false}={}) {
   let seen = Date.now(), geometry, activeBuild, pendingDamage;
   ws.on('pong', () => { seen = Date.now(); });
   const heartbeat = setInterval(() => {
-    if (!ready || (!msp && !paused) || ws.readyState !== 1) return;
+    if (!ready || !paused || ws.readyState !== 1) return;
     if (Date.now() - seen > 90000) return ws.terminate();
     if (Date.now() - seen > 10000) ws.ping();
   }, 15000);
@@ -247,7 +249,7 @@ export async function serve(ws,paths,{hosted=false}={}) {
       }
     }
     if (!gen && Date.now()-lastInput > 120000) return stop(new Error('Map upload timeout'));
-    if (!ready || msp || paused) return;
+    if (!ready || paused) return;
     if (Date.now()-lastInput > 1500 && !loss) {
       dbg({k:'watchdogLost', gen, idle:Date.now()-lastInput});
       radio(true);
@@ -298,8 +300,6 @@ export async function serve(ws,paths,{hosted=false}={}) {
         paused = requireLow = true;
         loss = motors = false;
         armWindow.reset();
-        msp?.close();
-        msp = null;
         enqueue(async () => {
           const loadT0 = Date.now();
           dbg({k:'loadStart', gen});
@@ -309,14 +309,13 @@ export async function serve(ws,paths,{hosted=false}={}) {
             ? await engine.loadWorkshop(selected, world)
             : await engine.load(selected.id, world, true);
           if (closed) return;
-          port = boot.port;
           engine.listen(receive,stop);
           seen = lastInput = phaseSince = Date.now();
           ready = true;
           dbg({k:'loadDone', gen, ms:Date.now()-loadT0, port:boot.port});
           lastStateLog = 0;
           if (!hosted && process.env.QUADRO_BF_DEBUG) startMspW(gen, boot.port);
-          const info = hosted ? {state:boot.state, hz:boot.hz, profile:boot.profile} : boot;
+          const info = {state:boot.state, hz:boot.hz, profile:boot.profile};
           send('ready',{...info, bridgeConfirmsArm:true, workshopProtocol});
         });
         return;
@@ -331,7 +330,6 @@ export async function serve(ws,paths,{hosted=false}={}) {
           act:loss ? 'skip' : (requireLow ? 'neutral' : 'sample'),
           drain:!!(engine.pilot && !engine.pilot.destroyed && engine.pilot.writableNeedDrain)});
         lastCtl = ctlNow;
-        if (msp) return;
         radio(p.loss === true);
         if (!loss) {
           const high = sample.aux[0] > 0;
@@ -361,26 +359,6 @@ export async function serve(ws,paths,{hosted=false}={}) {
             if (paused && ready && sequence === gen && !final.running) send('state', final);
           });
         }
-      } else if (!hosted && p.type === 'config' && !idle) {
-        idle = 1;
-        enqueue(async () => {
-          if (p.open && !msp && !motors && !loss && !paused) {
-            engine.sticks(neutral());
-            requireLow = true;
-            armWindow.reset();
-            msp = await openConfigurator(port);
-          } else if (!p.open && msp) {
-            // Configuration is disarmed. Hand the clock back to the next
-            // real stick sample, even if the compositor is late after MSP.
-            await engine.call('pause');
-            paused = requireLow = true;
-            msp.close();
-            msp = null;
-            lastInput = Date.now();
-          }
-          idle = 0;
-          send('config',msp ? {url:msp.url, tcp:'tcp://127.0.0.1:'+port} : null);
-        });
       }
     } catch (e) { stop(e); }
   });
@@ -389,6 +367,5 @@ export async function serve(ws,paths,{hosted=false}={}) {
   clearInterval(heartbeat);
   engine.cancel();
   await pending;
-  msp?.close();
   await engine.close();
 }

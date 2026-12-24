@@ -26,6 +26,9 @@ test('Ангар PRO · MOTH26 → объектив → выбор → наст�
   await ui.locator('button#save:visible').click();
   await page.click('#quadro-h8 .h-apply');
   await expect(page.locator('#fleet-builds')).toHaveValue('h8-moth26');
+  // The headless software renderer can spend seconds on a single frame
+  // on this map. Use the same flight viewport as the foundation smoke test.
+  if(process.env.QUADRO_QA_SOFTWARE==='1')await page.setViewportSize({width:760,height:480});
   await page.click('#qf-start');
   await waitForFc(page);
   const state=await page.evaluate(()=>{
@@ -34,8 +37,11 @@ test('Ангар PRO · MOTH26 → объектив → выбор → наст�
   });
   expect(state).toMatchObject({id:'moth26',hd:true,lens:{id:'moth',tilt:31},rotors:4});
   await expect(page.locator('#bf-osd')).toHaveAttribute('data-grid','53x20');
+  // Let the radio recover from loading the scene before sending the one arm edge.
+  const startTime=await page.evaluate(()=>window.__sim.quad.time);
+  await page.waitForFunction(t=>{const q=window.__sim.quad;return q.time>t+2 && q.fc?.radio?.linkUp && q.fc.running;},startTime,{timeout:30000,polling:50});
   await page.keyboard.press('KeyP');
-  await page.waitForFunction(()=>window.__sim.quad.armed&&window.__sim.quad.fc.motorCmd.every(m=>m>0),null,{timeout:30000});
+  await page.waitForFunction(()=>window.__sim.quad.armed&&window.__sim.quad.fc.motorCmd.every(m=>m>0),null,{timeout:30000,polling:50});
   await page.keyboard.down('KeyW');
   try{await page.waitForFunction(()=>window.__sim.quad.altitude>.3&&window.__sim.quad.hangar.seconds>0,null,{timeout:30000});}
   finally{await page.keyboard.up('KeyW');}

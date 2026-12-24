@@ -18,6 +18,7 @@ function destination(i, item) {
     extra.mm = [75,130,200,330][i%4];
   }
   if (i===23) { tab = 'lab'; extra.section = 'saved'; }
+  if (i===26) { tab = 'lab'; extra.section = 'betaflight'; }
   if (item.target==='lab') {
     extra.section = ({28:'base',29:'blank',31:'fpv',32:'info',45:'layout',49:'led',
       50:'extras',58:'ports',64:'compare',65:'history',66:'tools',69:'map'})[i]

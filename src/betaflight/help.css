@@ -33,3 +33,5 @@ dialog#bf-osd-help li {padding-left:.5em;margin:1.2em 0}
 dialog#bf-osd-help li::marker {color:#ff435a;font-weight:700}
 dialog#bf-osd-help button {font:700 16px UI,system-ui;background:#ec142f}
 dialog#bf-osd-help button:hover {filter:brightness(1.13)}
+/* Settings are shared with pause. A bench may only be entered before flight. */
+body:has(#menu[open]) #qm-dialog :is(#qe-open,#pref-help) {display:none}

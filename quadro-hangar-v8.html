@@ -9583,11 +9583,11 @@ function closeJob(job,sn){
  part=job.k;tab=0;worktab='map'
 }
 function sameBuild(b,c){return JSON.stringify([b.cutFrame,b.id,b.p,b.real,b.trim,b.led,b.extras,b.layout,b.ports,b.harness,b.prices,b.prints,b.custom,b.start,b.name])===JSON.stringify([c.cutFrame,c.id,c.p,c.real,c.trim,c.led,c.extras,c.layout,c.ports,c.harness,c.prices,c.prints,c.custom,c.start,c.name])}
-async function edit(section='frame',job=null){
+async function edit(section='frame',job=null,contact=null){
  if(pending)return;
  if(s.workOrder)job=s.workOrder;
  pending=true;
- const snapshot=copy(s.b),first=A.stats.circuit.issues[0];let opt={build:copy(s.b),key:s.wkey||'',section};
+ const snapshot=copy(s.b),first=contact||A.stats.circuit.issues[0];let opt={build:copy(s.b),key:s.wkey||'',section};
  if(job){opt.onChange=syncRepair;opt.section='solder';opt.group=job.group;opt.wire=job.wire;opt.repair=s.repair||true;s.workOrder=job;save()}
  else if(section==='solder'&&first){opt.group=first.group;opt.wire=first.id}
  opt.onExit=(sn,info)=>{
@@ -9619,6 +9619,7 @@ async function edit(section='frame',job=null){
      }
     }
     if(info.start)tab=1
+    else if(contact){tab=0;worktab='map';part=keys.includes('wire')?'wire':keys[0]}
    }
    render()
   }catch(err){console.error(err);toast('Не удалось вернуть сборку. Откройте сохранённую версию.')}
@@ -9837,7 +9838,7 @@ function checkName(k){
  return ({motor:'Выбег и биение',esc:'Отклик каналов',prop:'Геометрия лопастей',frame:'Геометрия рамы',bat:'Банки и разъём',bec:'Питание по ветвям',wire:'Контакт под вибрацией',vtx:'Видеотракт',imu:'Сигнал без движения',fc:'Порты и ресурсы',fw:'Совместимость образа',lens:'Тестовая сетка',rx:'Команды и телеметрия',rc:'Каналы стиков',cam:'Изображение и крепление',gps:'Данные навигации',aux:'Проверка периферии'})[kind(k)]
 }
 
-const mainRoutes={overview:'Обзор',production:'Производство',optics:'Камера',rotors:'Винты',radio:'Видео и RC',incidents:'Аварии',diagnostics:'Диагностика',journal:'Вылеты и ТО',check:'Допуск'}
+const mainRoutes={overview:'Обзор',production:'Производство',optics:'Камера',rotors:'Винты',radio:'Видео и RC',betaflight:'Betaflight',incidents:'Аварии',diagnostics:'Диагностика',journal:'Вылеты и ТО',check:'Допуск'}
 function header(){
  const custom=Object.keys(own).filter(k=>!factoryKeys.includes(k))
  const section=placeTool||([2,3,4,5].includes(tab)?'diagnostics':Object.keys(routeTabs).find(x=>routeTabs[x]===tab))
@@ -9898,11 +9899,12 @@ function overview(){
  ${access('optics','Камера · TrueLens',camera,icon('optics'),c.defect?'mark':'')}
  ${access('rotors','Пропеллеры',prop,icon('rotors'),bad.some(k=>kind(k)==='prop')?'mark':'')}
  ${access('radio','Видео и управление',o.vtx?(hd?'HDZero':'Аналог')+' · VTX '+mW(v.vtx)+' · RC '+mW(v.rc)+(v.training?' · Тренировка':''):'Передатчик не установлен',icon('radio'),v.active===false?'mark':'')}
+ ${access('betaflight','Betaflight SITL','Виртуальный USB · PID · Rates · OSD',icon('radio'))}
  ${access('incidents','Аварии и последствия','Удары · приводы · камера · АКБ',icon('incidents'))}
  </div>
  <div class="gbox u-log"><div class="ghead">${tag('Бортовой журнал')}${btn('dest:journal','Все события ↗','gsub')}</div>
  ${s.log.length?roll(1):'<p>Здесь появятся вылеты, результаты диагностики и изменения сборки.</p>'}
- <div class="gflex">${btn('dest:resource','Ресурс деталей')+btn('dest:faults','Отказы · '+faults.length)+btn('dest:recordings','SITL ↗')}</div></div>
+ <div class="gflex">${btn('dest:resource','Ресурс деталей')+btn('dest:faults','Отказы · '+faults.length)+btn('dest:recordings','Архив SITL ↗')}</div></div>
  </div></div>`
 }
 function toolblock(id,n,l,v,t){
@@ -10031,7 +10033,7 @@ function panel(){
  <div class="ggap">
  <div class="gbox ggap qquick"><div class="ghead"><span class="gchip ${status()}">${stamp()}</span><small>Монтаж · ${badgeText()}</small></div>
  ${hasIssue?call('Проверка мастерской',html(wire.issues[0]?.message||A.stats.checks.bad[0]?.[1]||'Нужно завершить сборку.'),'b'):''}
- <div class="gflex">${btn('full','Диагностика борта')}${btn(hasIssue?'ws:'+(wire.ok?'test':'solder'):'tab:1',hasIssue?'Устранить →':'Вылеты и ТО →',hasIssue?'gmain':'gsub')}</div></div>
+ <div class="gflex">${btn('full','Диагностика борта')}${mine&&wire.ok&&A.stats.o.fc?btn('dest:betaflight','Betaflight →','gmain'):''}${btn(hasIssue?'ws:'+(wire.ok?'test':'solder'):'tab:1',hasIssue?'Устранить →':'Вылеты и ТО →',hasIssue?'gmain':'gsub')}</div></div>
  ${details}
  <div class="gbox qevents"><div class="ghead">${tag('Бортовой журнал')}${btn('tab:1','Все события ↗','gsub')}</div>${s.log.length?roll(2):'<small>Выберите «Вылеты и ТО», чтобы задать нагрузку и первое событие.</small>'}</div>
  </div></div>`
@@ -10165,13 +10167,20 @@ function cascade(){
 
 
 function render(){
+ if(window.quadroBenchUI?.active)return
+ window.quadroBenchUI?.reset()
  nameContext();save();try{localStorage.setItem(key+'.last',craft)}catch{}
  bindFlight()
  const headerUI=header()
  if(placeTool){root.innerHTML=headerUI;return}
  const sub=tab>=0&&tab<=5?toolstrip():''
- root.innerHTML=headerUI+sub+'<div id="gview">'+[panel,journal,list,bench,cascade,history,overview,production,preflight][tab]()+'</div>'+
+ root.innerHTML=headerUI+sub+'<div id="gview">'+[panel,journal,list,bench,cascade,history,overview,production,preflight,()=>''][tab]()+'</div>'+
  `<div class="ghead gfoot"><small>QUADRO.TEAM SIM　 /　Ангар PRO · 08 · ${storage?'Личные борты сохраняются в этом браузере':'Нет локального сохранения'} · Учебные случаи временные</small>${btn('guide','Справка','gsub')}</div>`
+ if(tab===9){
+   const fcFailed=['fc','fw','bec','wire'].some(k=>keys.includes(k)&&critical(k))
+   const video=readouts().v
+   window.quadroBenchUI.mount($('gview'),{...labContext,storage,fcFailed,activeVideo:!!(video.active&&video.vtx)})
+ }
  if($('gboard')){
  const states=Object.fromEntries(keys.map(k=>[k,trouble(k)?(critical(k)?'critical':'warn'):s.p[k].test?'warn':'ok']))
  if(!A.stats.circuit.ok)states.wire='critical'
@@ -10184,7 +10193,7 @@ function render(){
 }
 
 // Общая точка входа для инструментов и выбранной версии борта
-const routeTabs={overview:6,diagnostics:0,journal:1,faults:2,recordings:3,cascade:4,resource:5,production:7,check:8}
+const routeTabs={overview:6,diagnostics:0,journal:1,faults:2,recordings:3,cascade:4,resource:5,production:7,check:8,betaflight:9}
 const toolsMap={optics:0,rotors:1,radio:2,incidents:3}
 let placeTool='',labContext=null,engineReady=false
 const plate=b=>b?.cutFrame&&b.p?.[0]===0&&b.real?.frame?.cutId===b.cutFrame.id?b.cutFrame:null
@@ -10233,11 +10242,13 @@ function endTool(){
  }
 }
 function navigate(route,k){
+ if(window.quadroBenchUI?.active)return window.quadroBenchUI.leave(()=>navigate(route,k))
  if(route==='incidents'&&k&&k.startsWith('prop'))slot=+k.slice(-1)
  if(route==='lab')route='optics'
  if(route==='props')route='rotors'
  if(route==='incident')route='incidents'
  if(route==='home')route='overview'
+ const contact=route==='solder'&&k?A.stats.circuit.issues.find(i=>i.group===k.group&&i.id===k.id):null
  if(route==='solder'){k='solder';route='workshop'}
  const returning=!!placeTool
  endTool()
@@ -10264,9 +10275,9 @@ function navigate(route,k){
  }
  if(route==='workshop'){
   if(returning){tab=6;render()}
-  const job=wireJob()
+  const job=contact?s.workOrder:wireJob()
   if(mode==='sample'&&!job&&!s.workOrder){toast('Учебный случай изолирован. Для замены комплектации перейдите в «Мой борт».');return}
-  edit(k||'frame',job);return
+  edit(k||'frame',job,contact);return
  }
  if(['frame','print','storage','fit','sample3d'].includes(route)){
    if(returning){tab=7;render()}
@@ -10331,8 +10342,13 @@ function confirmLeave(next){
 }
 let approved=false
 root.addEventListener('click',e=>{
- if(!placeTool||approved)return
  const b=e.target.closest('button[data-gr]')
+ if(b&&tab===9&&!placeTool&&window.quadroBenchUI?.active){
+   e.stopImmediatePropagation()
+   if(!b.disabled&&b.dataset.gr!=='dest:betaflight')window.quadroBenchUI.leave(()=>b.click())
+   return
+ }
+ if(!placeTool||approved)return
  if(!b||b.disabled||b.dataset.gr==='guide')return
  if(b.dataset.gr==='dest:'+placeTool){
    e.stopImmediatePropagation();window.scrollTo(0,0);return
@@ -10340,6 +10356,12 @@ root.addEventListener('click',e=>{
  if(confirmLeave(()=>{approved=true;try{b.click()}finally{approved=false}}))e.stopImmediatePropagation()
 },true)
 root.addEventListener('change',e=>{
+ if(e.target.id==='gcraft'&&window.quadroBenchUI?.active){
+   const value=e.target.value
+   e.stopImmediatePropagation();e.target.value=isPersonal(craft)?craft:''
+   if(value&&!e.target.disabled)window.quadroBenchUI.leave(()=>{switchTo(value);tab=6;render()})
+   return
+ }
  if(e.target.id!=='gcraft'||!placeTool)return
  const value=e.target.value
  if(value&&confirmLeave(()=>{endTool();switchTo(value);tab=6;render()})){
@@ -10498,14 +10520,17 @@ window.hangarSession = {
     if(!storage)throw Error('Не удалось сохранить борт. Проверьте свободное место.');
   },
   camera() { navigate('optics'); },
+  betaflight() { navigate('betaflight'); },
   printOrigin(){return placeTool||Object.keys(routeTabs).find(k=>routeTabs[k]===tab)||'overview'},
   status() {
+    if(window.quadroBenchUI?.locked)return {ok:false,busy:true,hint:window.quadroBenchUI.hint,mode,craft,name:s.b.name||A.model.name};
     const busy=!!(pending||$('dialog').open||!$('plastic').hidden||!$('cutstudio').hidden);
     const ok=mode==='mine'&&!busy&&!blocked()&&storage;
     const hint=busy?'Вернитесь из редактора к борту':mode!=='mine'?'Учебная копия · вернитесь к своему борту':!storage?'Запись недоступна':blocked()?'Нужна проверка или ремонт':!A.stats.o.vtx?'Проверьте VTX':'Сборка готова';
     return {ok,hint,busy,mode,craft,name:s.b.name||A.model.name};
   },
   leave(fn) {
+    if(window.quadroBenchUI?.active)return window.quadroBenchUI.leave(()=>this.leave(fn));
     if(!this.status().busy&&!confirmLeave(fn))fn();
   },
   snapshot() {

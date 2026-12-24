@@ -2,15 +2,21 @@ import { hosted } from './endpoint.js';
 import './help.css';
 
 const copy = {
-  ru: ['Выберите дрон, начните свободный полёт и дождитесь готовности Betaflight. Оставьте моторы выключенными и нажмите B.',
-    'В Betaflight Configurator подключитесь по локальному адресу, который показан в игре. Выберите OSD, PID или Rates и сохраните настройки. Формат OSD оставьте PAL для аналога и HD для HDZero.',
-    'Отключите Configurator и снова нажмите B для возврата к полёту.', 'Закрыть'],
-  be: ['Выберыце дрон, пачніце свабодны палёт і дачакайцеся гатоўнасці Betaflight. Пакіньце маторы выключанымі і націсніце B.',
-    'У Betaflight Configurator падключыцеся па лакальным адрасе, які паказаны ў гульні. Выберыце OSD, PID або Rates і захавайце налады. Пакіньце фармат OSD PAL для аналага і HD для HDZero.',
-    'Адключыце Configurator і зноў націсніце B, каб вярнуцца да палёту.', 'Закрыць'],
-  en: ['Select your drone, start free flight and wait for Betaflight to be ready. Keep the motors disarmed and press B.',
-    'Connect Betaflight Configurator to the local address displayed in the game. Choose OSD, PID or Rates and save the settings. Keep the OSD format on PAL for analog and HD for HDZero.',
-    'Disconnect Configurator and press B again to return to flight.', 'Close'],
+  ru: [
+    'До полёта откройте «Ангар», выберите дрон и перейдите в «Ангар PRO» → Betaflight.',
+    'В приложении QUADRO запустите стенд выбранного дрона. Откройте Betaflight App на этом компьютере кнопкой на стенде.',
+    'Сохраните изменения в Betaflight App и отключитесь. Для аналогового видео оставьте OSD в формате PAL, для HDZero выберите HD.',
+    'Закрыть'],
+  be: [
+    'Перад палётам адкрыйце «Ангар», выберыце дрон і перайдзіце ў «Ангар PRO» → Betaflight.',
+    'У праграме QUADRO запусціце стэнд абранага дрона. Адкрыйце Betaflight App на гэтым камп’ютары кнопкай на стэндзе.',
+    'Захавайце змены ў Betaflight App і адключыцеся. Для аналагавага відэа пакіньце OSD у фармаце PAL, для HDZero выберыце HD.',
+    'Закрыць'],
+  en: [
+    'Before flying, open Hangar, select a drone and go to Hangar PRO → Betaflight.',
+    'In QUADRO, start the bench for the selected drone. Use its button to open Betaflight App on the same computer.',
+    'Save your changes in Betaflight App and disconnect. Use PAL OSD for analog and HD for HDZero.',
+    'Close'],
 };
 
 export function installHelp() {
@@ -37,6 +43,9 @@ export function installHelp() {
     const words = copy[document.documentElement.lang] || copy.en;
     help.querySelectorAll('li,button').forEach((el, i) => { el.textContent = words[i]; });
   }
-  launch.onclick = () => { paint(); help.showModal(); };
+  launch.onclick = () => {
+    if (document.getElementById('menu')?.open) return;
+    paint(); help.showModal();
+  };
   document.addEventListener('quadro:language', paint);
 }

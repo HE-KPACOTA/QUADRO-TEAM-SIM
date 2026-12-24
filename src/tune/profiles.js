@@ -54,7 +54,7 @@ export function makeProfile(index = 0, legacyRates) {
 
 // Build a fresh tree from known fields for both reads and saves. No shared
 // nested references between editor drafts, active flights or stored profiles.
-function normalize(bank, legacyRates) {
+export function normalize(bank, legacyRates) {
   const active = Number.isInteger(bank?.active) && bank.active >= 0 && bank.active < presets.length
     ? bank.active : 0;
   const profiles = presets.map((_, index) => {

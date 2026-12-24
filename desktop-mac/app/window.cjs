@@ -1,8 +1,10 @@
 'use strict';
-const { BrowserWindow, WebContentsView, ipcMain, session, dialog } = require('electron');
+const { BrowserWindow, WebContentsView, ipcMain, session, dialog, clipboard, shell:systemShell } = require('electron');
 const { join } = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { readServer, allowed, allowExport, shortcut } = require('./config.cjs');
+
+const { benchAction } = require('./bench.cjs');
 
 const statusFile = join(__dirname, 'status.html');
 const mac = process.platform === 'darwin';
@@ -172,6 +174,16 @@ function createClient(folder, { reveal, quit, prepare, embedded=false, checking=
     if (embedded) game.setUserAgent(game.getUserAgent()+' QuadroDesktop/1');
     const active = () => !closed && current === view;
     protectKeys(game);
+    game.ipc.handle('quadro:bench', (event, action, address) => {
+      const frame = event.senderFrame;
+      const source = () => !closing && active() && current.getVisible() && !game.isDestroyed() &&
+        event.sender === game && frame && frame === game.mainFrame ? frame.url : null;
+      return benchAction({
+        action, address, origin, source,
+        open:url => systemShell.openExternal(url),
+        copy:value => clipboard.writeText(value),
+      });
+    });
     let asking = false;
     // Scoped to this game view. No renderer can quit without native confirmation.
     game.ipc.on('quadro:confirm-quit', async (event, language) => {

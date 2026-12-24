@@ -78,7 +78,6 @@ dialog#menu[open] {display:flex}
 }
 #menu .pause-ranges input {grid-row:2;grid-column:1/-1}
 #menu .pause-board output {color:white;font-weight:700;font-variant-numeric:tabular-nums}
-#menu .pause-board #pause-bf {margin-top:.95em;font-size:.88em}
 #menu .pause-board #set-device {display:flex;gap:1em;align-items:center;margin-bottom:1em;font-size:.9em}
 #menu #set-device svg {display:block;width:2.6em;color:var(--muted)}
 #menu #set-device .pause-pad {flex:none}

@@ -20,7 +20,8 @@ async function help(page) {
   const dialog = page.locator('#bf-osd-help');
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('Betaflight SITL');
-  await expect(dialog).toContainText(/\bB\b/);
+  await expect(dialog).toContainText(/PRO»? → Betaflight/);
+  await expect(dialog).not.toContainText(/\bB\b|127\.0\.0\.1/);
   await expect(page.locator('#qe-dialog, #qe-overlay, #qosd-flight')).toHaveCount(0);
   expect(await page.evaluate(() => typeof window.__sim)).toBe('undefined');
   return dialog;
@@ -110,7 +111,8 @@ test('OSD · живой экран прошивки, телеметрия, вз�
   await page.keyboard.press('KeyR');
   await waitForFc(page, start.reset);
   await expect(screen).toBeVisible();
-  await expect(status).toContainText('Configurator');
+  await expect(status).toContainText(/CH5/);
+  await expect(status).not.toContainText(/Configurator|\bB\b/);
   expect(await page.evaluate(() => {
     const q = window.__sim.quad;
     return [q.armed, q.flightTime, q.fc.motorCmd.every(m => m === 0)];

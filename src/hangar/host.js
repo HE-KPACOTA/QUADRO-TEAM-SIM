@@ -1,5 +1,5 @@
 import { desktopApp } from '../desktop.js';
-import { packFlightBuild,validateFlightBuild } from '../workshop/contract.js';
+import { transfer } from './benchBuild.js';
 import './host.css';
 
 const historyKey='quadro.hangar.8.history';
@@ -9,14 +9,6 @@ const random=()=>Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toSt
 const meshes=new Map();
 const geometry = id=>meshes.get(id) || null;
 
-function transfer(build,dispatch){
-  const key='h8-'+dispatch.slot.slice(-60);
-  const packet=packFlightBuild(build,key);
-  packet.hangar=dispatch.setup;
-  const spec=validateFlightBuild(build.id,packet);
-  if(spec.hd!==spec.hangar.hd)throw Error('Камера и видеопередатчик несовместимы');
-  return {...spec,workshop:packet};
-}
 function library(){
   const raw=localStorage.getItem(historyKey);
   return raw ? JSON.parse(raw) : {};
@@ -157,6 +149,8 @@ export async function openHangar(preset,selected,section,from,nativeReturn){
     if(ended)return;
     ended=true;
     clearTimeout(waiter);clearInterval(interval);
+    frame.contentWindow?.removeEventListener('quadro:bench',paint);
+    frame.contentWindow?.quadroBenchUI?.reset();
     frame.contentWindow?.quadroPrintHandoff?.();
     if(native){nativeReturn(result);return;}
     shell.close();shell.remove();runPrintClock81();
@@ -168,14 +162,15 @@ export async function openHangar(preset,selected,section,from,nativeReturn){
     if(saving||ended)return;
     const done=()=>finish({key:selected?.key});
     if(!session||failed)return done();
+    if(frame.contentWindow.quadroBenchUI?.active)return session.leave(done);
     if(frame.contentWindow.quadroPrintExit?.(()=>session.leave(done)))return;
     if(session.status().busy){tell('Сначала вернитесь к борту из редактора или закройте окно.',true);return;}
     session.leave(done);
   }
-  shell.oncancel=e=>{e.preventDefault();if(!frame.contentWindow?.quadroPrintEscape?.())exit();};
+  shell.oncancel=e=>{e.preventDefault();if(!frame.contentWindow?.quadroPrintEscape?.()&&!frame.contentWindow?.quadroBenchUI?.escape())exit();};
   shell.onkeydown=e=>e.stopPropagation();
   back.onclick=exit;
-  apply.onclick=()=>session?.leave(send);
+  apply.onclick=()=>{if(session?.status().ok)session.leave(send);};
   function paint(){
     if(!session||saving||ended)return;
     const s=session.status(),u=s.name+' · '+s.hint;
@@ -191,8 +186,10 @@ export async function openHangar(preset,selected,section,from,nativeReturn){
       await api.select({preset,slot:selected?.dispatch?.slot,imported:selected?.dispatch?null:selected});
       if(ended)return;
       session=api;
+      frame.contentWindow.addEventListener('quadro:bench',paint);
       paint();interval=setInterval(paint,220);
       if(section==='h8-optics')api.camera();
+      else if(section==='betaflight')api.betaflight();
       else if(section)frame.contentWindow.flightContext.open('workshop',section);
     }catch(e){failed=true;tell(e.message,true);}
   };

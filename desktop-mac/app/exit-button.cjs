@@ -1,7 +1,23 @@
 'use strict';
 // The client alone adds the fifth action. Do not expose Electron APIs to the
 // server page. A normal button emits trusted clicks for mouse, Enter and Space.
-const { ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer } = require('electron');
+
+// The Hangar is a separate top-level page in Electron. Offer only two
+// gesture-bound operations there, never raw clipboard, IPC or shell access.
+if (process.isMainFrame && location.protocol === 'http:' &&
+    ['localhost','127.0.0.1','[::1]'].includes(location.hostname) &&
+    location.href === location.origin + '/quadro-hangar-v8.html') {
+  const invoke = async (action, address) => {
+    if (!navigator.userActivation?.isActive || typeof address !== 'string' || address.length > 32) return false;
+    try { return await ipcRenderer.invoke('quadro:bench', action, address) === true; }
+    catch { return false; }
+  };
+  contextBridge.exposeInMainWorld('quadroBench', {
+    copy:address => invoke('copy', address),
+    open:address => invoke('open', address),
+  });
+}
 
 window.addEventListener('DOMContentLoaded', () => {
   const board = document.querySelector('#start-overlay > #qm-board');

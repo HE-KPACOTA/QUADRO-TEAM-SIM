@@ -1,6 +1,6 @@
 # QUADRO.TEAM SIM
 
-FPV-симулятор с Betaflight SITL, картами «Савок» и «Лужники», гонками, ангаром, конструктором и профилями пилотов. Клиент использует Three.js и Vite. В основе проекта [симулятор HoarderSam](https://github.com/HoarderSam/hoarder-sams-fpv-drone-simulator). Полётный контур собирается из фиксированных версий [Open FPV Sim](https://github.com/hugowis/open-fpv-sim) и [Betaflight](https://github.com/betaflight/betaflight).
+FPV-симулятор с Betaflight SITL, картами «Лужники», «Заброшка» и «Дрифт», гонками, ангаром, конструктором и профилями пилотов. Клиент использует Three.js и Vite. В основе проекта [симулятор HoarderSam](https://github.com/HoarderSam/hoarder-sams-fpv-drone-simulator). Полётный контур собирается из фиксированных версий [Open FPV Sim](https://github.com/hugowis/open-fpv-sim) и [Betaflight](https://github.com/betaflight/betaflight).
 
 ## Где запускать
 

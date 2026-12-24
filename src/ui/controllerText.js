@@ -218,7 +218,6 @@ const radioLabels = {
   bank: ['Крен влево / вправо', 'Крэн ўлева / управа', 'Roll left / right'],
   engines: ['Моторы вкл. / выкл.', 'Маторы ўкл. / выкл.', 'Arm / disarm'],
   changeMode: ['Angle / Acro', 'Angle / Acro', 'Angle / Acro'],
-  bf: ['Betaflight Configurator', 'Betaflight Configurator', 'Betaflight Configurator'],
   join: ['Присоединиться к гонке', 'Далучыцца да гонкі', 'Join a race'],
   nextRace: ['Следующая трасса', 'Наступная траса', 'Next course'],
   retry: ['Рестарт на паузе', 'Пачаць нанова на паўзе', 'Restart while paused'],
@@ -229,7 +228,7 @@ const radioLabels = {
   ownPoint: ['Своя точка сброса', 'Свой пункт скіду', 'Custom reset point'],
   ownHint: ['Назначь её на кнопку пульта. Сохранить точку можно после посадки.', 'Прызнач яе на кнопку пульта. Захаваць пункт можна пасля пасадкі.', 'Bind a transmitter button to save a point after landing.'],
   beforeArm: ['Перед запуском моторов', 'Перад запускам матораў', 'Before arming'],
-  precheck: ['Газ на ноль, затем P или F. Кнопка B доступна в свободном полёте при выключенных моторах.', 'Газ на нуль, затым P або F. Клавіша B даступная ў вольным палёце з выключанымі маторамі.', 'Set throttle to zero, then press P or F. B is available in free flight while disarmed.'],
+  precheck: ['Газ на ноль, затем P или F.', 'Газ на нуль, затым P або F.', 'Set throttle to zero, then press P or F.'],
   tryKey: ['Нажми клавишу, чтобы проверить её на схеме.', 'Націсні клавішу, каб праверыць яе на схеме.', 'Press a key to highlight its position.'],
 };
 for (const [key, labels] of Object.entries(radioLabels)) {

@@ -14,10 +14,9 @@ const strings = {
   stalled:['Нет новых данных от SITL','Няма новых даных ад SITL','SITL stopped sending flight data'],
   down:['Сеанс прерван · Esc → Главное меню','Сеанс перарваны · Esc → Галоўнае меню','Disconnected · Esc → Main menu'],
   unplug:['Пульт отключён · подключите его или R для клавиатуры','Пульт адлучаны · падключыце яго або R для клавіятуры','Controller unplugged · reconnect or R for keyboard'],
-  conf:['B — вернуться к полёту','B — вярнуцца да палёту','B to resume flight'],
   service:['Требуется ремонт в ангаре','Патрэбны рамонт у ангары','Hangar repair required'],
   telemetry:['Нет обратной телеметрии','Няма зваротнай тэлеметрыі','No return telemetry'],
-  help:['Газ вниз · P / CH5 — ARM · B — Configurator','Газ уніз · P / CH5 — ARM · B — Configurator','Throttle down · P / CH5 to arm · B for Configurator'],
+  help:['Газ вниз · P / CH5 — ARM','Газ уніз · P / CH5 — ARM','Throttle down · P / CH5 to arm'],
   reboot:['Перезапуск FC · опустите CH5','Перазапуск FC · апусціце CH5','FC reboot · lower CH5'],
 };
 if (desktopApp && !hosted) {
@@ -26,7 +25,6 @@ if (desktopApp && !hosted) {
     'SITL could not confirm this build. Check the build in the hangar and update the app.'];
 }
 if (hosted) {
-  strings.help = ['Газ вниз · P / CH5 — ARM','Газ уніз · P / CH5 — ARM','Throttle down · P / CH5 to arm'];
   strings.down = ['Серверный полёт завершён · Esc → Меню','Палёт завершаны · Esc → Меню','Server flight ended · Esc → Menu'];
 }
 function label(id) {
@@ -63,13 +61,6 @@ export class FlightLink {
     };
     socket.onclose = e => this.fail(this.error || 'SITL offline ('+e.code+')');
     window.addEventListener('pagehide', () => socket.close(), {once:true});
-    document.addEventListener('keydown', e => {
-      if (hosted || e.code !== 'KeyB' || e.defaultPrevented || e.repeat || e.altKey || e.ctrlKey || e.metaKey ||
-        document.querySelector('dialog[open]') || !this.ready || this.quad.armed || this.radio.armed ||
-        this.timer() || this.quad.crashed || this.radio.lost || this.paused) return;
-      e.preventDefault();
-      this.send({type:'config',open:!this.config});
-    });
   }
 
   fail(detail) {
@@ -98,7 +89,7 @@ export class FlightLink {
     if (this.quad.hangar?.grounded) return;
     this.radio.reset();
     this.advancedAt = null;
-    this.config = this.state = null;
+    this.state = null;
     this.ready = false;
     this.paused = true;
     this.quad.fc = null;
@@ -133,11 +124,7 @@ export class FlightLink {
       return this.fail(label('service'));
     }
     if (type === 'state' && value.hangar && this.ready) quad.hangar = value.hangar;
-    if (type === 'config') {
-      this.advancedAt = null;
-      this.config = value;
-      radio.disarm();
-    } else if (type === 'ready') {
+    if (type === 'ready') {
       clearTimeout(this.bootTimer);
       this.payload = null;
       const spec = quad.spec;
@@ -198,7 +185,7 @@ export class FlightLink {
   }
 
   pauseNow() {
-    if (!this.ready || this.config) return;
+    if (!this.ready) return;
     this.paused = true;
     this.advancedAt = null;
     this.send({type:'control',paused:true,loss:this.radio.lost,arm:this.radio.armed,armId:this.radio.armId,
@@ -212,17 +199,16 @@ export class FlightLink {
     const wasPaused = this.paused;
     this.paused = paused || quad.crashed;
     const now = performance.now();
-    if (this.paused || this.config || wasPaused || this.advancedAt == null) this.advancedAt = now;
+    if (this.paused || wasPaused || this.advancedAt == null) this.advancedAt = now;
     if (now - this.advancedAt > 5000) return this.fail(label('stalled'));
     const packet = radio.sample(input,this.paused);
-    if (!this.config && this.socket.bufferedAmount < 16384) this.send(packet);
+    if (this.socket.bufferedAmount < 16384) this.send(packet);
     const down = state.radio?.linkUp !== true;
     const telemetryLost = quad.hangar?.issues?.some(x=>x.id === 'V39' || x.id === 'V29');
     const telem = telemetryLost ? null : state.fcTelemetry;
     const mode = !down && telem && telem.telemetryAgeS != null && telem.telemetryAgeS < 1
       ? telem.flightMode : '—';
-    const info = this.config ? this.config.url+'\n'+this.config.tcp+'\n'+label('conf') :
-      quad.hangar?.grounded ? label('service') : quad.crashed ? 'RESET · R' : radio.lost ? label('unplug') :
+    const info = quad.hangar?.grounded ? label('service') : quad.crashed ? 'RESET · R' : radio.lost ? label('unplug') :
       state.timeS < this.restarting ? label('reboot') : down ? 'RX LOSS' :
       telemetryLost ? label('telemetry') : quad.armed ? mode+' · LQ '+Math.round(state.radio.lqPct)+'%' :
       this.timer() ? mode+' · '+(input.warn || 'P / CH5') :

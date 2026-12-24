@@ -163,7 +163,10 @@ def verify(root, new_maps=False, log=None):
     www = root / 'dist'
     pages = [www / 'index.html']
     if new_maps:
-        for pattern in ('mill-*.js', 'drift-*.js', 'game-*.js'):
+        pages.append(www / 'quadro-hangar-v8.html')
+        for pattern in ('mill-*.js', 'drift-*.js', 'game-*.js', 'hangar-*.js',
+                        'bfgear-*.png', 'bfport-*.png', 'bfpid-*.png',
+                        'bfmanual3-*.png', 'bfselect-*.png', 'bfconnected-*.png'):
             files = list((www / 'assets').glob(pattern))
             require(len(files) == 1, 'Ожидается один ресурс ' + pattern)
             pages.extend(files)

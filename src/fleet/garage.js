@@ -125,7 +125,7 @@ export function installGarage(root, onChange, flightRoute) {
     onChange();
     try {
       let key, start;
-      if(editing==='pro'||(editing&&current?.dispatch)) {
+      if(editing==='pro'||section==='betaflight'||(editing&&current?.dispatch)) {
         const {openHangar}=await import('../hangar/host.js');
         if(!root.open)return;
         ({key,start}=await openHangar(selected.id,current,editing==='pro'?undefined:(section||'frame'),flightRoute?.()));

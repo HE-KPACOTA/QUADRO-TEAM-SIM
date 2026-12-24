@@ -44,11 +44,18 @@ test('Пауза QUADRO.TEAM SIM, настройки, подключение RC 
   await page.locator('#btn-start').click();
   await expect(page.locator('#qf-controller')).toHaveAttribute('data-state', 'ready');
   await expect(page.locator('#qf-start')).toBeEnabled();
+  // Keep the expensive world setup off the full desktop buffer on software GPUs.
+  // Pause layout and every controller assertion still run at the original widths.
+  if (process.env.QUADRO_QA_SOFTWARE === '1') {
+    await page.locator('#qf-drift').click();
+    await page.setViewportSize({ width: 760, height: 480 });
+  }
   await page.locator('#qf-start').click();
   await waitForFc(page);
   await expect(page.locator('#bf-osd')).toBeVisible();
   await expect(page.locator('#bf-status')).toContainText('SITL');
   await pause();
+  if (process.env.QUADRO_QA_SOFTWARE === '1') await page.setViewportSize({ width: 1440, height: 720 });
   const frozen = await simTime();
   await expect(menu.locator('.pause-board')).toBeVisible();
   await expect(menu.locator('.panel')).toBeInViewport({ ratio: 1 });
@@ -62,7 +69,8 @@ test('Пауза QUADRO.TEAM SIM, настройки, подключение RC 
   expect(await page.locator('#set-mode option').evaluateAll(options => options.map(o => o.value).sort()))
     .toEqual(['acro','angle']);
   for (const id of ['set-super', 'set-rcrate', 'set-expo']) await expect(page.locator('#' + id)).toBeHidden();
-  await expect(menu).toContainText('Configurator');
+  await expect(menu).not.toContainText('Configurator');
+  await expect(menu.locator('#pause-bf')).toHaveCount(0);
   await expect(tilt).toHaveValue('31');
   await shot('pause-desktop');
 

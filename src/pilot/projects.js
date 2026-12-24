@@ -47,7 +47,7 @@ function detail(ui,p){
  ${privacy}
  <div class="row">${own&&!p.stock?btn('projects.export','Скачать JSON',p.id):''}
  ${access?btn('projects.local',p.kind==='drone'?'В мастерскую':'В редактор',p.id,'primary'):''}
- ${access&&p.hasTune?btn('projects.tune','Применить PID и Rates',p.id):''}
+ ${access&&p.hasTune?btn('projects.tune','Импорт в игровой банк',p.id):''}
  ${!p.stock&&!p.archived&&s.me&&(own||p.visibility==='copy')?btn('projects.copy',own?'Дублировать':'В мои проекты',p.id,own?'soft':'primary'):''}
  ${s.me&&!p.stock&&!p.archived&&p.visibility!=='private'?'<button class="btn soft" data-go="chat" data-id="share:'+p.id+'">Поделиться</button>':''}
  ${own&&p.kind==='drone'&&!p.archived?btn('projects.star',s.me.favorite===p.id?'Убрать из шапки':'В шапку профиля',p.id):''}
@@ -127,7 +127,7 @@ function importBox(ui,row,target){
  ui.pop(target?'Новая версия · '+target.name:'Добавить в профиль',`<form class="pr-upload" data-form="projects.upload">
  <h3>${ui.esc(row.name)}</h3>
  ${choiceKind}
- ${row.kind==='drone'?'<label><input type="checkbox" name="tune"> Включить игровые PID и Rates модели с этого устройства</label>':`<label>Класс для гонки<select name="mm">${[75,130,200,330].map(n=>'<option value="'+n+'" '+((target?.mm||200)===n?'selected':'')+'>'+n+' мм</option>').join('')}</select></label>`}
+ ${row.kind==='drone'?'<label><input type="checkbox" name="tune"> Включить игровой банк PID и Rates модели с этого устройства (без памяти Betaflight)</label>':`<label>Класс для гонки<select name="mm">${[75,130,200,330].map(n=>'<option value="'+n+'" '+((target?.mm||200)===n?'selected':'')+'>'+n+' мм</option>').join('')}</select></label>`}
  <p class="muted">${target?'Текущая версия останется в истории. Видимость новой версии сохраняется.':'Новый проект будет доступен только вам.'}</p>
  <div class="row"><button class="btn primary" type="submit">${target?'Сохранить версию':'Создать копию'}</button>${target?ui.btn('projects.fork','Отдельный проект'):''}</div></form>`);
 }
@@ -227,12 +227,10 @@ export async function handle(ui,a,id,el){
    return download(safeName+'-v'+(ver||p.version)+(p.kind==='drone'?'.workshop.quadro.json':'.quadro.json'),JSON.stringify(payload),'application/json');
   }
   if(cmd==='tune'){
-   if(!snap.tune||!await ui.confirm('Заменить банк PID и Rates для всех локальных сборок модели '+p.model.toUpperCase()+'? Прежняя версия сохранится на этом устройстве.'))return;
-   const {loadBank,saveBank}=await import('../tune/profiles.js');check();
-   const old=loadBank(p.model);
-   localStorage.setItem('quadro.pilot.backup.'+p.model+'.'+Date.now(),JSON.stringify(old));
-   if(!saveBank(p.model,snap.tune)){saveBank(p.model,old);throw Error('Не удалось сохранить банк PID.');}
-   toast('Настройки модели сохранены.');return;
+   if(!snap.tune)return;
+   const {chooseTune}=await import('./tuneImport.js');check();
+   return chooseTune(ui,p.model,snap.tune,check);
+
   }
   if(!await ui.confirm('Добавить отдельную копию на это устройство? Она будет видна всем местным пользователям игры.'))return;
   check();const localId=await appendLocal(p,snap);

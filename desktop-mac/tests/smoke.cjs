@@ -79,6 +79,7 @@ async function verify(profile, real) {
   const wc = c.game();
   const js = code => wc.executeJavaScript(code);
   assert.equal(await js('typeof require + "/" + typeof window.quadro + "/" + typeof process'), 'undefined/undefined/undefined');
+  assert.equal(await js('typeof window.quadroBench'), 'undefined');
   assert.equal(await js('!!document.querySelector("#start-overlay")'), true);
   assert.equal(await js('typeof navigator.getGamepads'), 'function');
   assert.equal(await js('!!document.createElement("canvas").getContext("webgl2")'), true);
@@ -177,10 +178,18 @@ async function verify(profile, real) {
   await until(() => quit === beforeQuit + 1, 'Cmd+Q');
   if (!real) {
     await js('localStorage.quadroTest="saved"');
+    const hangar = new URL('quadro-hangar-v8.html',local).href;
+    await js('location.href='+JSON.stringify(hangar));
+    await until(() => wc.getURL() === hangar && !wc.isLoadingMainFrame(), 'Ангар PRO');
+    assert.deepEqual(await js('Object.keys(window.quadroBench).sort()'),['copy','open']);
+    // The local fixture has no bench. No request may launch a browser or touch the clipboard.
+    assert.equal(await wc.executeJavaScript("quadroBench.open('https://invalid.example/')", true),false);
+    assert.equal(await wc.executeJavaScript("quadroBench.copy('ws://127.0.0.1:57801')", true),false);
     const editor = new URL('map-editor/index.html',local).href;
     await js('location.href='+JSON.stringify(editor));
     await until(() => wc.getURL() === editor && !wc.isLoadingMainFrame(), 'редактор');
     assert.equal(await js('document.querySelector("#qm-exit") === null'), true);
+    assert.equal(await js('typeof window.quadroBench'), 'undefined');
     assert.equal(await js('localStorage.quadroTest'), 'saved');
     await new Promise(resolve => server.close(resolve));
     wc.reload();

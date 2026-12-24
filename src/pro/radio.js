@@ -50,7 +50,7 @@ export function keyboardLayout(dialog) {
   panel.innerHTML = column('sticks', [
     ['moreGas', 'W', 'S'], ['turn', 'A', 'D'], ['tilt', 'ArrowUp', 'ArrowDown'], ['bank', 'ArrowLeft', 'ArrowRight'],
   ], 'location') + column('actions', [
-    ['engines', 'P', 'F'], ['changeMode', 'M'], ['camera', 'C'], ['reset', 'R'], ['pause', 'Escape'], ['bf', 'B'],
+    ['engines', 'P', 'F'], ['changeMode', 'M'], ['camera', 'C'], ['reset', 'R'], ['pause', 'Escape'],
   ], 'precheck', 'beforeArm') + column('races', [
     ['join', 'Space'], ['nextRace', 'G'], ['retry', 'R'], ['finish', 'X'], ['skip', 'Space', 'Escape'], ['back', 'Escape'],
   ], 'ownHint', 'ownPoint');

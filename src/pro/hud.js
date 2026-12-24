@@ -94,7 +94,7 @@ export function mountFlightHud({ link, menu, rig, session, canvas }) {
     canvas.focus({ preventScroll: true });
   }
   function available() {
-    return !root.hidden && !menu.open && !document.hidden && link.ready && !link.config && !link.error &&
+    return !root.hidden && !menu.open && !document.hidden && link.ready && !link.error &&
       !document.querySelector('dialog[open], #start-overlay:not(.hidden)');
   }
   document.addEventListener('keydown', event => {
@@ -114,7 +114,7 @@ export function mountFlightHud({ link, menu, rig, session, canvas }) {
   });
 
   return function showFlightHud() {
-    const hidden = menu.open || !link.ready || !!link.config || !!link.error;
+    const hidden = menu.open || !link.ready || !!link.error;
     if (root.hidden !== hidden) root.hidden = hidden;
     if (hidden) return;
     const language = { ru: 0, be: 1, en: 2 }[document.documentElement.lang] ?? 0;

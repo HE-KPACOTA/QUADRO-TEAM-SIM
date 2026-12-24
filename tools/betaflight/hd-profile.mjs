@@ -10,8 +10,7 @@ import { withSitl } from './sitl-client.mjs';
 
 // Low 32 bits of OFS firmware_dir's FNV-1a 64 over the canonical TOML path.
 // The model directory, the quad stem and the OFS slot together identify a pilot.
-export function firmwareKey(dir, id) {
-  const stem = 'quadro-' + id;
+export function firmwareKey(dir, id, stem = 'quadro-' + id) {
   let hash = 0x84222325;
   // Rust canonicalize() prefixes Windows paths with the extended path namespace.
   for (const byte of Buffer.from(toNamespacedPath(join(dir, 'quads', stem + '.toml')))) {
