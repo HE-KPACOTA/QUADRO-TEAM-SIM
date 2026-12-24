@@ -8,7 +8,15 @@
 |---|---|
 | [![Двор завода](docs/desktop/atlas/mill.jpg)](docs/desktop/atlas/mill.jpg) | [![Тандем на автодроме](docs/desktop/atlas/drift.jpg)](docs/desktop/atlas/drift.jpg) |
 
-**Версия 1.3.0 · Betaflight в Ангаре PRO.** [Описание обновления](docs/desktop/RELEASE.md) · [Все выпуски](https://github.com/HE-KPACOTA/QUADRO-TEAM-SIM/releases). Ссылки ниже ведут на последний опубликованный комплект для обеих платформ.
+**Версия 1.4.0 · Drive Lab v4.** [Описание обновления](docs/desktop/RELEASE.md) · [Все выпуски](https://github.com/HE-KPACOTA/QUADRO-TEAM-SIM/releases). Ссылки ниже ведут на последний опубликованный комплект для обеих платформ.
+
+## Стенд регуляторов и приводов
+
+Откройте **Ангар PRO → Drive Lab**. Сравните тягу винтов, настройте M1–M4 и сохраните профиль на своём устройстве. В клиенте запустите испытание Betaflight SITL и четырёх AM32 SITL на TYPE‑R или VOID. В полёте для совместимых бортов 5″ предусмотрена отдельная усреднённая модель. [Пошаговое подключение внешнего конфигуратора и границы расчёта](docs/desktop/DRIVE.md).
+
+| Прогон с обратной связью | Настройки регуляторов |
+|---|---|
+| [![Прогон](docs/desktop/drive/coupled.jpg)](docs/desktop/drive/coupled.jpg) | [![M2](docs/desktop/drive/settings.jpg)](docs/desktop/drive/settings.jpg) |
 
 ## Настройка перед полётом
 

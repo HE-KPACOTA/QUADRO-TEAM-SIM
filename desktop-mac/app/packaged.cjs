@@ -41,6 +41,9 @@ function childEnv(dist,home=homedir()) {
   env.ELECTRON_RUN_AS_NODE='1';
   env.QUADRO_BF_HOME=join(home,'.quadro-sim','betaflight');
   if(dist) env.QUADRO_CLIENT_DIST=resolve(dist);
+  if (process.platform==='win32' && /^COM[1-9]\d{0,2},COM[1-9]\d{0,2}$/.test(process.env.QUADRO_ESC_PAIR||'')) {
+    env.QUADRO_ESC_PAIR=process.env.QUADRO_ESC_PAIR;
+  }
   return env;
 }
 function bundled(root,updates,crash,home) {

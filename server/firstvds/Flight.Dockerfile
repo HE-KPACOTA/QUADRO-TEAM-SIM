@@ -12,7 +12,7 @@ RUN test "$(dpkg --print-architecture)" = amd64 \
 ENV QUADRO_BF_HOME=/opt/quadro-bf
 WORKDIR /app
 COPY package.json package-lock.json ./
-COPY tools/betaflight/package*.json tools/betaflight/setup.mjs tools/betaflight/paths.mjs ./tools/betaflight/
+COPY tools/betaflight/package*.json tools/betaflight/setup.mjs tools/betaflight/paths.mjs tools/betaflight/drive-*.mjs tools/betaflight/drive-*.rs ./tools/betaflight/
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm run bf:setup
 
 FROM node AS worker

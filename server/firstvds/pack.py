@@ -57,7 +57,7 @@ def build():
                     '.glb','.gltf','.bin','.m4a','.opus','.hdr','.ktx2','.mcm'})
     select('src', {'.js','.mjs','.json'})
     select('map-editor/src',{'.js'})
-    select('tools/betaflight',{'.mjs','.json'})
+    select('tools/betaflight',{'.mjs','.json','.rs'})
     select('tools/quadro-social-01/backend',{'.mjs','.json','.sql'})
     for f in ['Api.Dockerfile','Flight.Dockerfile','Caddyfile','compose.yml','tls-ip.caddy','tls-dns.caddy',
               'api.mjs','migrate.mjs','flight.mjs','proxy.mjs','health.mjs','mail-check.mjs','ops.sh',

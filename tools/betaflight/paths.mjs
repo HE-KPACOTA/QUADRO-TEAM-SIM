@@ -9,7 +9,7 @@ export const BF_SHA = 'e0b7bb01b17b21351057e9ead2d1ab39dd44fa16';
 export const BF_TAG = '2026.6.2';
 export const PROTO_SHA256 = '8d21cb572585c5a0f97da32a073403b2a802b28f154681f34c536818c1c5a914';
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const build = [process.platform, process.arch, OFS_SHA.slice(0, 12), BF_SHA.slice(0, 12), 'local2'].join('-');
+const build = [process.platform, process.arch, OFS_SHA.slice(0, 12), BF_SHA.slice(0, 12), 'drive4'].join('-');
 const windows = process.platform === 'win32';
 
 function canonical(dir, name) {
@@ -28,6 +28,8 @@ export function executables(runtime, win = windows) {
   const path = win ? win32 : posix;
   return {
     sim: path.join(runtime, 'bin', win ? 'ofs-sim.exe' : 'ofs-sim'),
+    am32: path.join(runtime, 'bin', win ? 'am32-sitl.exe' : 'am32-sitl'),
+    ...(!win ? {drivePort:path.join(runtime, 'bin', 'drive-port')} : {}),
     sitl: path.join(runtime, 'bin', win ? 'betaflight_SITL.exe' : 'betaflight_SITL.elf'),
   };
 }
@@ -99,9 +101,9 @@ export function dllDigests(bin) {
 
 export function runtimeInfo(paths, win = windows) {
   if (digest(paths.proto) !== PROTO_SHA256) throw new Error('Изменился sim.proto');
-  for (const id of ['sim', 'sitl']) accessSync(paths[id], constants.X_OK);
+  for (const id of ['sim', 'sitl', 'am32', ...(win ? [] : ['drivePort'])]) accessSync(paths[id], constants.X_OK);
   return {
-    ofs: OFS_SHA, bf: BF_SHA, sim: digest(paths.sim), sitl: digest(paths.sitl),
+    drive: 4, am32:digest(paths.am32), ...(!win ? {drivePort:digest(paths.drivePort)} : {}), ofs: OFS_SHA, bf: BF_SHA, sim: digest(paths.sim), sitl: digest(paths.sitl),
     ...(win ? { dlls: dllDigests(dirname(paths.sitl)) } : {}),
   };
 }

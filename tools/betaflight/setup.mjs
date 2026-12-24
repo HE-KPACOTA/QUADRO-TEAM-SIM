@@ -1,3 +1,4 @@
+import { buildAM32 } from './drive-am32-build.mjs';
 import { spawnSync } from 'node:child_process';
 import {
   chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
@@ -10,7 +11,7 @@ import {
   assertInstalled, BF_SHA, BF_TAG, digest, executables, nativeEnv, nativePaths, OFS_SHA, PROTO_SHA256, runtimeInfo,
 } from './paths.mjs';
 
-// The Linux container builder copies only setup.mjs and paths.mjs.
+import { prepareDriveOfs } from './drive-ofs.mjs';
 const win = process.platform === 'win32' ? await import('./windows-build.mjs') : null;
 
 // Never use an existing checkout or the upstream script's default ~/ofs tree.
@@ -128,7 +129,7 @@ function seal(paths) {
   // This operation belongs to the release builder, after platform code
   // signing and before the enclosing package is signed. It never runs in game.
   const prior = JSON.parse(readFileSync(paths.manifest, 'utf8'));
-  if (prior.ofs !== OFS_SHA || prior.bf !== BF_SHA) throw Error('Не та версия сборки.');
+  if (prior.drive !== 4 || prior.ofs !== OFS_SHA || prior.bf !== BF_SHA) throw Error('Не та версия сборки.');
   const info = runtimeInfo(paths);
   const draft = paths.manifest + '.new';
   writeFileSync(draft, JSON.stringify(info, null, 2) + '\n', {flag:'wx'});
@@ -150,6 +151,7 @@ function build(tmp, stage, sources) {
   changeOnce(join(ofs, 'crates/ofs-fc/src/sitl/process.rs'), signature,
     signature + '\n    if std::env::var_os("QUADRO_CHILD_ONLY").is_some() { return AwaitCleanup::NONE; }');
   if (win) win.prepareWindowsOfs(ofs, changeOnce);
+  prepareDriveOfs(ofs, changeOnce);
   console.log('Betaflight SITL', BF_TAG, BF_SHA);
   checkout(bf, 'https://github.com/betaflight/betaflight.git', BF_SHA, 'refs/tags/' + BF_TAG);
   const apply = name => run('git', ['apply', join(ofs, 'third_party/betaflight', name)], bf);
@@ -174,6 +176,29 @@ function build(tmp, stage, sources) {
   run('cargo', ['build', '--locked', '--release', '--target-dir', target, '-j', jobs, '-p', 'ofs-sim'], ofs);
 
   const native = executables(stage);
+  const am32 = join(tmp, 'am32');
+  const revision = '3863f9dfd9132cc0f6d42dce5dede49faa72c8ca';
+  console.log('AM32 SITL 2.22', revision);
+  checkout(am32, 'https://github.com/am32-firmware/AM32.git', revision, 'refs/tags/v2.22');
+  const here = fileURLToPath(new URL('.',import.meta.url));
+  if (sources) {
+    for (const part of ['Inc','Src','Mcu/SITL','LICENSE']) {
+      sourceCopy(join(am32,part),join(sources,'am32',part));
+    }
+    for (const file of ['drive-am32-build.mjs','drive-port.rs','setup.mjs','paths.mjs',
+      'drive-ofs.mjs','drive-ofs.rs','drive-aero.mjs','windows-build.mjs']) {
+      sourceCopy(join(here,file),join(sources,'build',file));
+    }
+    writeFileSync(join(sources,'am32','QUADRO.txt'),
+      'AM32 v2.22 · ' + revision + '\nGPL-3.0 · see LICENSE. To reproduce, from the project tag run npm run bf:setup.\n');
+  }
+  buildAM32({source:am32,output:native.am32,env:buildEnv()});
+  copyFileSync(join(am32, 'LICENSE'), join(stage, 'LICENSE-AM32'));
+  if (!win) {
+    run('rustc', ['--edition','2021','-O', join(here, 'drive-port.rs'), '-o', native.drivePort], tmp);
+    chmodSync(native.drivePort,0o700);
+    chmodSync(native.am32,0o700);
+  }
   for (const [from, dest] of [
     [join(target, 'release', basename(native.sim)), native.sim],
     [join(bf, 'obj/main', basename(native.sitl)), native.sitl],
@@ -192,7 +217,7 @@ function build(tmp, stage, sources) {
     if (win) sourceCopy(join(stage, 'MSYS2-NOTICES'), join(sources,'MSYS2-NOTICES'));
     writeFileSync(join(sources, 'metadata.json'), JSON.stringify({
       ...info, platform:process.platform, arch:process.arch, betaflightTag:BF_TAG,
-      sources:['https://github.com/hugowis/open-fpv-sim','https://github.com/betaflight/betaflight'],
+      sources:['https://github.com/hugowis/open-fpv-sim','https://github.com/betaflight/betaflight','https://github.com/am32-firmware/AM32'], am32Revision:revision,
     }, null, 2) + '\n', {flag:'wx'});
   }
 }

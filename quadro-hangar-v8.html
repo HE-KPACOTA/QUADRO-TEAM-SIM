@@ -9838,7 +9838,7 @@ function checkName(k){
  return ({motor:'Выбег и биение',esc:'Отклик каналов',prop:'Геометрия лопастей',frame:'Геометрия рамы',bat:'Банки и разъём',bec:'Питание по ветвям',wire:'Контакт под вибрацией',vtx:'Видеотракт',imu:'Сигнал без движения',fc:'Порты и ресурсы',fw:'Совместимость образа',lens:'Тестовая сетка',rx:'Команды и телеметрия',rc:'Каналы стиков',cam:'Изображение и крепление',gps:'Данные навигации',aux:'Проверка периферии'})[kind(k)]
 }
 
-const mainRoutes={overview:'Обзор',production:'Производство',optics:'Камера',rotors:'Винты',radio:'Видео и RC',betaflight:'Betaflight',incidents:'Аварии',diagnostics:'Диагностика',journal:'Вылеты и ТО',check:'Допуск'}
+const mainRoutes={overview:'Обзор',production:'Производство',optics:'Камера',rotors:'Винты',radio:'Видео и RC',betaflight:'Betaflight',drive:'Drive Lab',incidents:'Аварии',diagnostics:'Диагностика',journal:'Вылеты и ТО',check:'Допуск'}
 function header(){
  const custom=Object.keys(own).filter(k=>!factoryKeys.includes(k))
  const section=placeTool||([2,3,4,5].includes(tab)?'diagnostics':Object.keys(routeTabs).find(x=>routeTabs[x]===tab))
@@ -10174,8 +10174,9 @@ function render(){
  const headerUI=header()
  if(placeTool){root.innerHTML=headerUI;return}
  const sub=tab>=0&&tab<=5?toolstrip():''
- root.innerHTML=headerUI+sub+'<div id="gview">'+[panel,journal,list,bench,cascade,history,overview,production,preflight,()=>''][tab]()+'</div>'+
+ root.innerHTML=headerUI+sub+'<div id="gview">'+[panel,journal,list,bench,cascade,history,overview,production,preflight,()=>'',()=>''][tab]()+'</div>'+
  `<div class="ghead gfoot"><small>QUADRO.TEAM SIM　 /　Ангар PRO · 08 · ${storage?'Личные борты сохраняются в этом браузере':'Нет локального сохранения'} · Учебные случаи временные</small>${btn('guide','Справка','gsub')}</div>`
+ if(tab===10)window.quadroBenchUI.drive($('gview'),{...labContext,storage})
  if(tab===9){
    const fcFailed=['fc','fw','bec','wire'].some(k=>keys.includes(k)&&critical(k))
    const video=readouts().v
@@ -10193,7 +10194,7 @@ function render(){
 }
 
 // Общая точка входа для инструментов и выбранной версии борта
-const routeTabs={overview:6,diagnostics:0,journal:1,faults:2,recordings:3,cascade:4,resource:5,production:7,check:8,betaflight:9}
+const routeTabs={overview:6,diagnostics:0,journal:1,faults:2,recordings:3,cascade:4,resource:5,production:7,check:8,betaflight:9,drive:10}
 const toolsMap={optics:0,rotors:1,radio:2,incidents:3}
 let placeTool='',labContext=null,engineReady=false
 const plate=b=>b?.cutFrame&&b.p?.[0]===0&&b.real?.frame?.cutId===b.cutFrame.id?b.cutFrame:null
@@ -10343,9 +10344,9 @@ function confirmLeave(next){
 let approved=false
 root.addEventListener('click',e=>{
  const b=e.target.closest('button[data-gr]')
- if(b&&tab===9&&!placeTool&&window.quadroBenchUI?.active){
+ if(b&&(tab===9||tab===10)&&!placeTool&&window.quadroBenchUI?.active){
    e.stopImmediatePropagation()
-   if(!b.disabled&&b.dataset.gr!=='dest:betaflight')window.quadroBenchUI.leave(()=>b.click())
+   if(!b.disabled&&b.dataset.gr!==(tab===9?'dest:betaflight':'dest:drive'))window.quadroBenchUI.leave(()=>b.click())
    return
  }
  if(!placeTool||approved)return

@@ -22,7 +22,7 @@ def fixture(root):
     (root / exe).write_bytes(b'MZ' + bytes(1024 * 1024))
     for name in pub.SOURCES:
         with tarfile.open(root / name, 'w:gz') as archive:
-            for path in ('metadata.json', 'bf/file', 'ofs/file'):
+            for path in ('metadata.json', 'bf/file', 'ofs/file', 'am32/LICENSE', 'build/drive-am32-build.mjs'):
                 info = tarfile.TarInfo(path)
                 info.size = 2
                 archive.addfile(info, BytesIO(b'{}'))

@@ -1,4 +1,5 @@
 import { flightRecorder } from './hangar/record.js';
+import { trainingOnly } from './hangar/driveConfig.js';
 import { mountFlightHud } from './pro/hud.js';
 import { controllerText } from './ui/Controller.js';
 import * as THREE from 'three';
@@ -38,11 +39,12 @@ export function startFlight(audio, session = null, droneId, assembly = null) {
   const rig = new CameraRig(config, model.group, world.terrain, model.chaseScale, assembly?.build.layout.tilt);
   rendering.setCamera(rig.active);
   // Assisted runs stay in the local aircraft journal, outside the shared standings.
-  const training = assembly?.spec?.hangar && (!assembly.spec.hangar.lossR || !assembly.spec.hangar.lossV);
+  const training = trainingOnly(assembly?.spec?.hangar, link.driveLab);
   const pilotBook = training ? {sample(){},reset(){},close(){}} : pilotLogger({quad,world,droneId,assembly,trials,timer:()=>timer});
   let prevArmed = false;
   let last = null;
   let loadingFrame = 0;
+  let redrawPaused = false;
 
   const spawnGroundY = config.world.plateauHeight + 0.12; // launch pad top
   let checkpoint = null;
@@ -90,6 +92,7 @@ export function startFlight(audio, session = null, droneId, assembly = null) {
     onQuality: (preset) => {
       world.applyQuality(preset);
       rendering.applyQuality(preset);
+      redrawPaused = true;
     },
     onReset: resetDrone,
     onRestart: () => trainingAction('restart'),
@@ -99,7 +102,7 @@ export function startFlight(audio, session = null, droneId, assembly = null) {
   onResize();
   requestAnimationFrame(frame);
 
-  function onResize() { rig.resize(window.innerWidth / window.innerHeight); }
+  function onResize() { rig.resize(window.innerWidth / window.innerHeight); redrawPaused = true; }
   window.addEventListener('resize', onResize);
 
   if (trials) {
@@ -160,6 +163,7 @@ export function startFlight(audio, session = null, droneId, assembly = null) {
 
     input.update(dt, menu.open || !link.ready || link.restarting > quad.time, timer?.counting);
     link.update(input, menu.open || document.hidden);
+    if (link.clockCheck != null && !menu.open) return;
     dispatchLog.sample();
     if (quad.hangar?.grounded && !serviceNotified) {
       serviceNotified=true;
@@ -177,7 +181,10 @@ export function startFlight(audio, session = null, droneId, assembly = null) {
     }
     if (menu.open) {
       menu.sync();
-      if (menu.controller.open) {
+      // Leave the last frame in the compositor while the FC is paused.
+      // Re-render only if resize or graphics settings invalidated the canvas.
+      // Menu, transmitter, pause handshake and localized labels still tick above.
+      if (menu.controller.open || !redrawPaused || (link.ready && quad.fc?.running)) {
         audio.update(dt, quad, true);
         return;
       }
@@ -213,6 +220,7 @@ export function startFlight(audio, session = null, droneId, assembly = null) {
     audio.update(dt, quad, menu.open);
 
     rendering.render();
+    redrawPaused = false;
     link.osd.update({state:link.state, fpv:rig.mode === 'fpv', paused:menu.open, canvas});
     session?.draw?.(canvas, rig.active, quad.pos, quad, menu.open || !link.ready);
     showFlightHud();

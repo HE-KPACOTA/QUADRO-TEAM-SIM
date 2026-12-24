@@ -75,7 +75,8 @@ export async function stage(destination, { dist = client, native = assertInstall
   const target = join(out,'native');
   const windows = process.platform === 'win32';
   for (const path of [
-    'installed.json', 'LICENSE-Betaflight', 'ofs/LICENSE', 'ofs/proto/ofs/v1/sim.proto',
+    'installed.json', 'LICENSE-Betaflight', 'LICENSE-AM32',
+    'bin/'+basename(native.am32), ...(!windows ? ['bin/drive-port'] : []), 'ofs/LICENSE', 'ofs/proto/ofs/v1/sim.proto',
     'ofs/library', 'ofs/godot/ui/osd_font.png', 'ofs/godot/ui/OSD_FONT_LICENSE.md',
     'bin/'+basename(native.sim), 'bin/'+basename(native.sitl),
     ...(windows ? ['MSYS2-NOTICES', ...Object.keys(dllDigests(dirname(native.sitl))).map(name => 'bin/'+name)] : []),
@@ -83,7 +84,7 @@ export async function stage(destination, { dist = client, native = assertInstall
 
   // bf:setup keeps private native builds mode 0700. A shared, signed .app
   // can be installed by a different user, and the bundle may be read-only.
-  if (!windows) for (const file of [native.sim,native.sitl]) {
+  if (!windows) for (const file of [native.sim,native.sitl,native.am32,native.drivePort]) {
     chmodSync(join(target,'bin',basename(file)),0o755);
   }
   // Fail packaging before signing if a dependency or native file is absent.

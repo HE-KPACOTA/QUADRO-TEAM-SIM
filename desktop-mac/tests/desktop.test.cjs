@@ -32,6 +32,27 @@ test('Preserve pre-existing Mac URL and a local-only, non-destructive IndexedDB 
   assert.equal(childEnv(undefined,dir).QUADRO_BF_HOME,join(dir,'.quadro-sim','betaflight'));
   assert.ok(!('NODE_OPTIONS' in childEnv()));
 });
+test('Drive Lab exports only the three CSV variants from the same-origin hangar',()=>{
+  const origin='http://127.0.0.1:5187';
+  const hangar=origin+'/quadro-hangar-v8.html';
+  const blob='blob:'+origin+'/doc';
+  const save=(file,source=hangar,address=blob,mime='text/csv;charset=utf-8')=>
+    allowExport(origin,source,address,file,mime);
+  for(const kind of ['reference','stand','closed-loop']){
+    const name='QUADRO-Drive-'+kind+'.csv';
+    assert.ok(save(name));
+    assert.ok(!save(name,origin+'/'));
+    assert.ok(!save(name,origin+'/map-editor/index.html'));
+    assert.ok(!save(name,'https://other.invalid/quadro-hangar-v8.html'));
+    assert.ok(!save(name,hangar,'blob:https://other.invalid/doc'));
+    assert.ok(!save(name,hangar,origin+'/file'));
+    assert.ok(!save(name,hangar,blob,'text/plain'));
+    assert.ok(!save('../'+name));
+    assert.ok(!save(name+'.exe'));
+  }
+  assert.ok(!save('QUADRO-Drive-custom.csv'));
+  assert.ok(!save('QUADRO-type-r-BOM.csv'));
+});
 test('Narrow workshop CSV export, JSON and Windows system keys',()=>{
   const origin='http://127.0.0.1:5187';
   const save=(file,mime='text/csv',src=origin+'/')=>allowExport(origin,src,'blob:'+origin+'/doc',file,mime);

@@ -48,6 +48,9 @@ function allowExport(origin, source, address, filename, mime) {
         /[\\/\x00-\x1f]/.test(filename) || filename.length > 240) return false;
     const type = mime.split(';')[0].trim().toLowerCase();
     if (type === 'text/csv') {
+      if (new URL(source).pathname === '/quadro-hangar-v8.html') {
+        return /^QUADRO-Drive-(?:reference|stand|closed-loop)\.csv$/.test(filename);
+      }
       return new URL(source).pathname === '/' &&
         /^QUADRO-(?:[a-zA-Z0-9_-]+-(?:BOM|wires)|flights-\d{4}-\d{2}-\d{2})\.csv$/.test(filename);
     }

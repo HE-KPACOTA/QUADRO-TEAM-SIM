@@ -84,7 +84,7 @@ def verify_files(root, items, commit):
         with tarfile.open(root / name, 'r:gz') as archive:
             names = [m.name.lstrip('./') for m in archive if m.isfile()]
             require('metadata.json' in names and all(any(n.startswith(k) for n in names)
-                    for k in ('bf/', 'ofs/')), 'Неверная поставка исходников ' + name)
+                    for k in ('bf/', 'ofs/', 'am32/LICENSE', 'build/drive-am32-build.mjs')), 'Неверная поставка исходников ' + name)
 
 
 def download(row, dest, commit):
@@ -113,7 +113,10 @@ def verify_bundle(folder):
     with tarfile.open(archive, 'r:gz') as tar:
         manifest = tar.extractfile('quadro-firstvds/SHA256SUMS').read().decode().splitlines()
         for path in ('src/atlas/mill.js', 'src/atlas/drift.js', 'src/atlas/cars.js',
-                     'server/firstvds/compose.yml', 'server/firstvds/ops.sh'):
+                     'server/firstvds/compose.yml', 'server/firstvds/ops.sh',
+                     'server/firstvds/Flight.Dockerfile','src/hangar/driveConfig.js',
+                     'src/hangar/driveLab.js','tools/betaflight/engine.mjs','tools/betaflight/drive-ofs.rs',
+                     'tools/betaflight/drive-am32-build.mjs','tools/betaflight/drive-aero.mjs'):
             require(sha(ROOT / path) + '  ' + path in manifest, 'В поставке изменён ' + path)
     return archive
 

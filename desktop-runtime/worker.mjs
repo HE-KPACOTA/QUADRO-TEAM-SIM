@@ -9,7 +9,7 @@ import { serveAssets } from './static.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const remote = 'https://sim.quadro.team';
 const ipv4 = '127.0.0.1';
-const channels = new Set(['/__quadro_bf/flight','/__quadro_bf/bench']);
+const channels = new Set(['/__quadro_bf/flight','/__quadro_bf/bench','/__quadro_bf/drive']);
 
 export function target(url) {
   const parsed = new URL(url);

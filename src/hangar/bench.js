@@ -1,3 +1,4 @@
+import { mountDrive } from './driveLab.js';
 import { transport } from '../betaflight/endpoint.js';
 import { inspectBench } from './benchBuild.js';
 import { structure, paint, heading, standby, t } from './benchView.js';
@@ -279,6 +280,10 @@ function startView(host,ctx) {
 }
 
 window.quadroBenchUI={
+  drive(root,ctx){
+    current?.dispose();
+    current=mountDrive(root,ctx);
+  },
   mount(root,ctx) {
     current?.dispose();
     root.innerHTML=structure(ctx);
@@ -291,7 +296,7 @@ window.quadroBenchUI={
   },
   get active(){return !!current?.active;},
   get locked(){return !!current?.state.lock;},
-  get hint(){return current && heading(current.state.phase);},
+  get hint(){return current?.hint || (current && heading(current.state.phase));},
   leave(fn){if (current) current.leave(fn); else fn();},
   escape(){return current?.escape()||false;}
 };

@@ -57,7 +57,7 @@ async function start(args) {
         http.headersTimeout = 10000;
         server.middlewares.use(createRelay(origin, port));
         http.on('upgrade', (req, socket) => {
-          if (req.url === '/__quadro_bf/flight' && local(req) &&
+          if (['/__quadro_bf/flight','/__quadro_bf/bench','/__quadro_bf/drive'].includes(req.url) && local(req) &&
               req.headers.origin === 'http://' + host + ':' + port) return;
           req.url = ''; // Do not dispatch a rejected upgrade to the SITL bridge.
           socket.destroy();

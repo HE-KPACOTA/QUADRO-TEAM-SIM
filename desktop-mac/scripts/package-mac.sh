@@ -19,7 +19,7 @@ verify_app() {
   arm64_only "$app/Contents/MacOS/$product"
   [[ -f "$app/Contents/Resources/app/main.cjs" && -f "$app/Contents/Resources/QUADRO.icns" ]] ||
     fail "Неполный комплект $app"
-  [[ -f "$app/Contents/Resources/quadro-runtime/dist/index.html" && -x "$app/Contents/Resources/quadro-runtime/native/bin/ofs-sim" ]] ||
+  [[ -f "$app/Contents/Resources/quadro-runtime/dist/index.html" && -x "$app/Contents/Resources/quadro-runtime/native/bin/ofs-sim" && -x "$app/Contents/Resources/quadro-runtime/native/bin/am32-sitl" && -x "$app/Contents/Resources/quadro-runtime/native/bin/drive-port" ]] ||
     fail "Нет локального клиента или Betaflight."
   codesign --verify --deep --strict --verbose=2 "$app"
 }
@@ -122,7 +122,7 @@ ditto --norsrc --noextattr app "$resources/app"
 node ../desktop-runtime/branding.cjs "$resources"
 runtime="$resources/quadro-runtime"
 node ../desktop-runtime/stage.mjs "$runtime"
-for native in "$runtime/native/bin/ofs-sim" "$runtime/native/bin/betaflight_SITL.elf"; do
+for native in "$runtime/native/bin/ofs-sim" "$runtime/native/bin/betaflight_SITL.elf" "$runtime/native/bin/am32-sitl" "$runtime/native/bin/drive-port"; do
   arm64_only "$native"
   sign "$native"
 done

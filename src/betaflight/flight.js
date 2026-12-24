@@ -1,3 +1,5 @@
+import { checkFlightClock } from './flightWatch.js';
+import { driveFor } from '../hangar/driveConfig.js';
 import { desktopApp } from '../desktop.js';
 import { transport, hosted } from './endpoint.js';
 import { hangarBootMatches } from './hangarLink.js';
@@ -36,6 +38,9 @@ export class FlightLink {
     this.quad = quad;
     this.world = world;
     this.drone = drone;
+    // One snapshot for the leaderboard policy, the load packet and all resets.
+    try { this.driveLab=driveFor(drone,quad.spec,localStorage); }
+    catch { console.warn('Drive Lab · unreadable profile, using standard OFS'); }
     this.timer = activeTimer;
     quad.sitl = true;
     quad.mode = quad.mode === 'acro' ? 'acro' : 'angle';
@@ -113,6 +118,7 @@ export class FlightLink {
       this.payload.workshop = this.quad.spec.workshop;
       this.payload.workshopProtocol = workshopProtocol;
     }
+    if (this.driveLab) this.payload.driveLab=this.driveLab;
     this.send(this.payload);
   }
 
@@ -128,6 +134,11 @@ export class FlightLink {
       clearTimeout(this.bootTimer);
       this.payload = null;
       const spec = quad.spec;
+      if (this.driveLab && (!value.profile?.driveLab ||
+          value.profile.driveLab.blades!==this.driveLab.blades ||
+          this.driveLab.motors.some((m,i)=>Object.keys(m).some(k=>value.profile.driveLab.motors?.[i]?.[k]!==m[k])))) {
+        return this.fail('Drive Lab · '+label('mismatch'));
+      }
       if (spec?.workshop !== undefined) {
         const issues = profileIssues(spec, value.profile);
         if (value.workshopProtocol !== workshopProtocol) issues.push('protocol');
@@ -200,7 +211,7 @@ export class FlightLink {
     this.paused = paused || quad.crashed;
     const now = performance.now();
     if (this.paused || wasPaused || this.advancedAt == null) this.advancedAt = now;
-    if (now - this.advancedAt > 5000) return this.fail(label('stalled'));
+    if (!checkFlightClock(this,now,()=>this.fail(label('stalled')))) return;
     const packet = radio.sample(input,this.paused);
     if (this.socket.bufferedAmount < 16384) this.send(packet);
     const down = state.radio?.linkUp !== true;

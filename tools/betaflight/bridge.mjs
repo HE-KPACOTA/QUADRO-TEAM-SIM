@@ -8,6 +8,8 @@ import { workshopProtocol } from '../../src/betaflight/workshopProfile.js';
 import { workshopLoad } from './workshop-load.mjs';
 import { ArmWindow } from './arm-window.mjs';
 import { controls, local, neutral } from './contract.mjs';
+import { serveDrive } from './drive-bridge.mjs';
+import { parseDrive, accepts } from '../../src/hangar/driveConfig.js';
 import { serveBench } from './bench.mjs';
 import { assertInstalled } from './paths.mjs';
 
@@ -42,7 +44,7 @@ export function attach(server) {
     try {
       const paths = assertInstalled();
       if (req.url === base+'status') return reply(200,'application/json',JSON.stringify({
-        ready:true, busy:!!owner, benchProtocol:1, benchUrl,
+        ready:true, busy:!!owner, benchProtocol:1, benchUrl, driveProtocol:4,
         workshopProtocol:typeof Engine.prototype.loadWorkshop === 'function' ? workshopProtocol : null,
       }));
       if (req.url === base+'font.png') {
@@ -55,13 +57,14 @@ export function attach(server) {
   });
   const upgrade = (req,socket,head) => {
     const bench = req.url === base+'bench';
-    if (!bench && req.url !== base+'flight') return;
+    const drive = req.url === base+'drive';
+    if (!bench && !drive && req.url !== base+'flight') return;
     if (!local(req,true) || owner) return socket.destroy();
     let paths;
     try { paths = assertInstalled(); } catch { return socket.destroy(); }
     wss.handleUpgrade(req,socket,head, ws => {
       owner = ws;
-      const session = bench ? serveBench(ws, paths, url => { benchUrl = url; }) : serve(ws, paths);
+      const session = drive ? serveDrive(ws, paths) : bench ? serveBench(ws, paths, url => { benchUrl = url; }) : serve(ws, paths);
       session.catch(e => console.error('[SITL]',e)).finally(() => { owner = benchUrl = null; });
     });
   };
@@ -294,7 +297,10 @@ export async function serve(ws,paths,{hosted=false}={}) {
         pendingDamage = null;
         activeBuild = workshopLoad(p, activeBuild);
         const selected = activeBuild;
-        if (gen === 1) geometry = { boxes:p.world.boxes, grid:p.world.grid };
+        const driveLab = p.driveLab===undefined ? undefined : parseDrive(p.driveLab);
+        if (driveLab && !accepts(selected.id,selected.build,driveLab.blades)) throw Error('Drive Lab · incompatible propeller');
+        if (gen === 1) geometry = { boxes:p.world.boxes, grid:p.world.grid, driveLab };
+        else if (JSON.stringify(geometry.driveLab)!==JSON.stringify(driveLab)) throw Error('Drive Lab · restart required');
         const world = { ...geometry, spawn:p.world.spawn, groundOffset:p.world.groundOffset };
         ready = false;
         paused = requireLow = true;

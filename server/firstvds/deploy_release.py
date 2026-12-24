@@ -164,6 +164,9 @@ def verify(root, new_maps=False, log=None):
     pages = [www / 'index.html']
     if new_maps:
         pages.append(www / 'quadro-hangar-v8.html')
+        drive = [f for f in (www / 'assets').glob('*.js') if b'QUADRO_DRIVE_LAB_4' in f.read_bytes()]
+        require(len(drive) >= 1, 'Нет интерфейса Drive Lab v4 в клиенте.')
+        pages.extend(drive)
         for pattern in ('mill-*.js', 'drift-*.js', 'game-*.js', 'hangar-*.js',
                         'bfgear-*.png', 'bfport-*.png', 'bfpid-*.png',
                         'bfmanual3-*.png', 'bfselect-*.png', 'bfconnected-*.png'):

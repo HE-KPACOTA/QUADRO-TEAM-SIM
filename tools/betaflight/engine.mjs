@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { once } from 'node:events';
@@ -12,7 +12,19 @@ import { nativeEnv } from './paths.mjs';
 import { prepareQuad, profileInfo, workshopStem } from './profiles.mjs';
 import { prepareWorld } from './world.mjs';
 import { modelId, mspPort, neutral } from './contract.mjs';
+import { accepts, parseDrive } from '../../src/hangar/driveConfig.js';
 import { FlightDamage } from './damage.mjs';
+
+// This is an allow-list, not a way to select native commands or paths.
+// Every OFS process gets a private cwd. Rewrite only while idle, between loads.
+export function driveInput(id, build, drive) {
+  if (drive == null) return null;
+  const profile = parseDrive(drive);
+  if (!accepts(id,build,profile.blades)) throw Error('Drive Lab · проверьте диаметр и число лопастей');
+  const values = profile.motors.flatMap(m => [m.timing,m.pwm,m.start,m.brake]);
+  const payload = [4, profile.blades, ...values].join(' ');
+  return {profile, payload};
+}
 
 // One owned OFS server. The renderer never chooses executable paths or gRPC methods.
 export class Engine {
@@ -27,9 +39,13 @@ export class Engine {
     await mkdir(data, { recursive:true, mode:0o700 });
     this.work = await mkdtemp(join(data, 'run-'));
     const portFile = join(this.work, 'port');
+    const env = {...nativeEnv(this.paths), QUADRO_DRIVE_WORK:this.work};
+    // Only the isolated local stand can supply this nativePaths flag. The
+    // normal bridge never takes it from a renderer or network request.
+    if (this.paths.driveFirmwareStand === true) env.QUADRO_DRIVE_AM32 = this.paths.am32;
     const child = this.child = spawn(sim, [
       '--listen', '127.0.0.1:0', '--port-file', portFile, '--data-dir', data,
-    ], { cwd:this.work, windowsHide:true, env:nativeEnv(this.paths), stdio:['ignore','ignore','pipe'] });
+    ], { cwd:this.work, windowsHide:true, env, stdio:['ignore','ignore','pipe'] });
     this.onExit = () => { if (child.exitCode == null) child.kill('SIGTERM'); };
     process.once('exit', this.onExit);
     child.stderr.on('data', chunk => { this.lastLog = ((this.lastLog || '') + chunk).slice(-2000); });
@@ -128,6 +144,11 @@ export class Engine {
     this.stopStreams();
     if (this.updating) await this.updating;
     const droneId = modelId(id);
+    const drive = driveInput(droneId, build, data.driveLab);
+    const stand = this.paths.driveFirmwareStand === true;
+    if (stand && (realtime || !drive || !this.paths.am32)) throw Error('AM32 · требуется автономный стенд');
+    for (const name of ['drive4.in','drive4.out']) await rm(join(this.work, name), {force:true});
+    if (drive) await writeFile(join(this.work,'drive4.in'), drive.payload, {flag:'wx', mode:0o600});
     const video = this.video = videoProfile(droneId, build?.hd);
     const { dir, palSeed } = build
       ? {dir:join(this.paths.data, 'models', 'workshop', workshopStem(droneId, build)), palSeed:false}
@@ -140,11 +161,25 @@ export class Engine {
       openLoopFc:false, stabilize:false, keepAlive:true,
     }, 75000);
     this.loaded = true;
+    if (drive && await readFile(join(this.work,'drive4.out'),'utf8').catch(() => '') !== drive.payload) {
+      throw Error('Drive Lab · OFS не подтвердил профиль ESC');
+    }
     const port = mspPort(reply.configuratorAddress); // no serial endpoint means no SITL
     await this.call('setSticks', neutral());
     // Start the sim clock disarmed. Do not spend race countdown time booting the FC.
     let state;
-    const advance = async seconds => (state = await this.call('run', {seconds}, 45000));
+    const advance = async seconds => {
+      if (!stand) return (state = await this.call('run', {seconds}, 45000));
+      // Yield regularly during an offline run for cancellation and feedback.
+      let ticks = Math.round(seconds * 8000);
+      do {
+        const batch = Math.min(ticks, 2000);
+        state = await this.call('run',{seconds:batch / 8000},45000);
+        this.paths.driveProgress?.(state.timeS);
+        ticks -= batch;
+      } while (ticks > 0);
+      return state;
+    };
     if (video.hd) {
       await advance(3.5);
       const rebooted = await ensureHd({ id:droneId, port, advance, state, video });
@@ -165,7 +200,9 @@ export class Engine {
     } else {
       this.hangar = this.damage = undefined;
     }
-    return {port, state, hz:reply.baseHz, profile:profileInfo(droneId, build)};
+    const profile = profileInfo(droneId, build);
+    if (drive) profile.driveLab = drive.profile;
+    return {port, state, hz:reply.baseHz, profile};
   }
 
   stream(method, request, receive, failed) {
