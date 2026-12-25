@@ -13,6 +13,7 @@ REPO = 'HE-KPACOTA/QUADRO-TEAM-SIM'
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ('QUADRO-SIM-arm64.dmg', 'QUADRO-SIM-Setup-x64.exe')
 SOURCES = ('QUADRO-sources-mac.tar.gz', 'QUADRO-sources-win.tar.gz')
+RECIPES = ('setup.mjs', 'paths.mjs', 'drive-am32-build.mjs', 'windows-build.mjs', 'windows-job.rs')
 UI = {'QUADRO-UI.json', 'QUADRO-UI.bin'}
 COMMIT = 'QUADRO-COMMIT.txt'
 SUMS = 'SHA256SUMS'
@@ -82,9 +83,17 @@ def verify_files(root, items, commit):
                 require(binary.read(2) == b'MZ', 'Неверный Setup.exe.')
     for name in SOURCES:
         with tarfile.open(root / name, 'r:gz') as archive:
-            names = [m.name.lstrip('./') for m in archive if m.isfile()]
-            require('metadata.json' in names and all(any(n.startswith(k) for n in names)
-                    for k in ('bf/', 'ofs/', 'am32/LICENSE', 'build/drive-am32-build.mjs')), 'Неверная поставка исходников ' + name)
+            files = [(m.name.removeprefix('./'), m) for m in archive if m.isfile()]
+            require(any(n == 'metadata.json' for n, _ in files)
+                    and any(n == 'am32/LICENSE' for n, _ in files)
+                    and all(any(n.startswith(k) for n, _ in files) for k in ('bf/', 'ofs/')),
+                    'Неверная поставка исходников ' + name)
+            for path in RECIPES:
+                entries = [m for n, m in files if n == 'build/' + path]
+                local = (ROOT / 'tools/betaflight' / path).read_bytes()
+                require(len(entries) == 1 and entries[0].size == len(local)
+                        and archive.extractfile(entries[0]).read() == local,
+                        'Расхождение с коммитом в ' + name + ' · build/' + path)
 
 
 def download(row, dest, commit):
@@ -116,6 +125,7 @@ def verify_bundle(folder):
                      'server/firstvds/compose.yml', 'server/firstvds/ops.sh',
                      'server/firstvds/Flight.Dockerfile','src/hangar/driveConfig.js',
                      'src/hangar/driveLab.js','tools/betaflight/engine.mjs','tools/betaflight/drive-ofs.rs',
+                     'tools/betaflight/setup.mjs','tools/betaflight/paths.mjs',
                      'tools/betaflight/drive-am32-build.mjs','tools/betaflight/drive-aero.mjs'):
             require(sha(ROOT / path) + '  ' + path in manifest, 'В поставке изменён ' + path)
     return archive

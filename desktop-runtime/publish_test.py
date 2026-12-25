@@ -11,21 +11,26 @@ from unittest.mock import patch
 import publish as pub
 
 SHA = 'a' * 40
-TAG = 'desktop-v1.3.0'
+TAG = 'desktop-v1.4.1'
 RUN = '2255'
 
 
-def fixture(root):
+def fixture(root, stale=False):
     """Minimal binary headers and source tree for the format checks, never executable."""
     dmg, exe = pub.ASSETS
     (root / dmg).write_bytes(bytes(1024 * 1024) + b'koly' + bytes(508))
     (root / exe).write_bytes(b'MZ' + bytes(1024 * 1024))
     for name in pub.SOURCES:
         with tarfile.open(root / name, 'w:gz') as archive:
-            for path in ('metadata.json', 'bf/file', 'ofs/file', 'am32/LICENSE', 'build/drive-am32-build.mjs'):
-                info = tarfile.TarInfo(path)
-                info.size = 2
-                archive.addfile(info, BytesIO(b'{}'))
+            files = dict.fromkeys(('metadata.json', 'bf/file', 'ofs/file', 'am32/LICENSE'), b'{}')
+            for path in pub.RECIPES:
+                files['build/' + path] = (pub.ROOT / 'tools/betaflight' / path).read_bytes()
+            if stale and name == 'QUADRO-sources-win.tar.gz':
+                files['build/paths.mjs'] = files['build/paths.mjs'].replace(b'core.eol=lf', b'core.eol=xx')
+            for path, data in files.items():
+                info = tarfile.TarInfo('./' + path)
+                info.size = len(data)
+                archive.addfile(info, BytesIO(data))
     for name in pub.ASSETS:
         (root / (name + '.sha256')).write_text(pub.sha(root / name) + '  ' + name + '\n')
     (root / pub.COMMIT).write_text(SHA + '\n')
@@ -70,6 +75,11 @@ class Checksums(OfflineCase):
             pub.verify_files(self.folder, items, SHA)
         del items[exe]['digest']
         with self.assertRaisesRegex(RuntimeError, 'суммы'):
+            pub.verify_files(self.folder, items, SHA)
+
+    def test_stale_windows_recipe_even_when_checksums_match(self):
+        items = pub.assets(fixture(self.folder, stale=True))
+        with self.assertRaisesRegex(RuntimeError, 'win.tar.gz.*paths.mjs'):
             pub.verify_files(self.folder, items, SHA)
 
     def test_duplicate_or_missing_asset(self):

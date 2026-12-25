@@ -8,7 +8,7 @@ import { availableParallelism } from 'node:os';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  assertInstalled, BF_SHA, BF_TAG, digest, executables, nativeEnv, nativePaths, OFS_SHA, PROTO_SHA256, runtimeInfo,
+  assertInstalled, BF_SHA, BF_TAG, digest, executables, nativeEnv, nativePaths, OFS_SHA, PROTO_SHA256, runtimeInfo, sourceGitArgs,
 } from './paths.mjs';
 
 import { prepareDriveOfs } from './drive-ofs.mjs';
@@ -58,7 +58,7 @@ function preflight(cwd) {
 
 function checkout(dir, url, sha, ref = sha) {
   mkdirSync(dir);
-  const git = (...args) => run('git', ['-c', 'core.autocrlf=false', '-c', 'core.longpaths=true', ...args], dir);
+  const git = (...args) => run('git', sourceGitArgs(...args), dir);
   git('init', '--quiet');
   git('remote', 'add', 'origin', url);
   git('fetch', '--depth=1', '--no-tags', 'origin', ref);
@@ -160,8 +160,7 @@ function build(tmp, stage, sources) {
   if (win) apply('ofs-sitl-windows.patch');
   restrictFirmware(bf);
   if (win) win.prepareWindowsUart(bf, changeOnce);
-  run('git', ['-c', 'core.autocrlf=false', '-c', 'core.longpaths=true',
-    'submodule', 'update', '--init', '--recursive', '--depth', '1'], bf);
+  run('git', sourceGitArgs('submodule', 'update', '--init', '--recursive', '--depth', '1'), bf);
   if (sources) {
     sourceCopy(bf, join(sources, 'bf'));
     sourceCopy(ofs, join(sources, 'ofs'));
@@ -186,7 +185,7 @@ function build(tmp, stage, sources) {
       sourceCopy(join(am32,part),join(sources,'am32',part));
     }
     for (const file of ['drive-am32-build.mjs','drive-port.rs','setup.mjs','paths.mjs',
-      'drive-ofs.mjs','drive-ofs.rs','drive-aero.mjs','windows-build.mjs']) {
+      'drive-ofs.mjs','drive-ofs.rs','drive-aero.mjs','windows-build.mjs','windows-job.rs']) {
       sourceCopy(join(here,file),join(sources,'build',file));
     }
     writeFileSync(join(sources,'am32','QUADRO.txt'),

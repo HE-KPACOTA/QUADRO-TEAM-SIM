@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { test,expect } from '@playwright/test';
 
 test.use({viewport:{width:1540,height:1180},...(process.env.QUADRO_DRIVE_CAPTURE?{deviceScaleFactor:1}:{}),locale:'ru-RU',
-  userAgent:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/145.0.0.0 Electron/41.0.0 Safari/537.36 QuadroDesktop/1.4.0'});
+  userAgent:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/145.0.0.0 Electron/41.0.0 Safari/537.36 QuadroDesktop/1.4.1'});
 const act=(page,cmd)=>page.locator('[data-dl="'+cmd+'"]');
 async function enter(page) {
   await page.addInitScript(()=>{

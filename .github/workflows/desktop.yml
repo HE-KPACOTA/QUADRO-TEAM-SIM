@@ -60,6 +60,8 @@ jobs:
       - run: npm ci --ignore-scripts --prefix desktop-mac
       - run: npm run build
       - run: node desktop-runtime/verify-maps.mjs dist
+      - name: Verify native source line endings and digest guard
+        run: node --test tests/unit/drive-eol.test.js
       - run: npm run bf:setup
         env:
           QUADRO_EXPORT_SOURCES: ${{ runner.temp }}/quadro-src
@@ -148,7 +150,7 @@ jobs:
             grep -q '/bf/' "$RUNNER_TEMP/source-list"
             grep -q '/am32/LICENSE$' "$RUNNER_TEMP/source-list"
             grep -q '/build/drive-am32-build.mjs$' "$RUNNER_TEMP/source-list"
-            for file in paths.mjs drive-ofs.rs drive-ofs.mjs drive-aero.mjs windows-build.mjs drive-port.rs; do
+            for file in paths.mjs drive-ofs.rs drive-ofs.mjs drive-aero.mjs windows-build.mjs windows-job.rs drive-port.rs; do
               grep -Fq "/build/$file" "$RUNNER_TEMP/source-list"
             done
             grep -q '/ofs/' "$RUNNER_TEMP/source-list"
@@ -161,5 +163,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" artifacts/* --verify-tag --draft \
-            --title "QUADRO.TEAM SIM · $GITHUB_REF_NAME · Drive Lab v4" \
+            --title "QUADRO.TEAM SIM · $GITHUB_REF_NAME · Drive Lab v4 · Windows fix" \
             --notes-file docs/desktop/RELEASE.md

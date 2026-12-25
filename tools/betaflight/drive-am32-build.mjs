@@ -76,10 +76,14 @@ const settings = String.raw`
 // Emit modified translation units separately. The checkout and its GPL
 // license remain pristine for the corresponding-source archive.
 function adapter(source, file, sha, apply) {
-  const before = readFileSync(join(source, 'Mcu/SITL/Src', file), 'utf8');
-  if (createHash('sha256').update(before).digest('hex') !== sha)
-    throw Error('AM32 v2.22 · другая версия исходника ' + file);
-  const updated = apply(before);
+  const bytes = readFileSync(join(source, 'Mcu/SITL/Src', file));
+  const actual = createHash('sha256').update(bytes).digest('hex');
+  if (actual !== sha) {
+    const eol = bytes.includes('\r\n') ? ' · обнаружены CRLF' : '';
+    throw Error('AM32 v2.22 · другая версия исходника ' + file + eol +
+      ' · SHA-256 ' + actual + ' · ожидался ' + sha);
+  }
+  const updated = apply(bytes.toString('utf8'));
   const dest = 'qts-' + file;
   writeFileSync(join(source, dest), '// Modified for QUADRO Drive Lab v4 · 2026-12-25\n' + updated, {flag:'wx'});
   return dest;

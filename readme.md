@@ -8,7 +8,7 @@
 |---|---|
 | [![Двор завода](docs/desktop/atlas/mill.jpg)](docs/desktop/atlas/mill.jpg) | [![Тандем на автодроме](docs/desktop/atlas/drift.jpg)](docs/desktop/atlas/drift.jpg) |
 
-**Версия 1.4.0 · Drive Lab v4.** [Описание обновления](docs/desktop/RELEASE.md) · [Все выпуски](https://github.com/HE-KPACOTA/QUADRO-TEAM-SIM/releases). Ссылки ниже ведут на последний опубликованный комплект для обеих платформ.
+**Версия 1.4.1 · Drive Lab v4.** Исправлена загрузка исходников AM32 при сборке на Windows. [Описание обновления](docs/desktop/RELEASE.md) · [Все выпуски](https://github.com/HE-KPACOTA/QUADRO-TEAM-SIM/releases). Ссылки ниже ведут на последний опубликованный комплект для обеих платформ.
 
 ## Стенд регуляторов и приводов
 
