@@ -9,7 +9,7 @@ export const BF_SHA = 'e0b7bb01b17b21351057e9ead2d1ab39dd44fa16';
 export const BF_TAG = '2026.6.2';
 export const PROTO_SHA256 = '8d21cb572585c5a0f97da32a073403b2a802b28f154681f34c536818c1c5a914';
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const build = [process.platform, process.arch, OFS_SHA.slice(0, 12), BF_SHA.slice(0, 12), 'drive4-lf1'].join('-');
+const build = [process.platform, process.arch, OFS_SHA.slice(0, 12), BF_SHA.slice(0, 12), 'drive4-ucrt2'].join('-');
 const windows = process.platform === 'win32';
 
 // AM32 marks files as text=auto. With autocrlf=false Git can still use

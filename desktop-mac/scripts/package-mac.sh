@@ -23,21 +23,44 @@ verify_app() {
     fail "Нет локального клиента или Betaflight."
   codesign --verify --deep --strict --verbose=2 "$app"
 }
+# Only retry a busy detach of our own private staging volume. Other errors
+# keep their original exit code. Never enumerate or force-eject user volumes.
+detach_owned() {
+  local delay rc
+  [[ "$attached" == 1 && "$mountpoint" == "$work/mounted" && -n "$work" ]] || return 1
+  detach_started=1
+  for delay in 0 1 2 4; do
+    if [[ "$delay" != 0 ]]; then sleep "$delay"; fi
+    if hdiutil detach "$mountpoint"; then
+      attached=0
+      return 0
+    else
+      rc=$?
+    fi
+    if [[ "$rc" != 16 ]]; then return "$rc"; fi
+  done
+  return 16
+}
 check_image() {
   local disk="$1"
   hdiutil verify "$disk"
   hdiutil attach -nobrowse -noautoopen -readonly -mountpoint "$mountpoint" "$disk"
+  detach_started=0
   attached=1
   [[ "$(readlink "$mountpoint/Applications")" == /Applications ]] || fail "Нет ссылки Applications"
   verify_app "$mountpoint/$product.app"
-  hdiutil detach "$mountpoint"
-  attached=0
+  detach_owned
 }
 cleanup() {
   local status=$?
   trap - EXIT INT TERM HUP
+  if [[ "$attached" == 1 && "$detach_started" == 0 ]]; then
+    detach_owned || status=$?
+  fi
   if [[ "$attached" == 1 ]]; then
-    hdiutil detach "$mountpoint" || { echo "Закройте образ в Finder. Временная папка сохранена $work" >&2; exit 1; }
+    echo "Образ остаётся подключённым. Временная папка сохранена $work" >&2
+    if [[ "$status" == 0 ]]; then status=1; fi
+    exit "$status"
   fi
   # A signal could arrive just as hdiutil attaches. Never delete a mounted volume.
   if [[ -d "$mountpoint" ]]; then rmdir "$mountpoint" || exit 1; fi
@@ -85,6 +108,7 @@ done
 work=$(mktemp -d "$release/.pack.XXXXXXXX")
 mountpoint="$work/mounted"
 attached=0
+detach_started=0
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
 mkdir "$mountpoint"

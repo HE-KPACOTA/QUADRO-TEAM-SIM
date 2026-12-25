@@ -30,6 +30,7 @@ jobs:
           for f in tools/quadro-*/SHA256SUMS; do sha256sum -c --quiet "$f"; done
           npm run firstvds:pack
           node desktop-runtime/verify-maps.mjs dist
+          node --test desktop-runtime/detach.test.cjs
           python3 -B desktop-runtime/publish_test.py
           cd artifacts
           sha256sum -c QUADRO-FirstVDS.tar.gz.sha256

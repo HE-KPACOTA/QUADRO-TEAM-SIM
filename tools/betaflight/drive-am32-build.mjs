@@ -8,6 +8,11 @@ import { join, resolve } from 'node:path';
 
 export const AM32_SHA = '3863f9dfd9132cc0f6d42dce5dede49faa72c8ca';
 
+// AM32's "IO.h" collides with UCRT <io.h> on a case-insensitive
+// filesystem. Only quoted includes may search the firmware directories.
+// Likewise keep Inc/signal.h separate from the C runtime's <signal.h>.
+export const firmwareHeaders = Object.freeze(['-iquote', 'Mcu/SITL/Inc', '-iquote', 'Inc']);
+
 // Input is a sequence of complete bidirectional DShot300 frames on a
 // private pipe. Every command advances a fixed number of 500 us periods.
 // Stock AM32 still decodes edges via DMA, commands phases, commutates
@@ -153,8 +158,8 @@ void sitl_start_sim_thread(void)
   const ucrt = join(env.QUADRO_MSYS_ROOT || 'C:\\msys64', 'ucrt64', 'bin');
   const cc = win ? join(ucrt, 'gcc.exe') : 'cc';
   if (win && !existsSync(cc)) throw Error('Установите mingw-w64-ucrt-x86_64-gcc в MSYS2.');
-  const args = ['-DAM32_MCU="SITL"', '-DAM32_SITL_CAN', '-IMcu/SITL/Inc', '-IMcu/SITL/sim',
-    '-D_GNU_SOURCE', '-DCANARD_64_BIT=(__SIZEOF_POINTER__ == 8)', '-funsigned-char', '-iquote', 'Inc',
+  const args = ['-DAM32_MCU="SITL"', '-DAM32_SITL_CAN', ...firmwareHeaders, '-IMcu/SITL/sim',
+    '-D_GNU_SOURCE', '-DCANARD_64_BIT=(__SIZEOF_POINTER__ == 8)', '-funsigned-char',
     '-O2', '-fno-strict-aliasing', '-pthread', '-ISrc/DroneCAN', '-ISrc/DroneCAN/libcanard',
     '-ISrc/DroneCAN/dsdl_generated/include', '-o', resolve(output),
     ...(!mac ? ['-fsingle-precision-constant'] : []), ...files, main, input, scheduler,

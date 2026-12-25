@@ -59,6 +59,9 @@ fi
 [[ "$(main_head)" == "$sha" ]] || die 'Проверка отправленного коммита не пройдена.'
 wait_for_run deploy.yml main
 ubuntu_id=$run_id
+# Both installers must exist and match this commit before allocating the tag.
+wait_for_run desktop.yml main
+python3 -B desktop-runtime/native_ci.py check "$sha" "$run_id"
 [[ "$(main_head)" == "$sha" ]] || die 'После CI изменился main, выпуск остановлен.'
 if [[ -z "$(tag_head)" ]]; then
   if ! git show-ref --verify --quiet "refs/tags/$tag"; then

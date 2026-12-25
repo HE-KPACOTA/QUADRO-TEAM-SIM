@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sourceGitArgs } from '../../tools/betaflight/paths.mjs';
-import { buildAM32 } from '../../tools/betaflight/drive-am32-build.mjs';
+import { buildAM32, firmwareHeaders } from '../../tools/betaflight/drive-am32-build.mjs';
 
 function temporary(t) {
   const path = mkdtempSync(join(tmpdir(), 'quadro eol-'));
@@ -57,5 +57,27 @@ test('Drive Lab · rejects unexpected AM32 bytes before compiling', t => {
     assert.throws(() => buildAM32({source,output:join(source,'unused')}), error =>
       /sitl_main\.c.*SHA-256 [a-f0-9]{64}.*e6eb3eb5/.test(error.message) &&
       error.message.includes('CRLF') === (ending === '\r\n'));
+  }
+});
+
+test('Drive Lab · quoted AM32 headers cannot shadow <io.h> or <signal.h>', t => {
+  const cwd = temporary(t);
+  const cc = process.platform === 'win32'
+    ? join(process.env.QUADRO_MSYS_ROOT || 'C:\\msys64','ucrt64','bin','gcc.exe') : 'cc';
+  const env = {...process.env};
+  if (process.platform === 'win32') {
+    for (const key of Object.keys(env)) if (key.toLowerCase() === 'path') delete env[key];
+    env.PATH = join(cc,'..') + ';' + (process.env.PATH || process.env.Path || '');
+  }
+  mkdirSync(join(cwd,'system'));
+  for (const [dir,file] of [['Mcu/SITL/Inc','io.h'], ['Inc','signal.h']]) {
+    // Lowercase on purpose: reproduce the Windows collision even on Linux.
+    mkdirSync(join(cwd,dir),{recursive:true});
+    writeFileSync(join(cwd,dir,file),'FIRMWARE_HEADER\n');
+    writeFileSync(join(cwd,'system',file),'RUNTIME_HEADER\n');
+    const input = '#include "' + file + '"\n#include <' + file + '>\n';
+    const out = execFileSync(cc, [...firmwareHeaders,'-I','system','-E','-P','-x','c','-'],
+      {cwd,env,input,encoding:'utf8',windowsHide:true,timeout:30000});
+    assert.deepEqual(out.trim().split(/\s+/),['FIRMWARE_HEADER','RUNTIME_HEADER']);
   }
 });

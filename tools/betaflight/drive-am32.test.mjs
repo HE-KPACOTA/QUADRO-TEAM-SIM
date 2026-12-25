@@ -1,4 +1,8 @@
 import test from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 import { driveFrame, runAM32 } from './drive-am32.mjs';
 import { nativePaths } from './paths.mjs';
@@ -20,6 +24,28 @@ test('AM32 · DShot300, inverted CRC, throttle domain and invalid EEPROM', async
   await assert.rejects(runAM32({...setup, kQ:[0,0]}), /нагрузка/);
   await assert.rejects(runAM32({...setup, motors:[...motors.slice(0,3),{...defaults,timing:43}]}), /ESC/);
   await assert.rejects(runAM32({...setup, signal:AbortSignal.abort()}), {name:'AbortError'});
+});
+
+test('AM32 · redirect diagnostics in append mode without redirecting the DShot pipe', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'quadro am32 log-'));
+  t.after(() => rmSync(cwd, {force:true, recursive:true, maxRetries:3}));
+  const log = 'motor log.txt';
+  const path = join(cwd,log);
+  writeFileSync(path,'previous run\n');
+  for (let n = 1; n <= 2; n++) {
+    const run = spawnSync(binary, ['--log-file',log,'--speedup','0','--exit-on-reset'], {
+      cwd, windowsHide:true, encoding:'utf8', timeout:30000,
+      input:'26 24 100 10\n' + driveFrame(0) + ' 20 12.4 0.00000012\n',
+    });
+    assert.ifError(run.error);
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout.trim(), /^Q 10000 [^\r\n]+$/);
+    assert.doesNotMatch(run.stderr, /AM32 SITL: eeprom=/);
+    const contents = readFileSync(path,'utf8');
+    assert.ok(contents.startsWith('previous run\n'));
+    assert.equal(contents.split('AM32 SITL: eeprom=').length - 1, n);
+    assert.doesNotMatch(contents, /^Q 10000 /m);
+  }
 });
 
 test('AM32 · abort stops the host process and closes its recording', async () => {

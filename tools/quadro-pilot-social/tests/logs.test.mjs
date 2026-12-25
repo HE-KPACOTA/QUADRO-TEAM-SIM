@@ -63,11 +63,13 @@ test('Only a complete live attempt enters a competition, a final victory counts 
 });
 test('Telemetry observes simulation time, gate sequence and reset without duplicate starts',async t=>{
  const events={},requests=[];
+ const sent=Promise.withResolvers();
  const prev=[globalThis.window,globalThis.fetch];
  globalThis.window={addEventListener:(k,fn)=>{events[k]=fn;}};
  globalThis.fetch=async(url,{body})=>{
   const {b}=JSON.parse(body);
   requests.push(b);
+  sent.resolve();
   return {ok:true,json:async()=>({result:{id:b.id}})};
  };
  t.after(()=>{bindPilot(null);[globalThis.window,globalThis.fetch]=prev;});
@@ -79,10 +81,14 @@ test('Telemetry observes simulation time, gate sequence and reset without duplic
  const book=pilotLogger(args);
  const sample=()=>book.sample({ready:true});
  sample();sample();
- await new Promise(resolve=>setTimeout(resolve,20));
  q.pos.x=3;q.pos.y=4;q.time=3;
  Object.assign(timer,{index:2,splits:[1,2],elapsed:2});
  sample();sample();events.pagehide();
+ // The logger can finish the course digest after pagehide. Wait for the
+ // observed request, not for an assumed duration of the crypto worker.
+ const timeout=setTimeout(()=>sent.reject(Error('Telemetry request missing')),5000);
+ try {await sent.promise;} finally {clearTimeout(timeout);}
+ await new Promise(resolve=>setImmediate(resolve));
  check.equal(requests.length,1);check.equal(requests[0].timeMs,2000);
  check.equal(requests[0].durationMs,2000);check.equal(requests[0].meters,5);
  check.equal(requests[0].outcome,'finish');

@@ -61,6 +61,6 @@ a7ee99ec4f8e2151e78630e20ade0e6c02115abb843f57cd4efe9f5fe651060c  tools/quadro-p
 193f897ab3509bd5696c609a353491d6a7fcd0c828fd7fcc37f526d8a1e3f475  tools/quadro-pilot-social/tests/auth.test.mjs
 26f4d4d96e6ad2d55de900a9ba75e65d5da0f8d2abfa08558681d6503488d7a7  tools/quadro-pilot-social/tests/chat.test.mjs
 20627d2cbd2ddce38b47752b3dadecaa47fda4cc0d838020c6b75df645e63035  tools/quadro-pilot-social/tests/events.test.mjs
-41947bf86254c699a0af708553c3cfe4c8ae5bcc876956f3d040fdc72b326aca  tools/quadro-pilot-social/tests/logs.test.mjs
+6d81035be6d2ff074776e3c228b884709c1b6fc0089dcf83fd7d8744ed69b2f0  tools/quadro-pilot-social/tests/logs.test.mjs
 154b78dfba0a4d85910f2ca93dbc856f3b042d74e7b9203ca7b98e6574c0b99e  tools/quadro-pilot-social/tests/projects.test.mjs
 22709c429e8efe1be324e9bd9cce6d61aff690be01acb84bb7782ed7e7b9dffb  tools/quadro-pilot-social/tests/teams.test.mjs

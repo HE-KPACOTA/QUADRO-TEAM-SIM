@@ -9,9 +9,10 @@ import unittest
 from unittest.mock import patch
 
 import publish as pub
+import native_ci as native
 
 SHA = 'a' * 40
-TAG = 'desktop-v1.4.1'
+TAG = 'desktop-v1.4.2'
 RUN = '2255'
 
 
@@ -97,6 +98,65 @@ class Checksums(OfflineCase):
         with patch.object(pub, 'api', return_value=run), self.assertRaisesRegex(RuntimeError, 'CI'):
             pub.get_server(RUN, self.folder, SHA)
         self.run_cmd.assert_not_called()
+
+
+class NativeBuilds(OfflineCase):
+    def setUp(self):
+        super().setUp()
+        self.run = dict(head_sha=SHA,head_branch='main',event='push',conclusion='success',
+                        path='.github/workflows/desktop.yml',head_repository=dict(full_name=pub.REPO))
+        self.files = dict(total_count=2, artifacts=[
+            dict(name='desktop-' + platform + '-' + SHA, expired=False, size_in_bytes=100)
+            for platform in native.PLATFORMS])
+        self.stack.enter_context(patch.object(native, 'api', side_effect=self.api))
+        self.stack.enter_context(patch.object(native, 'ROOT', self.folder))
+
+    def api(self, endpoint):
+        prefix = 'actions/runs/' + RUN
+        if endpoint == prefix:
+            return self.run
+        self.assertEqual(endpoint,prefix + '/artifacts?per_page=100')
+        return self.files
+
+    def test_require_two_unexpired_clients_before_tag(self):
+        native.main('check', SHA, RUN)
+        self.run_cmd.assert_not_called()
+        self.files['artifacts'][1]['expired'] = True
+        with self.assertRaises(RuntimeError):
+            native.main('check', SHA, RUN)
+        self.files['artifacts'].pop()
+        self.files['total_count'] = 1
+        with self.assertRaises(RuntimeError):
+            native.main('check', SHA, RUN)
+
+    def test_require_same_commit_successful_push_and_repo(self):
+        for key, wrong in [('head_sha','f'*40),('head_branch',TAG),('event','workflow_dispatch'),
+                           ('conclusion','failure'),('path','other.yml'),('head_repository',dict(full_name='other'))]:
+            with self.subTest(key=key), patch.dict(self.run,{key:wrong}), self.assertRaises(RuntimeError):
+                native.main('check', SHA, RUN)
+
+    def download(self, args, check):
+        self.assertTrue(check)
+        self.assertEqual(args[:4], ['gh','run','download',RUN])
+        d = Path(args[-1])
+        d.mkdir()
+        i = native.PLATFORMS.index(d.name)
+        self.assertIn('desktop-' + d.name + '-' + SHA, args)
+        for name in (pub.ASSETS[i],pub.ASSETS[i]+'.sha256',pub.SOURCES[i]):
+            (d / name).write_bytes(b'test')
+        (d / 'build-commit.txt').write_text(self.win_commit if i else SHA)
+
+    def test_collect_validates_and_separates_uploads(self):
+        self.win_commit = SHA
+        self.run_cmd.side_effect = self.download
+        native.main('collect',SHA,RUN)
+        self.assertEqual(len(list((self.folder / 'artifacts').iterdir())), 6)
+
+    def test_stop_if_windows_binary_from_another_commit(self):
+        self.win_commit = 'b'*40
+        self.run_cmd.side_effect = self.download
+        with self.assertRaisesRegex(RuntimeError,'Другой коммит'):
+            native.main('collect',SHA,RUN)
 
 
 class Rollout(OfflineCase):
