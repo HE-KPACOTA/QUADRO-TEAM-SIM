@@ -12,7 +12,7 @@ import publish as pub
 import native_ci as native
 
 SHA = 'a' * 40
-TAG = 'desktop-v1.5.0'
+TAG = 'desktop-v1.5.1'
 RUN = '2255'
 
 

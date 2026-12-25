@@ -3,6 +3,7 @@ import hallImage from '../../atlas/posters/hall.webp?url';
 import arcImage from '../../atlas/posters/arc.webp?url';
 import { recoverEnergy } from '../energyFlight.js';
 import { driveKey, record as driveRecord } from '../driveConfig.js';
+import { bindD35, changedD35, hasD35 } from './d35.js';
 import { packArt } from './pack.js';
 import {
   createState,
@@ -256,7 +257,7 @@ function tile(p) {
                     : 'На складе';
   return btn(
     'pick:' + p.id,
-    `<b>${p.id}</b><b style="color:${p.temp > 43 || p.fault === 'impact' ? '#b24a05' : '#0a7967'}">${pc(soc(p))}</b>${sm(tag + ' · ' + (p.i !== 1 ? p.cap + ' мА·ч' : rnd(p.temp) + ' °C'))}`,
+    `<b>${p.id}</b><b style="color:${p.temp > 43 || p.fault === 'impact' ? '#b24a05' : '#0a7967'}">${pc(soc(p))}</b>${sm(tag + ' · ' + (hasD35(ctx.s, p.id) ? 'D35' : p.i !== 1 ? p.cap + ' мА·ч' : rnd(p.temp) + ' °C'))}`,
     'tile ' + (picked() === p ? 'is' : '')
   );
 }
@@ -361,14 +362,16 @@ function statusView(p) {
                 : ''),
           'warn'
         )
-      : at && delta > 65
-        ? hint(
-            'Банка №' +
-              (r.jmin + 1) +
-              ' сильнее проседает на разгоне. Сравните с другой АКБ под той же нагрузкой.',
-            'warn'
-          )
-        : '';
+      : hasD35(ctx.s, p.id)
+        ? hint('D35 · Повышенное сопротивление АКБ. Выберите другой экземпляр или обслужите этот в диагностике борта.', 'warn')
+        : at && delta > 65
+          ? hint(
+              'Банка №' +
+                (r.jmin + 1) +
+                ' сильнее проседает на разгоне. Сравните с другой АКБ под той же нагрузкой.',
+              'warn'
+            )
+          : '';
   return `<section class="ebox">
  ${bar(h(p.n > 1 ? 'Диагностика банок' : 'Диагностика 1S'), seg('probe', { rest: 'В покое', load: 'Пик нагрузки' }, probe))}
  ${grid([stat(at ? 'На пике' : 'Без нагрузки', volt(sum(V))), stat('Минимум', rnd(min(V), 3) + ' В'), stat(p.n > 1 ? 'Разброс' : 'Ячеек', p.n > 1 ? rnd(delta) + ' мВ' : '1 из 1'), stat('Сопротивление', R(p))])}
@@ -930,6 +933,7 @@ function archive() {
   );
 }
 function passport(p) {
+  const warning = hasD35(ctx.s, p.id);
   const text =
     p.fault === 'impact'
       ? 'D41 · повреждена, доступен только просмотр.'
@@ -956,7 +960,8 @@ function passport(p) {
           )
           .join('') +
         '</tbody></table></div>',
-      hint(text, p.fault || why(p, false) ? 'warn' : 'good'),
+      warning ? hint('D35 · Повышенное сопротивление АКБ. Для проверки установите этот экземпляр и откройте диагностику борта.', 'warn') : '',
+      !warning || p.fault || why(p, false) ? hint(text, p.fault || why(p, false) ? 'warn' : 'good') : '',
       grid([
         stat('Циклы', rnd(p.cycles, 2)),
         stat('Вылеты', rnd(p.count)),
@@ -1371,7 +1376,7 @@ function decorate() {
   if (!v || !personal) return;
   const title = p ? p.id + ' · ' + meta(p) + ' · ' + pc(soc(p)) : 'АКБ снята',
     state =
-      why(p) || 'Проверена · ' + u(p) + ' в покое · полётная масса ' + rnd(ctx.A.stats.mass + p.offset, 1) + ' г';
+      why(p) || (hasD35(ctx.s, p?.id) ? 'D35 · Повышенное сопротивление АКБ · ' : 'Проверена · ') + u(p) + ' в покое · полётная масса ' + rnd(ctx.A.stats.mass + p.offset, 1) + ' г';
   if (tab === 6) {
     const badge = $q('.qbadge', v);
     if (badge && badge.textContent.includes('мА')) badge.outerHTML = btn('energy', title + ' →', 'qlabLink');
@@ -1551,10 +1556,23 @@ function invalid() {
   note(storageProblem);
   paint();
 }
-function restore(s) {
+// The transaction re-renders its draft before the storage write. Only a
+// committed mount can move a defect. An aborted write leaves history intact.
+let committedMount;
+function bindPack(state, craft, ownerMode, removing = false) {
+  if (!committedMount || storageProblem || ownerMode !== 'mine' || !supports(craft, state.b)) return false;
+  return bindD35(state, removing ? null : committedMount[craft] || null, S.packs);
+}
+function restore(s, draft = false) {
   S = s;
   pace = s.speed;
   storageProblem = '';
+  if (draft) return;
+  committedMount = { ...s.mount };
+  if (ctx && bindPack(ctx.s, slot, mode)) {
+    if (!ctx.save()) note('Не удалось сохранить борт. Закройте ангар и откройте его заново.');
+    if (tab === 11) ctx.refreshEnergy();
+  }
 }
 function refresh() {
   if (!ctx) return;
@@ -1587,7 +1605,7 @@ async function update(fn) {
     let result = await transact({
       expected: S.rev,
       apply: (s) => {
-        restore(s);
+        restore(s, true);
         if (slotAtClick === slot) fn();
       },
     });
@@ -1683,6 +1701,8 @@ window.energyFor = (k) => {
 };
 window.energyUI = {
   sync,
+  bindPack,
+  changedD35,
   get busy() {
     return writing || dialog.open;
   },

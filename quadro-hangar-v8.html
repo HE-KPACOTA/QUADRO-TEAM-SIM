@@ -9498,11 +9498,19 @@ function getState(){
  if(!own[craft]){const b=ws.factory(craft);own[craft]=make(null,b)}
  if(mode==='sample'&&!tmp[craft]){s=own[craft];nameContext();if(!A.stats.ok||!A.stats.full){mode='mine';toast('Для тренировки завершите сборку и проверьте монтаж.')}else demo('V01')}
  s=mode==='mine'?own[craft]:tmp[craft];nameContext();
+ window.energyUI?.bindPack(s,craft,mode)
  if((!part||!trouble(part))&&allBad().length)part=allBad().find(critical)||allBad()[0]
 }
+let lastHistory,historyConflict=false;
 function save(){
  if(mode==='mine'&&s?.dispatch&&window.__opened?.has(s)&&window.__opened.get(s)!==window.__dispatchFrame(s)) s.dispatch.dirty=true;
- try{localStorage.setItem(key,JSON.stringify(own));storage=true}catch{storage=false}
+ try{
+   historyConflict=!!window.energyUI?.changedD35(lastHistory,localStorage.getItem(key))
+   if(historyConflict){storage=false;return false}
+   const next=JSON.stringify(own)
+   localStorage.setItem(key,next);lastHistory=next;storage=true
+ }catch{storage=false}
+ return storage
 }
 function switchTo(k){
  mode='mine';craft=k;tab=0;part='frame';worktab='map';query=filter=severity=when='';contact='none';fullLibrary=false;getState();
@@ -9531,6 +9539,7 @@ function withBuild(b){
   if(removed||diff){
     changes.add(item)
     const p=s.p[k]
+    if(k==='bat')window.energyUI?.bindPack(s,craft,mode,true)
     rememberPart(k,removed?'Снято с борта':'Изменён состав')
     versions[k]=p.ver
     delete s.p[k]
@@ -9628,7 +9637,7 @@ async function edit(section='frame',job=null,contact=null){
 }
 const isPersonal=k=>!factoryKeys.includes(k);
 function initState(){
- try{own=JSON.parse(localStorage.getItem(key))||{}}catch{storage=false}
+ try{lastHistory=localStorage.getItem(key);own=JSON.parse(lastHistory)||{}}catch{storage=false}
  for(let k of Object.keys(own)){
    try{if(!own[k].b||!ws.models[own[k].b.id]||!own[k].p||!Array.isArray(own[k].log)||!/^[a-z0-9_-]+$/i.test(k))throw Error();context(own[k].b)}catch{delete own[k]}
  }
@@ -9734,6 +9743,7 @@ const serviceTitles={
 }
 function repairText(k){
  const ds=s.p[k].defects.map(x=>x.id);
+ if(k==='bat'&&ds.length===1&&ds[0]==='D35'&&mode==='mine'&&s.energyD35ByPack?.active&&window.energyFor?.(craft))return 'Обслужить АКБ '+s.energyD35ByPack.active;
  if(ds.some(id=>['D11','D12','D15','D18'].includes(id)))return 'Заменить плату 4-в-1';
  if(ds.some(id=>['D08','D02','D03','D04'].includes(id)))return 'Заменить мотор';
  const id=ds[0];return linkOf(id,k)?'Восстановить контакт':serviceTitles[id]||'Выполнить обслуживание'
@@ -10169,7 +10179,7 @@ function cascade(){
 function render(passive=false){
  if(window.quadroBenchUI?.active)return
  window.quadroBenchUI?.reset()
- nameContext();if(passive!==true){save();try{localStorage.setItem(key+'.last',craft)}catch{}}
+ nameContext();window.energyUI?.bindPack(s,craft,mode);if(passive!==true){save();try{localStorage.setItem(key+'.last',craft)}catch{}}
  bindFlight()
  const headerUI=header()
  if(placeTool){root.innerHTML=headerUI;window.energyUI?.sync({tab:placeTool,craft,ctx:labContext,mode});return}
@@ -10530,7 +10540,7 @@ window.hangarSession = {
     const battery=window.energyFor?.(craft);
     const busy=!!(window.energyUI?.busy||pending||$('dialog').open||!$('plastic').hidden||!$('cutstudio').hidden);
     const ok=mode==='mine'&&!busy&&!blocked()&&storage&&!battery?.why;
-    const hint=busy?'Вернитесь из редактора к борту':mode!=='mine'?'Учебная копия · вернитесь к своему борту':!storage?'Запись недоступна':blocked()?'Нужна проверка или ремонт':battery?.why?battery.why:!A.stats.o.vtx?'Проверьте VTX':'Сборка готова';
+    const hint=busy?'Вернитесь из редактора к борту':mode!=='mine'?'Учебная копия · вернитесь к своему борту':historyConflict?'АКБ изменена в другом окне. Откройте ангар заново.':!storage?'Запись недоступна':blocked()?'Нужна проверка или ремонт':battery?.why?battery.why:!A.stats.o.vtx?'Проверьте VTX':'Сборка готова';
     return {ok,hint,busy,mode,craft,name:s.b.name||A.model.name};
   },
   leave(fn) {
@@ -10539,6 +10549,10 @@ window.hangarSession = {
   },
   snapshot() {
     if(!this.status().ok)throw Error(this.status().hint);
+    if(window.energyUI?.bindPack(s,craft,mode)){
+      save();
+      if(!this.status().ok)throw Error(this.status().hint);
+    }
     const {c,v,r}=readouts(),o=A.stats.o;
     if(!c.installed||!v.active||!v.vtx)throw Error('Передатчик выключен. Проверьте питание и режим PIT.');
     if(r.length!==4)throw Error('Установите четыре привода.');

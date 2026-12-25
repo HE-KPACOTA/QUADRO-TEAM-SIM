@@ -147,3 +147,28 @@ test('Energy Lab · exhaustion closes dispatch, without a permanent D40 after a 
   assert.deepEqual(after.p.bat.defects.map(x=>x.id),['D41']);
   assert.deepEqual(after.dispatch.setup.issues.map(x=>x.id),['D41']);
 });
+
+test('Energy Lab · repeated flight samples bind a single D35 to the dispatch serial and reject stale writes',t=>{
+  const {h,dispatch,rec,read,replace,writes}=setup(t);
+  dispatch.energy={id:'QT-031'};
+  replace({...read(),dispatch});
+  h.seconds=2;
+  h.issues=[{id:'D35',k:'bat'}];
+  rec.sample();
+  h.seconds=7;
+  h.seq++;
+  rec.flush();
+  const s=read();
+  assert.equal(s.energyD35ByPack.active,'QT-031');
+  assert.deepEqual(s.p.bat.defects,[{id:'D35',found:false}]);
+  assert.equal(s.flights[0].count,1);
+  assert.equal(s.dispatch.dirty,false);
+  assert.deepEqual(s.dispatch.setup.issues,h.issues);
+  s.energyD35ByPack.active='QT-033';
+  replace(s);
+  h.seconds=11;
+  h.seq++;
+  rec.flush();
+  assert.equal(writes(),2);
+  assert.equal(read().total,107);
+});

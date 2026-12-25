@@ -73,7 +73,7 @@ jobs:
         run: |
           npm run qa:install
           node --test tools/betaflight/bench.test.mjs
-          npx playwright test desktop-integrity.spec.js bench.spec.js drive-lab.spec.js energy-lab.spec.js
+          npx playwright test desktop-integrity.spec.js bench.spec.js drive-lab.spec.js energy-lab.spec.js energy-d35.spec.js
       - name: Package and verify Apple Silicon disk image
         if: runner.os == 'macOS'
         env:

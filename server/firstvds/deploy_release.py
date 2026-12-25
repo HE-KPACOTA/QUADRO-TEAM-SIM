@@ -171,6 +171,10 @@ def verify(root, new_maps=False, log=None):
         require(energy and (root / 'tools/betaflight/energy.mjs').is_file(),
                 'Нет Energy Lab в клиенте или в службе полёта.')
         pages.extend(energy)
+        binding = [f for f in (www / 'assets').glob('*.js') if b'energyD35ByPack' in f.read_bytes()]
+        require(binding and (root / 'src/hangar/energy/d35.js').is_file(),
+                'Нет привязки D35 к серийному номеру АКБ.')
+        pages.extend(binding)
         for pattern in ('mill-*.js', 'drift-*.js', 'game-*.js', 'hangar-*.js',
                         'bfgear-*.png', 'bfport-*.png', 'bfpid-*.png',
                         'bfmanual3-*.png', 'bfselect-*.png', 'bfconnected-*.png'):

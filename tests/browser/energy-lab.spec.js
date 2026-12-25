@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 
 test.use({viewport:{width:1540,height:1180},locale:'ru-RU',
-  userAgent:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/145.0.0.0 Electron/41.0.0 Safari/537.36 QuadroDesktop/1.5.0'});
+  userAgent:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/145.0.0.0 Electron/41.0.0 Safari/537.36 QuadroDesktop/1.5.1'});
 const act=(page,cmd)=>page.locator('[data-e="'+cmd+'"]:visible').first();
 const data=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('quadro.energy.v1')));
 async function enter(page,id='pyro') {

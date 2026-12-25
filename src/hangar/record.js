@@ -1,5 +1,7 @@
 // The bridge sends cumulative wear. One launch, including resets, owns a single
 // log entry. Never count wall clock time, an unarmed preview or a paused frame.
+import { bindD35 } from './energy/d35.js';
+
 const key='quadro.hangar.8.history';
 const warnings=new Set(('D01 D02 D05 D09 D14 D17 D19 D21 D26 D27 D28 D31 D32 D33 D34 D35 D37 D43 D44 '+
  'F04 F06 F12 F20 F21 F22 F24 F29 F32 F34 F35 F36 F39 F40 V03 V04 V05 V06 V11 V12 V13 V14 V15 '+
@@ -57,6 +59,7 @@ export function flightRecorder(assembly,quad){
   function save(h){
     const db=JSON.parse(localStorage.getItem(key)),s=db?.[start.slot],d=s?.dispatch;
     if(!d||d.token!==start.token||d.slot!==start.slot||d.revision!==start.revision+(flight?1:0)||
+       d.energy?.id!==start.energy?.id||(start.energy&&s.energyD35ByPack&&s.energyD35ByPack.active!==start.energy.id)||
        (flight?s.n!==flight||s.flights[0]?.n!==flight||!!d.dirty!==saved.dirty:!!d.dirty)){
       stale=true;
       throw Error('Сборка изменилась');
@@ -74,6 +77,8 @@ export function flightRecorder(assembly,quad){
     s.total+=delta;
     s.hits+=h.hits-(saved?.hits||0);
     d.dirty=!!(d.dirty||h.grounded||h.powerOff||h.issues.some(x=>!warnings.has(x.id)));
+    // Bind before merging a new flight incident, even for an old dispatch.
+    if(start.energy)bindD35(s,start.energy.id);
     const a=d.setup;
     a.seed=(s.seed+Math.imul(s.n,2654435761))>>>0;
     a.age=Math.max(0,s.total-s.service);
