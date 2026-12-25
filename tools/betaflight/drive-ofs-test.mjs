@@ -92,6 +92,13 @@ try {
 
 if (process.argv.includes('--firmware')) {
   const trace = await runLockstep({paths,settings:normal,id:'type-r'});
+  const sample = trace.telemetry.channels;
+  assert.equal(sample.length,4);
+  assert.ok(sample.every(m => m.rpm > 0 && m.rpm < 100000 && m.invalid < 10000),
+    'Virtual Board · AM32 → Betaflight · нет декодированных оборотов ' + JSON.stringify(sample));
+  assert.ok(trace.telemetry.atMs >= 1100 && trace.telemetry.atMs <= 1300);
+  assert.ok(trace.points.every((p,i) => Math.abs(p[0]-i/10)<0.00101));
+  console.log('Virtual Board · AM32 × 4 · MSP 139', trace.telemetry);
   assert.equal(trace.points.length,17);
   assert.equal(trace.replies.length,4);
   assert.ok(trace.replies.every(v=>v>0));

@@ -11,7 +11,7 @@ export const PROTO_SHA256 = '8d21cb572585c5a0f97da32a073403b2a802b28f154681f34c5
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const windows = process.platform === 'win32';
 const build = [process.platform, process.arch, OFS_SHA.slice(0, 12), BF_SHA.slice(0, 12),
-  windows ? 'drive4-ucrt2-static1' : 'drive4-ucrt2'].join('-');
+  windows ? 'drive4-vb1-ucrt2-static1' : 'drive4-vb1-ucrt2'].join('-');
 
 // AM32 marks files as text=auto. With autocrlf=false Git can still use
 // native CRLF on Windows. Set both knobs for these checkouts only.
@@ -110,7 +110,7 @@ export function runtimeInfo(paths, win = windows) {
   if (digest(paths.proto) !== PROTO_SHA256) throw new Error('Изменился sim.proto');
   for (const id of ['sim', 'sitl', 'am32', ...(win ? [] : ['drivePort'])]) accessSync(paths[id], constants.X_OK);
   return {
-    drive: 4, am32:digest(paths.am32), ...(!win ? {drivePort:digest(paths.drivePort)} : {}), ofs: OFS_SHA, bf: BF_SHA, sim: digest(paths.sim), sitl: digest(paths.sitl),
+    drive: 4, board: 1, am32:digest(paths.am32), ...(!win ? {drivePort:digest(paths.drivePort)} : {}), ofs: OFS_SHA, bf: BF_SHA, sim: digest(paths.sim), sitl: digest(paths.sitl),
     ...(win ? { dlls: dllDigests(dirname(paths.sitl)) } : {}),
   };
 }

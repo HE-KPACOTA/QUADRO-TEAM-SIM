@@ -24,6 +24,7 @@ extern uint32_t desync_happened;
 
 static double mean[8];
 static unsigned samples;
+static bool paired;
 static uint16_t frame_in;
 static bool frame_ready;
 
@@ -38,10 +39,12 @@ void qts_step(uint64_t now)
         if (deadline != 0) {
             double theta, w, currents[3];
             motor_get_state(&theta, &w, currents);
-            printf("Q %llu %.4f %.5f %.6f %u %u %u\n",
+            printf("Q %llu %.4f %.5f %.6f %u %u %u",
                 (unsigned long long)(deadline / 1000), w * (30.0 / 3.141592653589793),
                 mean[6] / samples, mean[7] / samples, (unsigned)stats.replies,
                 (unsigned)stats.dropped, (unsigned)desync_happened);
+            if (paired) printf(" %u %u", qts_levels[0], qts_levels[1]);
+            putchar('\n');
             if (fflush(stdout) != 0) _exit(4);
         }
         samples = 0;
@@ -53,11 +56,14 @@ void qts_step(uint64_t now)
         if (sscanf(line, "%u %u %lf %lf", &word, &left, &volts, &kq) != 4 ||
             !left || left > 200 || word > 65535 ||
             !(volts >= 1 && volts <= 60 && kq >= 0 && kq <= 0.0001)) _exit(3);
+        paired = left == 2;
+        qts_levels[0] = qts_levels[1] = 0;
         frame_in = (uint16_t)word;
         sitl_cfg.battery.voltage = (float)volts;
         sitl_cfg.motor.load_k_omega2 = (float)kq;
     }
     --left;
+    qts_slot = paired && left == 0 ? 1 : 0;
     deadline += 500000ULL;
     frame_ready = true;
 }
@@ -140,6 +146,16 @@ void sitl_start_sim_thread(void)
   const input = adapter(source, 'sitl_input.c', '960f4d7001e7b8959c250cd5d74077cac0ff409273c612a008d0740fabaf1134',
     x => x.replace('static struct sockaddr_in last_sender;\nstatic bool have_sender;', '')
       .replace('static uint8_t last_type = SITL_INPUT_DSHOT300;', '')
+      // Sample the 21 physical line levels before the host's own decoder.
+      // No reply leaves the corresponding slot at zero. Never synthesize RPM.
+      .replace('void sitl_input_send_reply(void)\n{', `static unsigned qts_levels[2], qts_slot;
+void sitl_input_send_reply(void)
+{
+    unsigned levels = 0;
+    for (int j = 1; j <= 21; ++j) {
+        levels = (levels << 1) | (gcr[buffer_padding + j] != 0);
+    }
+    qts_levels[qts_slot] = levels;`)
       .replace(/} else if \(fd >= 0 && have_sender\) \{[\s\S]*?stats\.replies\+\+;/,
         '} else {\n        stats.replies++;')
       .replace(/void sitl_input_poll\(void\)\s*\{\s*if \(fd < 0\) \{\s*return;\s*}/, qts + '\nvoid sitl_input_poll(void)\n{')

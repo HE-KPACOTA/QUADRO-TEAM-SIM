@@ -3,6 +3,7 @@
 // The public FirstVDS worker must never route external requests here.
 import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { withSitl } from './sitl-client.mjs';
 import { Engine, driveInput } from './engine.mjs';
 import { controls, neutral } from './contract.mjs';
 
@@ -52,10 +53,42 @@ export async function runLockstep({paths, settings, signal, id, onProgress}) {
       commands.push(state.motorCmd.map(round));
     }
     record(boot.state);
-    let frame = boot.state;
+    let frame = boot.state, telemetry;
+    // Query only our own temporary FC, inside the last 200 ms at 18% throttle.
+    // Charge UART time to the same fixed run. Keep the 100 ms graph cadence.
+    async function snapshot() {
+      let ticks = 0;
+      const channels = await withSitl(boot.port, async seconds => {
+        abort.throwIfAborted();
+        if (seconds !== 0.01 || ticks >= 20) throw Error('Virtual Board · MSP 139 timeout');
+        frame = await engine.call('run',{seconds},30000);
+        if (++ticks % 10 === 0) record(frame);
+      }, async request => {
+        const row = await request(139);
+        if (row.length !== 53 || row[0] !== 4) throw Error('Virtual Board · MSP 139');
+        return Array.from({length:4}, (_, i) => {
+          const off = 1 + i * 13;
+          const rpm = row.readUInt32LE(off), invalid = row.readUInt16LE(off + 4);
+          if (invalid > 10000) throw Error('Virtual Board · MSP invalid%');
+          return {rpm, invalid, currentCa:row.readUInt16LE(off + 9)};
+        });
+      });
+      telemetry = {atMs:Math.round((frame.timeS-boot.state.timeS)*1000), channels};
+      while (ticks < 20) {
+        abort.throwIfAborted();
+        const n = 10 - ticks % 10;
+        frame = await engine.call('run',{seconds:n/100},30000);
+        ticks += n;
+        record(frame);
+      }
+    }
     for (const [arm, throttle, count] of [[true,0,5],[true,.10,4],[true,.18,4],[false,0,3]]) {
       await engine.call('setSticks',controls({...neutral(),arm,angle:true,throttle}));
       for (let i=0; i<count; i++) {
+        if (throttle === .18 && i === 2) {
+          await snapshot();
+          break;
+        }
         abort.throwIfAborted();
         frame = await engine.call('run',{seconds:.1},30000);
         record(frame);
@@ -66,7 +99,7 @@ export async function runLockstep({paths, settings, signal, id, onProgress}) {
     }
     const meta = await Promise.all([1,2,3,4].map(i => readChannel(engine.work,i,frame.timeS)));
     return {
-      fixture:id, elapsedMs:Date.now()-start, points, currentA, volts, commands,
+      fixture:id, telemetry, elapsedMs:Date.now()-start, points, currentA, volts, commands,
       loss:meta.map(m => m.faults), replies:meta.map(m => m.replies), dropped:meta.map(m => m.drops),
     };
   } finally {

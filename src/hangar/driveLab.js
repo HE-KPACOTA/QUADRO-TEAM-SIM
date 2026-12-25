@@ -21,9 +21,9 @@ const cfgTip=/Windows/i.test(navigator.userAgent)?t('Нужна виртуаль
   t('Введите путь PTY вручную, если его нет в списке. На Mac M3 для Config Tool 2.00 нужна Rosetta.',
   'Увядзіце шлях PTY ўручную. На Mac M3 для Config Tool 2.00 патрэбна Rosetta.',
   'Type the PTY path if missing. Config Tool 2.00 on Apple silicon requires Rosetta.');
-const web=t('В браузере доступны эталонные данные и расчёт OFS. Виртуальный USB и прогоны прошивки требуют локального клиента 1.4.',
-  'У браўзеры даступныя эталонныя даныя і OFS. USB і запуск прашыўкі патрабуюць лакальнага кліента 1.4.',
-  'Reference data and OFS are available online. Virtual USB and firmware runs require the local 1.4 client.');
+const web=t('В браузере доступны эталонные данные и расчёт OFS. Виртуальный USB и прогоны прошивки требуют локального клиента 1.6.0.',
+  'У браўзеры даступныя эталонныя даныя і OFS. USB і запуск прашыўкі патрабуюць лакальнага кліента 1.6.0.',
+  'Reference data and OFS are available online. Virtual USB and firmware runs require the local 1.6.0 client.');
 
 export function mountDrive(host,ctx) {
   const b=ctx.s.b,id=b.id;
@@ -124,6 +124,20 @@ export function mountDrive(host,ctx) {
         'Толькі віртуальныя ESC. Прашыўка і рэальныя прылады адключаныя.',
         'Virtual ESCs only. Flash, motor tests and physical devices are disabled.')}</p></section>`;
   }
+  function firmwareSample(){
+    const sample=d.closed?.telemetry;
+    if(!sample || !Array.isArray(sample.channels) || sample.channels.length!==4) return '';
+    const ms=t('мс','мс','ms');
+    const invalid=t('Ошибки GCR','Памылкі GCR','Invalid GCR');
+    const hint=t('18% газа · ответ Betaflight до DISARM. Ошибки за последние 100 мс. Снимок не зависит от курсора графика.',
+      '18% газу · адказ Betaflight да DISARM. Памылкі за апошнія 100 мс. Здымак не залежыць ад курсора графіка.',
+      '18% throttle · Betaflight reply before disarm. Invalid replies over the last 100 ms. Independent of graph cursor.');
+    return `<section data-vb-msp="139"><strong>Virtual Board · Betaflight MSP 139 · ${Number(sample.atMs)} ${ms}</strong>
+      <table style="width:100%;text-align:right;font-variant-numeric:tabular-nums"><thead>
+      <tr><th>ESC</th><th>FC · RPM</th><th>${invalid} · %</th><th>FC · A</th></tr></thead><tbody>
+      ${sample.channels.map((m,i)=>`<tr><th scope="row">M${i+1}</th><td>${m.invalid===10000?'—':Number(m.rpm)}</td><td>${(m.invalid/100).toFixed(2)}</td><td>${(m.currentCa/100).toFixed(2)}</td></tr>`).join('')}
+      </tbody></table><small>${hint}</small></section>`;
+  }
   function graphs(){
     return `<section class="dlbox">
       <div class="dlbar">${num(modes,'mode',d.mode,!!ws)}</div>
@@ -131,6 +145,7 @@ export function mountDrive(host,ctx) {
         ${d.live?'<div>'+num(['M1','M2','M3','M4'],'motor',d.channel)+'</div>':''}
         <small>${d.closed?'BF + AM32 ×4 + OFS · '+esc(d.closed.fixture):d.live?'AM32 SITL ×4 · UIUC':t('Архив AM32','Архіў AM32','Recorded AM32')}</small></div>`:''}
       <div id="dlplot">${plot(d)}</div>
+      ${firmwareSample()}
       ${d.closed?`<p>${t('Срывы','Зрывы','Desyncs')} · ${d.closed.loss.map((v,i)=>'M'+(i+1)+' '+v).join(' / ')}</p>`:''}
       ${d.mode===0?`<div class="dlbar">
         ${button('run',t('Прогнать 4 ESC','Запусціць 4 ESC','Run 4 ESCs'),'gmain',!local||!editable||!!ws)}

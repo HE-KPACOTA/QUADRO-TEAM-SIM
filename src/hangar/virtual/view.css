@@ -1,0 +1,98 @@
+/* Local scope. The hangar embeds the same module in a web dialog and a native page. */
+#reliability .vb{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;color:#14223a;font:500 14px/1.48 QLab,Inter,system-ui,sans-serif}
+#reliability .vb *{box-sizing:border-box}
+#reliability .vb :is(small,h2,p){margin:0;padding:0;line-height:1.35;overflow-wrap:anywhere}
+#reliability .vb h2{font-size:clamp(20px,2vw,29px);letter-spacing:-.7px}
+#reliability .vb small{display:block;color:#546782;font:650 12px/1.4 QLab,Inter,system-ui,sans-serif}
+#reliability .vb>.vb-row:first-child small{font-weight:850;font-size:11px;letter-spacing:1.2px;color:#c50530}
+#reliability .vb :is(.vb-row,.vb-tools,.vb-related,.vb-key){display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#reliability .vb .vb-row{justify-content:space-between}
+#reliability .vb .vb-row>div{max-width:100%}
+#reliability .vb :is(button,select){font:730 13px/1.25 QLab,Inter,system-ui,sans-serif;min-height:36px;border-radius:9px;padding:8px 13px;background:#f2f5f9;border:1px solid #d5deeb;color:#172e47;max-width:100%;overflow-wrap:anywhere}
+#reliability .vb select{width:100%;text-overflow:ellipsis}
+#reliability .vb :is(button[aria-pressed=true],button:not(:disabled):hover){background:#192d46;border-color:#192d46;color:white}
+#reliability .vb .vb-primary{background:var(--red);color:white;border-color:#dc123c}
+#reliability .vb button:disabled{opacity:.55;cursor:default}
+#reliability .vb button:focus-visible,#reliability .vb select:focus-visible{outline:2px solid #3a7ffa;outline-offset:3px}
+#reliability .vb .vb-controls{align-items:center;display:grid;grid-template-columns:minmax(210px,1.3fr) repeat(2,minmax(0,1fr)) auto;gap:22px;border-radius:12px;padding:10px 18px;background:#eff3f8}
+#reliability .vb label{font:700 13px/1.4 QLab,Inter,system-ui,sans-serif;color:#31465f;min-width:0}
+#reliability .vb .vb-controls select{display:block;margin-top:3px;background:white}
+#reliability .vb :is([type=range],[type=checkbox]){accent-color:var(--red);height:22px;vertical-align:middle;cursor:pointer}
+#reliability .vb [type=range]{display:block;margin:4px 0}
+#reliability .vb [type=checkbox]{width:17px;margin:0 6px 0 0}
+#reliability .vb output{color:#c10230;float:right;font-variant-numeric:tabular-nums}
+#reliability .vb .vb-meters{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-radius:11px;border:1px solid #d7dfe9;overflow:hidden;padding:7px 0}
+#reliability .vb .vb-meters>div{padding-inline:clamp(8px,1.5vw,25px);border-left:1px solid #d7dfe9}
+#reliability .vb .vb-meters>div:first-child{border:0}
+#reliability .vb strong{font-weight:800;font-variant-numeric:tabular-nums}
+#reliability .vb .vb-meters strong{font-size:clamp(15px,1.35vw,23px);line-height:1.25;color:#11253d;overflow-wrap:anywhere}
+#reliability .vb .vb-issues{color:#97253d;background:#fff2f4;border-left:3px solid #e30525;padding:10px 12px;font-weight:650;overflow-wrap:anywhere}
+#reliability .vb :is(.vb-issues,.vb-main,.vb-details,.vb-meters):empty{display:none}
+#reliability .vb .vb-columns{display:grid;grid-template-columns:minmax(0,1.95fr) minmax(325px,1fr);gap:12px;align-items:stretch}
+#reliability .vb :is(.vb-main,.vb-details){min-width:0;border:1px solid #d7dfe9;border-radius:14px;overflow:hidden}
+#reliability .vb .vb-dark{display:flex;flex-direction:column;justify-content:center;position:relative;background:#0d1b2c;color:white;border:1px solid #102036}
+#reliability .vb .vb-scroll{overflow:auto;scrollbar-width:thin;padding:12px;background:radial-gradient(ellipse at 42% 34%,#ffffff0d,transparent 58%),radial-gradient(#89b8e326 1px,transparent 1px) 0 0/19px 19px}
+#reliability .vb .vb-scroll svg{display:block;width:100%;min-width:692px;max-height:520px}
+#reliability .vb svg g[role=button]{cursor:pointer;outline:none}
+#reliability .vb .vb-line text{font:700 15px QLab,Inter,sans-serif;paint-order:stroke;stroke-width:6px;stroke:#0e1c2c;stroke-linejoin:round;text-anchor:middle}
+#reliability .vb .vb-line:is(.warn,.error) .vb-path{stroke-dasharray:6 4}
+#reliability .vb .vb-line.vb-muted{opacity:.32}
+#reliability .vb .vb-line:is(:hover,:focus-visible,[aria-pressed=true]){opacity:1}
+#reliability .vb .vb-line:is(:hover,:focus-visible,[aria-pressed=true]) .vb-path{stroke-width:4}
+#reliability .vb .vb-line:is(:hover,:focus-visible,[aria-pressed=true]) text{fill:white}
+#reliability .vb .vb-node rect{fill:#1e3249;stroke:#526d86;stroke-width:1.5}
+#reliability .vb .vb-node.warn rect{fill:#3e3421;stroke:#ffc863}
+#reliability .vb .vb-node.error rect{fill:#4a2233;stroke:#ff6b85}
+#reliability .vb .vb-node[aria-pressed=true] rect{stroke-width:3;stroke:#fff}
+#reliability .vb .vb-node.vb-passive{opacity:.77}
+#reliability .vb .vb-node:is(:hover,:focus-visible){opacity:1}
+#reliability .vb .vb-node:is(:hover,:focus-visible) rect{stroke-width:3;stroke:#87d4fc}
+#reliability .vb .vb-node text{font:760 18px QLab,Inter,sans-serif;fill:#fff}
+#reliability .vb .vb-node .vb-num{fill:#ff788a;font-weight:850}
+#reliability .vb .vb-node .vb-caption{font:650 15px QLab,Inter,sans-serif;fill:#bfcee2}
+#reliability .vb .vb-node .vb-lamp{font-size:15px;fill:#7fe6ce;text-anchor:middle}
+#reliability .vb .vb-node.error .vb-lamp{font-size:24px;fill:#ff6b85}
+#reliability .vb .vb-node.warn .vb-lamp{font-size:22px;fill:#ffe055}
+#reliability .vb .vb-key{font:600 12px/1.4 QLab,Inter,sans-serif;padding:9px 16px;justify-content:space-between;color:#c3d4e5;background:#16263b}
+#reliability .vb .vb-key i{display:inline-block;width:15px;height:3px;margin:0 5px 3px 0}
+#reliability .vb .vb-details{display:flex;flex-direction:column;gap:9px;padding:clamp(12px,1.2vw,21px)}
+#reliability .vb .vb-details .vb-row b{font-size:18px}
+#reliability .vb .vb-chip{display:inline-block;border-radius:20px;padding:4px 12px;background:#e4f9f1;color:#006248;font-size:12px;font-weight:800}
+#reliability .vb .vb-chip.warn{background:#fff2da;color:#935000}
+#reliability .vb .vb-chip.error{background:#fff0f2;color:#b2193b}
+#reliability .vb .vb-related button{padding:5px 9px;font-size:12px;min-height:29px}
+#reliability .vb .vb-table{overflow:auto}
+#reliability .vb table{border-collapse:collapse;font:600 13px/1.2 QLab,Inter,system-ui,sans-serif;width:100%;font-variant-numeric:tabular-nums}
+#reliability .vb table :is(td,th){padding:6px 4px;white-space:nowrap;border-bottom:1px solid #dce5f1;text-align:right}
+#reliability .vb table th:first-child{text-align:left}
+#reliability .vb thead{font-size:11px;color:#516982;background:#eff3f8}
+#reliability .vb table td:nth-child(3){color:#0a6664}
+#reliability .vb .vb-events{padding:14px}
+#reliability .vb .vb-log{max-height:clamp(345px,54vh,780px);margin-top:12px;overflow:auto;overscroll-behavior:contain}
+#reliability .vb .vb-log>p{padding:22px 10px}
+#reliability .vb :is(.vb-event,.vb-first){border-left:3px solid #299987;padding:10px;background:#f2f6fa;font-size:13px;border-radius:0 8px 8px 0;overflow-wrap:anywhere}
+#reliability .vb .vb-event{display:grid;grid-template-columns:106px 75px minmax(0,1fr);gap:7px;margin-bottom:6px}
+#reliability .vb :is(.vb-event,.vb-first).error{background:#fff2f5;border-left-color:#d71039}
+#reliability .vb :is(.vb-event,.vb-first).warn{background:#fff6e8;border-left-color:#ed9200}
+#reliability .vb .vb-event time{font-weight:750;color:#254d7a;font-variant-numeric:tabular-nums}
+#reliability .vb .vb-pulses{width:100%;height:auto;color:#166998;display:block;margin:7px 0}
+#reliability .vb code{display:block;width:100%;background:#102037;color:#97dbff;font:650 12px/1.55 ui-monospace,monospace;overflow-wrap:anywhere;user-select:text;padding:6px 9px;border-radius:5px;margin:5px 0}
+@media (max-width:1150px){
+  #reliability .vb .vb-columns{grid-template-columns:minmax(0,1.8fr) minmax(300px,1fr)}
+  #reliability .vb .vb-controls{gap:12px}
+  #reliability .vb .vb-event{grid-template-columns:96px 1fr}
+  #reliability .vb .vb-event>div{grid-column:1/-1}
+}
+@media (max-width:980px){
+  #reliability .vb .vb-columns{grid-template-columns:minmax(0,1fr)}
+  #reliability .vb .vb-meters{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px 0}
+  #reliability .vb .vb-meters>div:nth-child(4){border:none}
+  #reliability .vb .vb-controls{grid-template-columns:1fr 1fr}
+}
+@media (max-width:680px){
+  #reliability .vb .vb-controls{padding:9px}
+  #reliability .vb .vb-controls label:first-child{grid-column:1/-1}
+  #reliability .vb .vb-meters strong{font-size:14px}
+  #reliability .vb .vb-main .vb-scroll{padding:4px}
+  #reliability .vb .vb-tools button{padding:7px}
+}

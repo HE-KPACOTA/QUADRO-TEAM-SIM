@@ -1,3 +1,5 @@
+import { prepareWire } from './drive-wire.mjs';
+import { prepareKiss } from './drive-kiss.mjs';
 import { buildAM32 } from './drive-am32-build.mjs';
 import { spawnSync } from 'node:child_process';
 import {
@@ -129,7 +131,7 @@ function seal(paths) {
   // This operation belongs to the release builder, after platform code
   // signing and before the enclosing package is signed. It never runs in game.
   const prior = JSON.parse(readFileSync(paths.manifest, 'utf8'));
-  if (prior.drive !== 4 || prior.ofs !== OFS_SHA || prior.bf !== BF_SHA) throw Error('Не та версия сборки.');
+  if (prior.drive !== 4 || prior.board !== 1 || prior.ofs !== OFS_SHA || prior.bf !== BF_SHA) throw Error('Не та версия сборки.');
   const info = runtimeInfo(paths);
   const draft = paths.manifest + '.new';
   writeFileSync(draft, JSON.stringify(info, null, 2) + '\n', {flag:'wx'});
@@ -160,6 +162,8 @@ function build(tmp, stage, sources) {
   if (win) apply('ofs-sitl-windows.patch');
   restrictFirmware(bf);
   if (win) win.prepareWindowsUart(bf, changeOnce);
+  prepareKiss(ofs, bf, changeOnce);
+  prepareWire(ofs, bf, changeOnce);
   run('git', sourceGitArgs('submodule', 'update', '--init', '--recursive', '--depth', '1'), bf);
   if (sources) {
     sourceCopy(bf, join(sources, 'bf'));
@@ -180,6 +184,8 @@ function build(tmp, stage, sources) {
   run('cargo', ['build', '--locked', '--release', ...(win ? ['--target', triple] : []),
     '--target-dir', target, '-j', jobs, '-p', 'ofs-sim'], ofs, false, env);
 
+  run('cargo', ['test', '--locked', '--release', ...(win ? ['--target', triple] : []),
+    '--target-dir', target, '-j', jobs, '-p', 'ofs-fc', '--test', 'quadro_kiss'], ofs, false, env);
   const native = executables(stage);
   const am32 = join(tmp, 'am32');
   const revision = '3863f9dfd9132cc0f6d42dce5dede49faa72c8ca';
@@ -191,7 +197,7 @@ function build(tmp, stage, sources) {
       sourceCopy(join(am32,part),join(sources,'am32',part));
     }
     for (const file of ['drive-am32-build.mjs','drive-port.rs','setup.mjs','paths.mjs',
-      'drive-ofs.mjs','drive-ofs.rs','drive-aero.mjs','windows-build.mjs','windows-job.rs']) {
+      'drive-wire.mjs','drive-kiss.mjs','drive-ofs.mjs','drive-ofs.rs','drive-aero.mjs','windows-build.mjs','windows-job.rs']) {
       sourceCopy(join(here,file),join(sources,'build',file));
     }
     writeFileSync(join(sources,'am32','QUADRO.txt'),

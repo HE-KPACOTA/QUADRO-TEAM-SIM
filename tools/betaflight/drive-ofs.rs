@@ -98,6 +98,7 @@ impl Profile {
             name: format!("drive_lab.{index}"), stand, data, tune, inertia,
             ke: 60.0 / (TAU * d.motor.kv_rpm_per_v), d, fault, prop,
             i: 0.0, duty: 0.0, w: 0.0, theta: 0.0,
+            levels: bus.signal(&format!("quadro.bdshot.{index}")),
             cmd: bus.signal(&names::motor_cmd(index)),
             vbus: bus.signal(names::BATTERY_VOLTAGE),
             flow: bus.signal(&names::prop_inflow(index)),
@@ -116,6 +117,7 @@ impl Profile {
 pub struct Drive {
     name: String, data: &'static Aero, d: Drivetrain, tune: [u8; 4], stand: Option<Stand>,
     inertia: f64, ke: f64, i: f64, duty: f64, w: f64, theta: f64,
+    levels: Signal<f64>,
     fault: Signal<f64>, prop: Signal<f64>, cmd: Signal<f64>, vbus: Signal<f64>,
     flow: Signal<f64>, torque: Signal<f64>, thrust: Signal<f64>, speed: Signal<f64>,
     accel: Signal<f64>, position: Signal<f64>, phases: Signal<f64>, ibus: Signal<f64>, output: Signal<f64>,
@@ -168,7 +170,11 @@ impl Model for Drive {
             // a 1 kHz coupling bench, not a phase-accurate flight mode.
             match ctx.tick % 8 {
                 0 => stand.send(cmd * health, v, q)?,
-                1 => { stand.collect(old)?; self.w += stand.delta; },
+                1 => {
+                    let levels = stand.collect(old)?;
+                    bus.set(self.levels, levels);
+                    self.w += stand.delta;
+                },
                 _ => self.w += stand.delta,
             }
             self.duty = cmd;
@@ -253,20 +259,24 @@ impl Stand {
         let input = self.child.stdin.as_mut().unwrap();
         writeln!(input, "{} 2 {v:.6} {kq:.14}", dshot(cmd)).map_err(bad)
     }
-    fn collect(&mut self, old: f64) -> Result<()> {
+    fn collect(&mut self, old: f64) -> Result<f64> {
         let mut line = String::new();
         self.pipe.read_line(&mut line).map_err(bad)?;
         self.micros += 1000;
         let cols: Vec<_> = line.split_whitespace().collect();
-        if cols.len() != 8 || cols[0] != "Q" || cols[1].parse::<u64>().map_err(bad)? != self.micros {
+        if cols.len() != 10 || cols[0] != "Q" || cols[1].parse::<u64>().map_err(bad)? != self.micros {
             return Err(bad("AM32 clock mismatch"));
         }
         let rpm = cols[2].parse::<f64>().map_err(bad)?;
         self.amps = cols[4].parse::<f64>().map_err(bad)?;
         if !rpm.is_finite() || !self.amps.is_finite() { return Err(bad("non-finite AM32 sample")); }
         self.delta = (rpm * TAU / 60.0 - old) / 7.0;
-        if self.micros % 100000 == 0 { fs::write(&self.report, line).map_err(bad)?; }
-        Ok(())
+        let first = cols[8].parse::<u64>().map_err(bad)?;
+        let second = cols[9].parse::<u64>().map_err(bad)?;
+        if first >= (1 << 21) || second >= (1 << 21) { return Err(bad("invalid AM32 line sample")); }
+        if self.micros % 100000 == 0 { fs::write(&self.report, cols[..8].join(" ")).map_err(bad)?; }
+        // 42 bits fit exactly in the scalar signal on the OFS bus.
+        Ok((first | (second << 21)) as f64)
     }
 }
 

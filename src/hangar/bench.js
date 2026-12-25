@@ -1,3 +1,4 @@
+import { mountVirtual } from './virtual/view.js';
 import { mountDrive } from './driveLab.js';
 import { transport } from '../betaflight/endpoint.js';
 import { inspectBench } from './benchBuild.js';
@@ -280,6 +281,10 @@ function startView(host,ctx) {
 }
 
 window.quadroBenchUI={
+  virtual(root,ctx) {
+    current?.dispose();
+    current=mountVirtual(root,ctx);
+  },
   drive(root,ctx){
     current?.dispose();
     current=mountDrive(root,ctx);

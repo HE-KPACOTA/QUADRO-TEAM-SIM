@@ -13,7 +13,7 @@ REPO = 'HE-KPACOTA/QUADRO-TEAM-SIM'
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ('QUADRO-SIM-arm64.dmg', 'QUADRO-SIM-Setup-x64.exe')
 SOURCES = ('QUADRO-sources-mac.tar.gz', 'QUADRO-sources-win.tar.gz')
-RECIPES = ('setup.mjs', 'paths.mjs', 'drive-am32-build.mjs', 'windows-build.mjs', 'windows-job.rs')
+RECIPES = ('setup.mjs', 'paths.mjs', 'drive-am32-build.mjs', 'drive-wire.mjs', 'drive-kiss.mjs', 'drive-ofs.rs', 'drive-ofs.mjs', 'windows-build.mjs', 'windows-job.rs')
 UI = {'QUADRO-UI.json', 'QUADRO-UI.bin'}
 COMMIT = 'QUADRO-COMMIT.txt'
 SUMS = 'SHA256SUMS'
@@ -129,6 +129,9 @@ def verify_bundle(folder):
                      'tools/betaflight/energy.mjs','tools/betaflight/bridge.mjs',
                      'src/hangar/driveLab.js','tools/betaflight/engine.mjs','tools/betaflight/drive-ofs.rs',
                      'tools/betaflight/setup.mjs','tools/betaflight/paths.mjs',
+                     'tools/betaflight/drive-wire.mjs','tools/betaflight/drive-kiss.mjs',
+                     'src/hangar/virtual/index.js','src/hangar/virtual/view.js','src/hangar/virtual/engine.js',
+                     'src/hangar/virtual/wire.js','src/hangar/virtual/rig.js','tools/betaflight/drive-closed.mjs',
                      'tools/betaflight/drive-am32-build.mjs','tools/betaflight/drive-aero.mjs'):
             require(sha(ROOT / path) + '  ' + path in manifest, 'В поставке изменён ' + path)
     return archive

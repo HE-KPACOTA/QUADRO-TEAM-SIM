@@ -13,7 +13,7 @@
     "dev:all": "node tools/quadro-social-01/cli.mjs all",
     "social:test": "node --test tools/quadro-social-01/backend/*.test.mjs tools/quadro-social-01/backend/pilot/*.test.mjs tools/quadro-social-01/tests/*.test.mjs tools/quadro-pilot-social/tests/*.test.mjs",
     "bf:setup": "node tools/betaflight/setup.mjs && npm ci --prefix tools/betaflight --ignore-scripts --no-audit --no-fund",
-    "drive:verify": "node --test tests/unit/drive-lab.test.js tools/betaflight/drive-port.test.mjs tools/betaflight/drive-verify.test.mjs && node --test tools/betaflight/drive-am32.test.mjs && node tools/betaflight/drive-ofs-test.mjs --firmware",
+    "drive:verify": "node --test tests/unit/drive-lab.test.js tools/betaflight/drive-port.test.mjs tools/betaflight/drive-verify.test.mjs && node --test tools/betaflight/drive-am32.test.mjs && node tools/betaflight/drive-ofs-test.mjs --firmware && node tools/betaflight/drive-kiss-test.mjs",
     "bf:doctor": "node tools/betaflight/setup.mjs --doctor && node tools/betaflight/smoke.mjs",
     "bf:window": "node tools/betaflight/window.mjs",
     "dev:offline": "vite --strictPort",

@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { test,expect } from '@playwright/test';
 
-test.use({viewport:{width:1540,height:1180},...(process.env.QUADRO_DRIVE_CAPTURE?{deviceScaleFactor:1}:{}),locale:'ru-RU',
-  userAgent:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/145.0.0.0 Electron/41.0.0 Safari/537.36 QuadroDesktop/1.4.2'});
+test.use({viewport:{width:1540,height:1180},...((process.env.QUADRO_DRIVE_CAPTURE||process.env.QUADRO_BOARD_CAPTURE)?{deviceScaleFactor:1}:{}),locale:'ru-RU',
+  userAgent:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/145.0.0.0 Electron/41.0.0 Safari/537.36 QuadroDesktop/1.6.0'});
 const act=(page,cmd)=>page.locator('[data-dl="'+cmd+'"]');
 async function enter(page) {
   await page.addInitScript(()=>{
@@ -78,7 +78,18 @@ test('Drive Lab · native AM32 + OFS + BF via local WS and ARM/DISARM', async ({
   await expect(act(page,'stop')).toBeVisible();
   await expect(page.locator('[data-dl-msg]')).toContainText('Прогон завершён',{timeout:407000});
   await expect(page.locator('#dlplot')).toContainText('OFS');
+  const readout=page.locator('[data-vb-msp="139"] tbody tr');
+  await expect(readout).toHaveCount(4);
+  for(const row of await readout.all()) {
+    const cells=await row.locator('td').allTextContents();
+    expect(Number(cells[0])).toBeGreaterThan(0);
+    expect(Number(cells[1])).toBeLessThan(100);
+  }
   for(let i=0;i<4;i++)await page.locator('[data-dl-time]').press('ArrowLeft');
+  if(process.env.QUADRO_BOARD_CAPTURE==='1') {
+    await page.locator('[data-vb-msp]').scrollIntoViewIfNeeded();
+    await page.screenshot({path:'docs/desktop/board/native.jpg',quality:88,animations:'disabled'});
+  }
   await capture(page,'coupled');
   await act(page,'back').click();
   await expect(page.locator('.dl4')).toHaveCount(0);

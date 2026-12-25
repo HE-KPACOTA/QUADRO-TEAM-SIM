@@ -2,10 +2,10 @@
 
 ## Установка
 
-Один файл [QUADRO-SIM-Setup-x64.exe](https://github.com/HE-KPACOTA/QUADRO-TEAM-SIM/releases/download/desktop-v1.5.1/QUADRO-SIM-Setup-x64.exe) предназначен для Windows 10 22H2 x64 со сборкой 19045 и Windows 11 x64. Установщик не задаёт верхней границы номера сборки. Новые версии Windows требуют отдельной проверки. Клиента x86 или нативной сборки ARM64 в этом выпуске нет.
+Один файл [QUADRO-SIM-Setup-x64.exe](https://github.com/HE-KPACOTA/QUADRO-TEAM-SIM/releases/download/desktop-v1.6.0/QUADRO-SIM-Setup-x64.exe) предназначен для Windows 10 22H2 x64 со сборкой 19045 и Windows 11 x64. Установщик не задаёт верхней границы номера сборки. Новые версии Windows требуют отдельной проверки. Клиента x86 или нативной сборки ARM64 в этом выпуске нет.
 
 1. Запустите `winver` и проверьте версию Windows. Для Windows 10 используйте систему, получающую актуальные обновления.
-2. На странице [выпуска 1.5.1](https://github.com/HE-KPACOTA/QUADRO-TEAM-SIM/releases/tag/desktop-v1.5.1) скачайте Setup и `SHA256SUMS`. В PowerShell из папки загрузки выполните `Get-FileHash -Algorithm SHA256 .\QUADRO-SIM-Setup-x64.exe`. Сверьте все 64 символа со строкой этого файла в списке. При расхождении прервите установку.
+2. На странице [выпуска 1.6.0](https://github.com/HE-KPACOTA/QUADRO-TEAM-SIM/releases/tag/desktop-v1.6.0) скачайте Setup и `SHA256SUMS`. В PowerShell из папки загрузки выполните `Get-FileHash -Algorithm SHA256 .\QUADRO-SIM-Setup-x64.exe`. Сверьте все 64 символа со строкой этого файла в списке. При расхождении прервите установку.
 3. Закройте игру. Установите приложение для текущего пользователя. При обновлении оставьте прежнюю папку и не удаляйте каталог профиля. Подпись Authenticode зависит от конфигурации выпуска.
 4. Запустите QUADRO.TEAM SIM через меню «Пуск». Для обычной игры отдельно устанавливать Node.js, Rust, Git или MSYS2 не требуется. Пара com0com используется только при подключении внешнего AM32 Configurator.
 
@@ -17,14 +17,14 @@
 
 ```powershell
 $folder = Join-Path $env:LOCALAPPDATA 'Programs\QUADRO.TEAM SIM'
-& (Join-Path $folder 'test-installed.ps1') -ExpectedVersion '1.5.1' -ExpectedOS '10'
+& (Join-Path $folder 'test-installed.ps1') -ExpectedVersion '1.6.0' -ExpectedOS '10'
 ```
 
 На Windows 11 выполните
 
 ```powershell
 $folder = Join-Path $env:LOCALAPPDATA 'Programs\QUADRO.TEAM SIM'
-& (Join-Path $folder 'test-installed.ps1') -ExpectedVersion '1.5.1' -ExpectedOS '11+'
+& (Join-Path $folder 'test-installed.ps1') -ExpectedVersion '1.6.0' -ExpectedOS '11+'
 ```
 
 Сценарий проверяет сборку Windows, архитектуру и версию приложения. Он открывает клиент с временным профилем, проверяет меню, запускает встроенный движок и проверяет виртуальный взлёт. Тест использует встроенный в Electron Node.js. Он не переустанавливает клиент и не удаляет пользовательское хранилище. Сохраните строку версии и три результата `Desktop OK`, `OFS / Betaflight SITL takeoff OK`, `QUADRO installed smoke OK`. При ошибке сообщите этап и код выхода. Для кода 71 проверьте тайм-аут, для 72 состояние локального сервера и меню, для 73 запуск приложения и доступ к временному каталогу.

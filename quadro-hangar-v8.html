@@ -9848,7 +9848,7 @@ function checkName(k){
  return ({motor:'Выбег и биение',esc:'Отклик каналов',prop:'Геометрия лопастей',frame:'Геометрия рамы',bat:'Банки и разъём',bec:'Питание по ветвям',wire:'Контакт под вибрацией',vtx:'Видеотракт',imu:'Сигнал без движения',fc:'Порты и ресурсы',fw:'Совместимость образа',lens:'Тестовая сетка',rx:'Команды и телеметрия',rc:'Каналы стиков',cam:'Изображение и крепление',gps:'Данные навигации',aux:'Проверка периферии'})[kind(k)]
 }
 
-const mainRoutes={overview:'Обзор',production:'Производство',optics:'Камера',rotors:'Винты',radio:'Видео и RC',betaflight:'Betaflight',drive:'Drive Lab',energy:'АКБ',incidents:'Аварии',diagnostics:'Диагностика',journal:'Вылеты и ТО',check:'Допуск'}
+const mainRoutes={overview:'Обзор',production:'Производство',optics:'Камера',rotors:'Винты',radio:'Видео и RC',betaflight:'Betaflight',drive:'Drive Lab',virtual:'Virtual Board',energy:'АКБ',incidents:'Аварии',diagnostics:'Диагностика',journal:'Вылеты и ТО',check:'Допуск'}
 function header(){
  const custom=Object.keys(own).filter(k=>!factoryKeys.includes(k))
  const section=placeTool||([2,3,4,5].includes(tab)?'diagnostics':Object.keys(routeTabs).find(x=>routeTabs[x]===tab))
@@ -10184,8 +10184,9 @@ function render(passive=false){
  const headerUI=header()
  if(placeTool){root.innerHTML=headerUI;window.energyUI?.sync({tab:placeTool,craft,ctx:labContext,mode});return}
  const sub=tab>=0&&tab<=5?toolstrip():''
- root.innerHTML=headerUI+sub+'<div id="gview">'+[panel,journal,list,bench,cascade,history,overview,production,preflight,()=>'',()=>'',()=>'<div id="energyMount"></div>'][tab]()+'</div>'+
+ root.innerHTML=headerUI+sub+'<div id="gview">'+[panel,journal,list,bench,cascade,history,overview,production,preflight,()=>'',()=>'',()=>'<div id="energyMount"></div>',()=>''][tab]()+'</div>'+
  `<div class="ghead gfoot"><small>QUADRO.TEAM SIM　 /　Ангар PRO · 08 · ${storage?'Личные борты сохраняются в этом браузере':'Нет локального сохранения'} · Учебные случаи временные</small>${btn('guide','Справка','gsub')}</div>`
+ if(tab===12)window.quadroBenchUI.virtual($('gview'),{...labContext,storage,fcFailed:['fc','fw','bec','wire'].some(k=>keys.includes(k)&&critical(k))})
  if(tab===10)window.quadroBenchUI.drive($('gview'),{...labContext,storage})
  if(tab===9){
    const fcFailed=['fc','fw','bec','wire'].some(k=>keys.includes(k)&&critical(k))
@@ -10205,7 +10206,7 @@ function render(passive=false){
 }
 
 // Общая точка входа для инструментов и выбранной версии борта
-const routeTabs={overview:6,diagnostics:0,journal:1,faults:2,recordings:3,cascade:4,resource:5,production:7,check:8,betaflight:9,drive:10,energy:11}
+const routeTabs={overview:6,diagnostics:0,journal:1,faults:2,recordings:3,cascade:4,resource:5,production:7,check:8,betaflight:9,drive:10,energy:11,virtual:12}
 const toolsMap={optics:0,rotors:1,radio:2,incidents:3}
 let placeTool='',labContext=null,engineReady=false
 const plate=b=>b?.cutFrame&&b.p?.[0]===0&&b.real?.frame?.cutId===b.cutFrame.id?b.cutFrame:null
@@ -10415,7 +10416,7 @@ function compareFlight(n){
 function actExtra(action,v){
  if(action==='demand'){demand=+v;render();return true}
  if(action==='dest'||action==='door'){navigate(v,action==='door'?part:undefined);return true}
- if(action==='craft'){const keep=tab===11&&!placeTool;endTool();switchTo(v);tab=keep?11:6;render();return true}
+ if(action==='craft'){const next=(tab===11||tab===12)&&!placeTool?tab:6;endTool();switchTo(v);tab=next;render();return true}
  if(action==='mode'&&placeTool){let to=placeTool;endTool();mode=v;worktab='map';getState();navigate(to);return true}
  if(action==='ws'){navigate('workshop',v);return true}
  if(action==='blade'){navigate('rotors',part);return true}
@@ -10481,7 +10482,7 @@ root.oninput=e=>{
 root.onchange=e=>{
  const v=e.target.value;
  switch(e.target.id){
- case 'gcraft':if(!v)return;endTool();switchTo(v);tab=6;break;case 'gscenario':demo(v);break;
+ case 'gcraft':if(!v)return;endTool();switchTo(v);tab=tab===12?12:6;break;case 'gscenario':demo(v);break;
  case 'gpart':part=v;break;
  case 'gfilter':filter=v;showList(true);return;
  case 'gwhen':when=v;showList(true);return;

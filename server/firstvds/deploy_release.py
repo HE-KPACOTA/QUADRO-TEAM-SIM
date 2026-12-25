@@ -175,6 +175,12 @@ def verify(root, new_maps=False, log=None):
         require(binding and (root / 'src/hangar/energy/d35.js').is_file(),
                 'Нет привязки D35 к серийному номеру АКБ.')
         pages.extend(binding)
+        board = [f for f in (www / 'assets').glob('*.js') if b'QUADRO_VIRTUAL_BOARD_1' in f.read_bytes()]
+        require(board and all((root / p).is_file() for p in (
+            'tools/betaflight/drive-wire.mjs', 'tools/betaflight/drive-kiss.mjs',
+            'src/hangar/virtual/index.js', 'src/hangar/virtual/view.js')),
+            'В поставке отсутствуют модули Virtual Board.')
+        pages.extend(board)
         for pattern in ('mill-*.js', 'drift-*.js', 'game-*.js', 'hangar-*.js',
                         'bfgear-*.png', 'bfport-*.png', 'bfpid-*.png',
                         'bfmanual3-*.png', 'bfselect-*.png', 'bfconnected-*.png'):

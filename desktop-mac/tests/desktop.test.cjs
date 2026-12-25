@@ -51,6 +51,11 @@ test('Drive Lab exports only the three CSV variants from the same-origin hangar'
     assert.ok(!save(name+'.exe'));
   }
   assert.ok(!save('QUADRO-Drive-custom.csv'));
+  const board = 'QUADRO-Virtual-Board.csv';
+  assert.ok(save(board));
+  for (const invalid of ['../'+board, 'copy-'+board, board+'.exe']) assert.ok(!save(invalid));
+  assert.ok(!save(board, origin+'/'));
+  assert.ok(!save(board, hangar, 'blob:https://other.invalid/doc'));
   assert.ok(!save('QUADRO-type-r-BOM.csv'));
 });
 test('Narrow workshop CSV export, JSON and Windows system keys',()=>{
