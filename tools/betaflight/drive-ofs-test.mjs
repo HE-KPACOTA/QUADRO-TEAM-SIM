@@ -40,6 +40,43 @@ async function flight(driveLab) {
   return last.motorRpm.reduce((s,n)=>s+n,0)/4;
 }
 
+// Exercise the real OFS part loader, BLDC current and FC telemetry on both
+// desktop platforms. The workshop boundary itself has separate packet tests.
+async function personalPack() {
+  const id = 'type-r';
+  const build = {id,buildKey:'h8-'+id,massG:800,cells:6,capacityMah:1400,wheelbase:200,
+    kv:1750,esc:60,propIn:5,hd:false,hangar:{
+      enabled:true,v:8,hd:false,seed:42,blades:3,issues:[],rc:100,vtx:25,lossR:true,lossV:true,
+      rotors:Array.from({length:4},()=>({thrust:1,torque:1,shake:0,geometry:[{},{},{}]})),
+    }};
+  const energy = {v:1,id:'QT-900',temp:23,capacityMah:1400,
+    cells:Array.from({length:6},(_,i)=>({z:.75,h:i===2?.85:1,r:i===2?14:4}))};
+  const load = () => engine.loadWorkshop({id,build,energy},{...world,driveLab:normal},false);
+  const boot = await load();
+  assert.deepEqual(boot.profile.energy,energy);
+  assert.deepEqual(boot.profile.driveLab,normal);
+  assert.equal(boot.profile.capacityMah,1400);
+  assert.equal(boot.state.energy.capacityMah,1190);
+  assert.equal(boot.state.energy.soc,.75);
+  assert.ok(boot.state.batteryVoltageV<24.5 && boot.state.batteryVoltageV>21);
+  let state;
+  for (const [throttle,seconds] of [[0,.5],[.45,.4]]) {
+    await engine.call('setSticks',controls({...neutral(),arm:true,angle:true,throttle}));
+    state = await engine.call('run',{seconds});
+    engine.sampleDamage(state,()=>{});
+    await engine.updating;
+  }
+  assert.ok(state.motorRpm.every(r=>r>0) && state.batteryCurrentA>0);
+  assert.equal(state.batteryCellVoltages.length,6);
+  assert.ok(state.batteryCellVoltages[2] < state.batteryCellVoltages[0]);
+  assert.ok(state.energy.soc<.75 && state.energy.usedMah>0);
+  await engine.call('setSticks',neutral());
+  await engine.call('unload');
+  const reset = await load();
+  assert.deepEqual(reset.state.energy,state.energy);
+  console.log('Energy Lab · 6S + Drive Lab · расход при перезапуске',state.energy.usedMah);
+}
+
 try {
   await engine.connect();
   const rpm = [];
@@ -47,6 +84,7 @@ try {
   assert.ok(rpm[0]>rpm[1] && rpm[1]>rpm[2],JSON.stringify(rpm));
   console.log('Drive Lab · полёт 2/3/4 · об/мин',rpm.map(Math.round));
   console.log('Повторная загрузка штатного OFS · об/мин',Math.round(await flight(undefined)));
+  await personalPack();
 } finally {
   await engine.close();
   await rm(data,{recursive:true,force:true,maxRetries:4});

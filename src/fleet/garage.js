@@ -106,7 +106,12 @@ export function installGarage(root, onChange, flightRoute) {
   async function refresh(key, start) {
     const {savedBuilds}=await import('../workshop/library.js');
     rows=await savedBuilds();
-    if(localStorage.getItem('quadro.hangar.8.history'))rows.push(...(await import('../hangar/host.js')).readyBoards());
+    if(localStorage.getItem('quadro.hangar.8.history')){
+      const host=await import('../hangar/host.js');
+      try {await host.recoverEnergy();}
+      catch {console.warn('Energy Lab · проверьте склад в Ангаре PRO');}
+      rows.push(...host.readyBoards());
+    }
     builds.hidden=!rows.length;
     id('empty').hidden=!!rows.length;
     builds.replaceChildren(new Option(localized(['Заводская','Заводская','Factory']),''));

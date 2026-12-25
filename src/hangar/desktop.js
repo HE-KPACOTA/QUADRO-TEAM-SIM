@@ -1,4 +1,5 @@
 import './bench.js';
+import './energy/index.js';
 // Loaded only as part of the simulator's hangar page.
 if(window===window.top){
   import('./host.js').then(m=>m.desktopEntry()).catch(e=>{

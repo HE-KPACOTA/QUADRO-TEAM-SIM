@@ -133,3 +133,17 @@ test('bridge → flight book → second launch preserves non-blocking damage and
   assert.equal(read().p.prop2.cycles,4);
   assert.equal(read().p.prop2.defects.length,1);
 });
+
+test('Energy Lab · exhaustion closes dispatch, without a permanent D40 after a pack swap', t=>{
+  const {h,dispatch,rec,read,replace}=setup(t);
+  dispatch.energy={id:'QT-042'};
+  replace({...read(),dispatch});
+  h.seconds=21;
+  h.grounded=h.powerOff=true;
+  h.issues=[{id:'D40',k:'bat'},{id:'D41',k:'bat'}];
+  rec.flush();
+  const after=read();
+  assert.equal(after.dispatch.dirty,true);
+  assert.deepEqual(after.p.bat.defects.map(x=>x.id),['D41']);
+  assert.deepEqual(after.dispatch.setup.issues.map(x=>x.id),['D41']);
+});

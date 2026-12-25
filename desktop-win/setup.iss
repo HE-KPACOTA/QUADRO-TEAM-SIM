@@ -14,7 +14,8 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-MinVersion=10.0.22000
+; Windows 10 22H2 and later. Windows 11 uses NT 10.0 too.
+MinVersion=10.0.19045
 SetupIconFile={#QuadroRoot}\resources\QUADRO.ico
 UninstallDisplayIcon={app}\resources\QUADRO.ico
 OutputBaseFilename=QUADRO-SIM-Setup-x64

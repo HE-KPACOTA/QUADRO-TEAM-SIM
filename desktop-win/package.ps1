@@ -34,6 +34,9 @@ try {
   Copy-Item -LiteralPath 'desktop-mac/app' -Destination (Join-Path $resources 'app') -Recurse
   Invoke-Checked node @('desktop-runtime/branding.cjs',$resources)
   Invoke-Checked node @('desktop-runtime/stage.mjs',$native)
+  Copy-Item -LiteralPath 'desktop-runtime/smoke.mjs' -Destination (Join-Path $native 'desktop-runtime/smoke.mjs')
+  Copy-Item -LiteralPath 'desktop-win/test-installed.ps1' -Destination $dir
+  Invoke-Checked node @('desktop-win/check-runtime.mjs',$dir)
   if ($env:QUADRO_WIN_THUMBPRINT) {
     Sign-File $exe
     Get-ChildItem (Join-Path $native 'native/bin') -Filter '*.exe' | ForEach-Object {Sign-File $_.FullName}
@@ -56,12 +59,10 @@ try {
     $installer = Start-Process -FilePath $file -ArgumentList $setupArgs -PassThru
     if (!$installer.WaitForExit(180000)) { $installer.Kill($true); throw 'Setup timeout' }
     if ($installer.ExitCode -ne 0) {throw "Setup failed ($($installer.ExitCode))"}
-    $installed = Join-Path $testInstall 'QUADRO-SIM.exe'
     $installedRoot = Join-Path $testInstall 'resources/quadro-runtime'
     Invoke-Checked node @('desktop-runtime/smoke.mjs',$installedRoot)
-    $probe = Start-Process -FilePath $installed -ArgumentList '--quadro-self-test' -PassThru
-    if (!$probe.WaitForExit(120000)) { $probe.Kill($true); throw 'Installed app timeout' }
-    if ($probe.ExitCode -ne 0) {throw "Installed app failed ($($probe.ExitCode))"}
+    # Server 2025 is an additional integration test, never evidence of Windows 10/11.
+    & (Join-Path $testInstall 'test-installed.ps1') -ExpectedVersion $version -ExpectedOS Server
     $uninstaller = Start-Process -FilePath (Join-Path $testInstall 'unins000.exe') -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
     if ($uninstaller.ExitCode -ne 0) {throw 'Test removal failed'}
   }

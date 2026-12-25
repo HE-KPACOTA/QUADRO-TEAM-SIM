@@ -124,6 +124,8 @@ def verify_bundle(folder):
         for path in ('src/atlas/mill.js', 'src/atlas/drift.js', 'src/atlas/cars.js',
                      'server/firstvds/compose.yml', 'server/firstvds/ops.sh',
                      'server/firstvds/Flight.Dockerfile','src/hangar/driveConfig.js',
+                     'src/hangar/energyFlight.js','src/hangar/energy/index.js','src/hangar/energy/model.js',
+                     'src/hangar/energy/store.js','tools/betaflight/energy.mjs','tools/betaflight/bridge.mjs',
                      'src/hangar/driveLab.js','tools/betaflight/engine.mjs','tools/betaflight/drive-ofs.rs',
                      'tools/betaflight/setup.mjs','tools/betaflight/paths.mjs',
                      'tools/betaflight/drive-am32-build.mjs','tools/betaflight/drive-aero.mjs'):

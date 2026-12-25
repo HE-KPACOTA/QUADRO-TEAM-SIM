@@ -8,7 +8,13 @@
 |---|---|
 | [![Двор завода](docs/desktop/atlas/mill.jpg)](docs/desktop/atlas/mill.jpg) | [![Тандем на автодроме](docs/desktop/atlas/drift.jpg)](docs/desktop/atlas/drift.jpg) |
 
-**Версия 1.4.2 · Drive Lab v4.** Исправлена сборка AM32 под Windows UCRT64 и обработка занятого DMG на Mac. [Описание обновления](docs/desktop/RELEASE.md) · [Все выпуски](https://github.com/HE-KPACOTA/QUADRO-TEAM-SIM/releases). Ссылки ниже ведут на последний опубликованный комплект для обеих платформ.
+## Energy Lab · версия 1.5.0
+
+В **Ангаре PRO → АКБ** выберите экземпляр по номеру, проверьте банки под нагрузкой, зарядите или замените батарею. Сравните две АКБ на одном борту. Стенд работает на копии, расход при вылете сохраняется в истории. [Как это работает](docs/desktop/ENERGY.md) · [Описание выпуска](docs/desktop/RELEASE.md)
+
+| Паспорт и диагностика | Зарядная станция | Нагрузка A/B |
+|---|---|---|
+| [![Диагностика](docs/desktop/energy/battery.jpg)](docs/desktop/energy/battery.jpg) | [![Зарядка](docs/desktop/energy/station.jpg)](docs/desktop/energy/station.jpg) | [![Сравнение](docs/desktop/energy/compare.jpg)](docs/desktop/energy/compare.jpg) |
 
 ## Стенд регуляторов и приводов
 
@@ -30,10 +36,12 @@
 
 ## Скачать игру
 
+Для Energy Lab установите клиент **1.5.0** целиком. В период подготовки релиза ссылки Latest могут вести на предыдущую версию. Обе версии Windows используют [единый установщик x64](docs/desktop/WINDOWS.md).
+
 | Платформа | Установщик из последнего выпуска | Как запустить |
 |---|---|---|
 | macOS · Apple Silicon | [Скачать DMG · arm64](https://github.com/HE-KPACOTA/QUADRO-TEAM-SIM/releases/latest/download/QUADRO-SIM-arm64.dmg) | Откройте образ, перенесите игру в Applications и запустите из папки программ. |
-| Windows 11 · x64 | [Скачать Setup · x64](https://github.com/HE-KPACOTA/QUADRO-TEAM-SIM/releases/latest/download/QUADRO-SIM-Setup-x64.exe) | Установите для текущего пользователя. Откройте QUADRO.TEAM SIM в меню «Пуск». |
+| Windows 10 22H2 (19045) и Windows 11+ · x64 | [Скачать Setup · x64](https://github.com/HE-KPACOTA/QUADRO-TEAM-SIM/releases/latest/download/QUADRO-SIM-Setup-x64.exe) | Установите для текущего пользователя. Откройте QUADRO.TEAM SIM в меню «Пуск». |
 
 **Статус бета-версии.** Проверяйте версию и доступные установщики в [Releases](https://github.com/HE-KPACOTA/QUADRO-TEAM-SIM/releases). Для полёта в браузере откройте [сайт](https://sim.quadro.team/). В стандартной тестовой сборке Mac применяется локальная подпись без нотарификации Apple, в Windows нет подписи издателя. Система может заблокировать запуск. Проверяйте [SHA256SUMS](https://github.com/HE-KPACOTA/QUADRO-TEAM-SIM/releases/latest/download/SHA256SUMS) и сведения конкретного выпуска. Не отключайте защиту ОС.
 

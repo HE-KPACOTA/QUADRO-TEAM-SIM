@@ -1,5 +1,7 @@
 import { desktopApp } from '../desktop.js';
 import { transfer } from './benchBuild.js';
+import { energyBuild, recoverEnergy } from './energyFlight.js';
+export { recoverEnergy };
 import './host.css';
 
 const historyKey='quadro.hangar.8.history';
@@ -23,7 +25,13 @@ export function readyBoards(){
     const row={key:'h8-'+slot,build,revision:d.revision,dispatch:d};
     try {
       if(d.dirty||state.workOrder||Object.values(state.p).some(p=>p.test))throw Error(error);
-      row.spec=transfer(build,d);
+      const current=energyBuild(build,d);
+      row.build=current.build;
+      row.spec=transfer(current.build,d);
+      if(current.energy){
+        if(row.spec.capacityMah!==current.energy.cap)throw Error('АКБ не соответствует паспорту');
+        row.spec.energy=current.energy;
+      }
     } catch (e) {row.invalid=e.message;}
     out.push(row);
   }
@@ -129,9 +137,15 @@ export async function openHangar(preset,selected,section,from,nativeReturn){
       const {slot,name,card,setup,b}=data;
       const modelIds=[...new Set((b.cutFrame?.plastics||[]).filter(()=>b.real?.frame?.cutId===b.cutFrame?.id&&b.p[0]===0).map(p=>p.model))];
       const prev=library()[slot]?.dispatch;
-      const d={slot,name,card,setup,revision:(prev?.revision||0)+1,token:random(),dirty:false,mesh:!!modelIds.length};
-      const verified=transfer(b,d);
-      if(Math.abs(verified.massG-frame.contentWindow.flightContext.A.stats.mass)>.01)
+      const d={slot,name,card,setup,...(data.energy?{energy:data.energy}:{}),revision:(prev?.revision||0)+1,token:random(),dirty:false,mesh:!!modelIds.length};
+      const current=energyBuild(b,d);
+      const verified=transfer(current.build,d);
+      if(current.energy){
+        if(verified.capacityMah!==current.energy.cap)throw Error('Проверьте ёмкость выбранной АКБ');
+        d.card={...card,'АКБ':data.energy.id+' · '+verified.capacityMah+' мА·ч',
+          'Масса':verified.massG.toFixed(2).replace('.',',')+' г'};
+      }
+      if(Math.abs(verified.massG-(current.energy?.offset||0)-frame.contentWindow.flightContext.A.stats.mass)>.01)
         throw Error('Расчёт массы в ангаре и в проверке SITL различается. Проверьте комплект.');
       if(modelIds.length){
         const pairs=modelIds.map(k=>[k,new Float32Array(frame.contentWindow.printGeometry(k))]);

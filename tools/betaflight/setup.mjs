@@ -172,7 +172,13 @@ function build(tmp, stage, sources) {
     'TARGET=SITL', 'EXTRA_FLAGS=-DENABLE_GAZEBO_BRIDGE=0 -DENABLE_SIMULATOR_EXTERNAL_TIME=1 -DUSE_CRSF_LINK_STATISTICS', '-j' + jobs,
   ], bf);
   const target = join(tmp, 'target');
-  run('cargo', ['build', '--locked', '--release', '--target-dir', target, '-j', jobs, '-p', 'ofs-sim'], ofs);
+  // Keep the host procedural macros dynamic. Only the Windows target gets
+  // a static CRT, so a clean client needs no separate VC++ redistributable.
+  const triple = 'x86_64-pc-windows-msvc';
+  const env = buildEnv();
+  if (win) env.CARGO_ENCODED_RUSTFLAGS = '-Ctarget-feature=+crt-static';
+  run('cargo', ['build', '--locked', '--release', ...(win ? ['--target', triple] : []),
+    '--target-dir', target, '-j', jobs, '-p', 'ofs-sim'], ofs, false, env);
 
   const native = executables(stage);
   const am32 = join(tmp, 'am32');
@@ -199,7 +205,7 @@ function build(tmp, stage, sources) {
     chmodSync(native.am32,0o700);
   }
   for (const [from, dest] of [
-    [join(target, 'release', basename(native.sim)), native.sim],
+    [join(target, win ? triple : '', 'release', basename(native.sim)), native.sim],
     [join(bf, 'obj/main', basename(native.sitl)), native.sitl],
   ]) {
     copyFileSync(from, dest);

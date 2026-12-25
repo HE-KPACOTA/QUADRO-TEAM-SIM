@@ -1,5 +1,6 @@
 // The same board key and firmware seed must survive a round trip through PRO.
 // Only the USB bench may use a reference assembly. It is never published.
+import { energyBuild } from './energyFlight.js';
 import { init, models } from '../workshop/data.js';
 import { factory } from '../workshop/net.js';
 import { packFlightBuild, validateFlightBuild } from '../workshop/contract.js';
@@ -56,7 +57,7 @@ export function inspectBench(ctx, session) {
     } else {
       const current = session.snapshot();
       if (current.slot !== slot || current.b.id !== id) throw Error('Сборка изменилась');
-      spec = transfer(current.b, current);
+      spec = transfer(current.energy ? energyBuild(current.b, current).build : current.b, current);
     }
     const {workshop, capacityMah, cells, hd} = spec;
     return {partial, capacityMah, cells, hd, request:{op:'start', id, workshop}};

@@ -77,7 +77,9 @@ export function flightRecorder(assembly,quad){
     const a=d.setup;
     a.seed=(s.seed+Math.imul(s.n,2654435761))>>>0;
     a.age=Math.max(0,s.total-s.service);
-    a.issues=h.issues;
+    // A flat serial pack still forces clearance through the hangar. Replacing
+    // it must not leave a fictitious permanent failure on the airframe.
+    a.issues=start.energy?h.issues.filter(x=>x.k!=='bat'||x.id!=='D40'):h.issues;
     a.rotors=h.rotors.map(({thrust,torque,shake,geometry})=>({thrust,torque,shake,geometry}));
     for(const [k,w] of Object.entries(h.wear)){
       const p=s.p[k];
@@ -88,7 +90,7 @@ export function flightRecorder(assembly,quad){
       if(!flight)p.cycles++;
       a.wear[k]={secs:p.secs,hits:p.hits,stress:p.stress,rev:p.rev};
     }
-    for(const {k,id} of h.issues){
+    for(const {k,id} of a.issues){
       const p=s.p[k];
       if(!p.defects.some(x=>x.id===id)){
         p.defects.push({id,found:false});

@@ -1,4 +1,5 @@
 import { checkFlightClock } from './flightWatch.js';
+import { openEnergy, confirmEnergy } from '../hangar/energyFlight.js';
 import { driveFor } from '../hangar/driveConfig.js';
 import { desktopApp } from '../desktop.js';
 import { transport, hosted } from './endpoint.js';
@@ -57,7 +58,14 @@ export class FlightLink {
     const url = new URL(transport.socket, location.href);
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const socket = this.socket = new WebSocket(url);
-    socket.onopen = () => this.send(this.payload);
+    socket.onopen = () => {
+      if(!quad.spec?.energy)return this.send(this.payload);
+      openEnergy(quad.spec.energy).then(lease=>{
+        this.lease=lease;
+        if(this.error||socket.readyState!==1)return this.endEnergy();
+        this.send(this.payload);
+      }).catch(e=>this.fail(e.message));
+    };
     socket.onmessage = e => {
       try {
         const {gen,type,value} = JSON.parse(e.data);
@@ -65,12 +73,19 @@ export class FlightLink {
       } catch (e) { this.fail(e.message); }
     };
     socket.onclose = e => this.fail(this.error || 'SITL offline ('+e.code+')');
-    window.addEventListener('pagehide', () => socket.close(), {once:true});
+    window.addEventListener('pagehide', () => {this.endEnergy();socket.close();}, {once:true});
+  }
+
+  endEnergy() {
+    try {
+      this.lease?.close().catch(()=>console.warn('Energy Lab · проверьте сеанс в ангаре'));
+    } catch {console.warn('Energy Lab · недостаточно места для записи полёта');}
   }
 
   fail(detail) {
     if (this.error) return;
     clearTimeout(this.bootTimer);
+    this.endEnergy();
     this.error = String(detail || 'SITL offline');
     this.ready = false;
     this.radio.reset();
@@ -87,6 +102,7 @@ export class FlightLink {
   }
 
   send(message) {
+    if (this.quad.spec?.energy && !this.lease)return;
     if (this.socket.readyState === 1) this.socket.send(JSON.stringify({...message,gen:this.gen}));
   }
 
@@ -118,6 +134,7 @@ export class FlightLink {
       this.payload.workshop = this.quad.spec.workshop;
       this.payload.workshopProtocol = workshopProtocol;
     }
+    if (this.quad.spec?.energy)this.payload.energy=this.quad.spec.energy.wire;
     if (this.driveLab) this.payload.driveLab=this.driveLab;
     this.send(this.payload);
   }
@@ -134,6 +151,8 @@ export class FlightLink {
       clearTimeout(this.bootTimer);
       this.payload = null;
       const spec = quad.spec;
+      if (!confirmEnergy(spec?.energy,value.profile?.energy))return this.fail('Energy Lab · '+label('mismatch'));
+      this.lease?.sample(value.state,0);
       if (this.driveLab && (!value.profile?.driveLab ||
           value.profile.driveLab.blades!==this.driveLab.blades ||
           this.driveLab.motors.some((m,i)=>Object.keys(m).some(k=>value.profile.driveLab.motors?.[i]?.[k]!==m[k])))) {
@@ -179,6 +198,7 @@ export class FlightLink {
       const lastTime = this.state.timeS;
       this.advancedAt = performance.now();
       this.state = value;
+      this.lease?.sample(value,dt);
       applySample(quad,value,this.basis,dt);
       this.osd.sample(value, quad.pos, quad.hangar);
       if (this.world.outside?.(quad.pos) ||

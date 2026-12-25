@@ -167,13 +167,17 @@ def verify(root, new_maps=False, log=None):
         drive = [f for f in (www / 'assets').glob('*.js') if b'QUADRO_DRIVE_LAB_4' in f.read_bytes()]
         require(len(drive) >= 1, 'Нет интерфейса Drive Lab v4 в клиенте.')
         pages.extend(drive)
+        energy = [f for f in (www / 'assets').glob('*.js') if b'quadro.energy.v1' in f.read_bytes()]
+        require(energy and (root / 'tools/betaflight/energy.mjs').is_file(),
+                'Нет Energy Lab в клиенте или в службе полёта.')
+        pages.extend(energy)
         for pattern in ('mill-*.js', 'drift-*.js', 'game-*.js', 'hangar-*.js',
                         'bfgear-*.png', 'bfport-*.png', 'bfpid-*.png',
                         'bfmanual3-*.png', 'bfselect-*.png', 'bfconnected-*.png'):
             files = list((www / 'assets').glob(pattern))
             require(len(files) == 1, 'Ожидается один ресурс ' + pattern)
             pages.extend(files)
-    for page in pages:
+    for page in dict.fromkeys(pages):
         path = '' if page == pages[0] else page.relative_to(www).as_posix()
         data = sp.check_output(['curl', '--fail', '--silent', '--show-error', '--max-time', '25',
                                 '--connect-timeout', '8', ORIGIN + '/' + path], stdin=sp.DEVNULL)
@@ -200,6 +204,19 @@ def extract(archive):
     return dest / PROJECT
 
 
+def backup_proof(path):
+    side = path.with_suffix('.dump.sha256')
+    require(path.is_file() and not path.is_symlink() and path.stat().st_size > 0
+            and side.is_file() and not side.is_symlink(), 'Нет файла резервной копии или его суммы.')
+    digest = sha(path)
+    require(side.read_text().strip() == digest + '  ' + str(path), 'Не совпадает SHA-256 копии базы.')
+    return dict(path=str(path), size=path.stat().st_size, sha256=digest)
+
+
+def report_backup(proof):
+    print('BACKUP OK', proof['path'], proof['size'], 'bytes SHA-256', proof['sha256'], flush=True)
+
+
 def activate(mode, expected, digest, archive):
     tag, schema, index = expected
     state = HISTORY / (tag + '.json')
@@ -224,6 +241,10 @@ def activate(mode, expected, digest, archive):
     if mode == 'check':
         require(live == (tag, index), 'Активна другая поставка.')
         verify(active, True)
+        if record and record.get('backup'):
+            proof = backup_proof(Path(record['backup']['path']))
+            require(proof == record['backup'], 'Изменилась резервная копия из журнала.')
+            report_backup(proof)
         print('Проверена поставка', active, tag)
         return
     HISTORY.mkdir(mode=0o700, exist_ok=True)
@@ -274,10 +295,17 @@ def activate(mode, expected, digest, archive):
     require(shutil.disk_usage('/opt').free >= 4 * 1024**3, 'Недостаточно места в /opt.')
     after = extract(archive)
     require(validate(after, schema) == (tag, index), 'Передан другой выпуск.')
+    backups = Path('/var/backups/quadro-firstvds')
+    pattern = 'quadro-*-' + live[0] + '.dump'
+    previous_files = set(backups.glob(pattern))
     qts(active, 'backup', log)
+    created = set(backups.glob(pattern)) - previous_files
+    require(len(created) == 1, 'Нужна ровно одна новая копия PostgreSQL текущей версии.')
+    proof = backup_proof(created.pop())
+    report_backup(proof)
     idle()
     require(current() == active, 'Активная поставка изменилась.')
-    record = dict(before=str(active), after=str(after), previous=live[0], digest=digest)
+    record = dict(before=str(active), after=str(after), previous=live[0], digest=digest, backup=proof)
     save('pending')
     try:
         qts(after, 'update', log)

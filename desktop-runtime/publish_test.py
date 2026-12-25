@@ -12,7 +12,7 @@ import publish as pub
 import native_ci as native
 
 SHA = 'a' * 40
-TAG = 'desktop-v1.4.2'
+TAG = 'desktop-v1.5.0'
 RUN = '2255'
 
 
@@ -225,6 +225,23 @@ class Rollout(OfflineCase):
             pub.main(SHA, TAG, RUN, 'publish')
         self.assertTrue(self.row['draft'])
         self.assertNotIn('PATCH', self.ops)
+
+
+class BackupProof(unittest.TestCase):
+    def test_digest_size_and_source(self):
+        import runpy
+        proof = runpy.run_path(str(pub.ROOT / 'server/firstvds/deploy_release.py'))['backup_proof']
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / 'quadro-test.dump'
+            side = Path(str(f) + '.sha256')
+            f.write_bytes(b'PGDMP')
+            with self.assertRaises(RuntimeError):
+                proof(f)
+            side.write_text(pub.sha(f) + '  ' + str(f) + '\n')
+            self.assertEqual(proof(f), dict(path=str(f), size=5, sha256=pub.sha(f)))
+            f.write_bytes(b'wrong')
+            with self.assertRaises(RuntimeError):
+                proof(f)
 
 
 if __name__ == '__main__':

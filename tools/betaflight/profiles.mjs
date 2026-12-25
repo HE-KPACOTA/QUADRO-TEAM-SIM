@@ -71,14 +71,15 @@ function part(name, tables) {
   return [...values, ...provenance, ''].join('\n');
 }
 
-function parts(id, build) {
+function parts(id, build, energy) {
   const { massG, mm, cells, capacityMah, height } = profileInfo(id, build);
   const base = droneSpec(id);
   const propIn = build?.propIn ?? base.propIn;
   // Keep the reference drag curve. Prop/motor changes are simulated by OFS,
   // so applying UI thrust estimates as a second multiplier would double count.
   const { kmh, thrustToWeight } = base;
-  const { motor, prop, r0 } = hardware[id];
+  const { motor, prop } = hardware[id];
+  const r0 = energy?.r0 ?? hardware[id].r0;
   const [kv, resistance, idle, rotor, pairs, amps] = motor;
   const [inertia, ct, cp] = prop;
   const mass = massG / 1000;
@@ -121,6 +122,7 @@ function parts(id, build) {
     escs: { esc: { response_tau_s: .002, current_limit_a: build?.esc ?? amps } },
     batteries: { battery: {
       cells, capacity_mah: capacityMah, r0_ohm: r0, r1_ohm: .40 * r0, c1_f: 18 / (.40 * r0),
+      ...(energy ? {cell_r0_scale:energy.cellR0Scale, cell_capacity_scale:energy.cellCapacityScale} : {}),
       // The final 10% include a virtual low-charge power cut. No second
       // drain or thrust multiplier runs in the renderer.
       ocv_table: [[0, 0], [.05, 2.45], [.1, 3.68], [.2, 3.73], [.5, 3.82], [.8, 3.98], [1, 4.20]],
@@ -200,7 +202,7 @@ export function workshopStem(id, build) {
   return 'quadro-' + id + '-ws-' + tag;
 }
 
-export async function prepareQuad({ ofs, dir, droneId, groundOffset = 0, palSeed = false, build }) {
+export async function prepareQuad({ ofs, dir, droneId, groundOffset = 0, palSeed = false, build, energy }) {
   const { height } = profileInfo(droneId, build);
   const video = videoProfile(droneId, build?.hd);
   if (!Number.isFinite(groundOffset) || groundOffset < 0 || groundOffset > 5000) throw Error('Invalid groundOffset');
@@ -233,7 +235,7 @@ export async function prepareQuad({ ofs, dir, droneId, groundOffset = 0, palSeed
         .replace(/^power_levels_dbm = .+/m, 'power_levels_dbm = [' + dbm + ']'));
     } else await put(join(root, 'library', rel), data);
   }
-  for (const [kind, tables] of Object.entries(parts(droneId, build))) {
+  for (const [kind, tables] of Object.entries(parts(droneId, build, energy))) {
     await put(join(root, 'library', kind, stem + '.toml'), part(stem + ' ' + kind, tables));
   }
   await put(join(root, 'quads', stem + '.betaflight.diff'), firmware(droneId, video.hd && !palSeed, build));
@@ -241,7 +243,7 @@ export async function prepareQuad({ ofs, dir, droneId, groundOffset = 0, palSeed
     'schema_version = 6', 'name = "QUADRO ' + droneId.toUpperCase() + '"',
     'frame = "' + stem + '"', ...['motors', 'props', 'escs'].map(key => key + ' = ["' + stem + '"]'),
     'imu = "' + imu + '"', 'baro = "opendrone-baro"',
-    '[battery]', 'part = "' + stem + '"', 'initial_soc = 1.0', 'rate_hz = 1000',
+    '[battery]', 'part = "' + stem + '"', energy ? 'initial_soc = ' + energy.initialSoc : 'initial_soc = 1.0', 'rate_hz = 1000',
     '[sim]', 'base_hz = 8000',
     '[home]', 'lat_deg = 0.0', 'lon_deg = 0.0', 'alt_m = 0.0',
     '[initial]', 'position_ned_m = [0.0, 0.0, -' + (height + groundOffset + .005).toFixed(6) + ']', 'yaw_deg = 0.0',

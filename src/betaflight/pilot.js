@@ -52,11 +52,18 @@ export function applySample(quad, state, basis, dt) {
   quad.onGround = quad.speed < .09 && Math.abs(quad.vel.y) < .045 && quad.motor < .075;
   if (quad.armed) quad.flightTime += dt;
   const pack = quad.battery;
-  pack.usedMah += Math.max(0,state.batteryCurrentA) * dt / 3.6;
-  if (Number.isFinite(state.fcTelemetry?.batteryMah)) {
-    pack.usedMah = Math.max(pack.usedMah,state.fcTelemetry.batteryMah);
+  if (state.energy) {
+    // Bridge values include the original partial charge and all resets.
+    pack.usedMah = state.energy.usedMah;
+    pack.capacityMah = state.energy.capacityMah;
+    pack.fraction = state.energy.soc;
+  } else {
+    pack.usedMah += Math.max(0,state.batteryCurrentA) * dt / 3.6;
+    if (Number.isFinite(state.fcTelemetry?.batteryMah)) {
+      pack.usedMah = Math.max(pack.usedMah,state.fcTelemetry.batteryMah);
+    }
+    pack.fraction = Math.max(0,1-pack.usedMah/pack.capacityMah);
   }
-  pack.fraction = Math.max(0,1-pack.usedMah/pack.capacityMah);
   pack.voltage = state.batteryVoltageV;
   pack.current = state.batteryCurrentA;
   quad.fc = state;

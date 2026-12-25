@@ -59,13 +59,15 @@ function sector(state,landing,underslung) {
 }
 
 export class FlightDamage {
-  constructor(build) {
+  constructor(build, energy) {
     const h=build.hangar;
     this.seed=h.seed>>>0;
     this.guard=h.guard;
     this.age=h.age||0;
     this.back=build.id==='moth26';
-    this.capacity=build.capacityMah;
+    this.energy=energy;
+    this.capacity=energy?.availableMah??build.capacityMah;
+    this.priorWeak=!!energy&&h.issues?.some(v=>v.id==='D35'||v.id==='D36');
     this.protection=h.protection||[];
     const [diam,pitch,mass]=profiles[build.id]||[127,3.2,4.5];
     this.prop={diameter:build.propIn>0?25.4*build.propIn:diam,pitch:h.pitch||pitch,mass:h.propMass||mass};
@@ -93,7 +95,8 @@ export class FlightDamage {
   start(state) {
     this.last=state.timeS;
     this.contactAt=-Infinity;
-    this.used=0;
+    this.energy?.start(state);
+    this.used=this.energy?.usedMah??0;
     this.samples=[];
     this.recent=-Infinity;
     this.nextNotice=this.clock;
@@ -239,7 +242,8 @@ export class FlightDamage {
     h.grounded=h.issues.some(x=>service.has(x.id));
     const remaining=1-this.used/this.capacity;
     // Discrete steps avoid sending a new RPC at pilot frame rate.
-    const voltage=remaining<.1?Math.max(.05,Math.ceil(remaining*100)*.1):1;
+    // Personal packs already sag in the native electrical bus.
+    const voltage=!this.energy&&remaining<.1?Math.max(.05,Math.ceil(remaining*100)*.1):1;
     h.rotors.forEach((r,i)=>{
       const matches=id=>this.has(id,'motor'+(i+1))||this.has(id,'esc'+(i+1));
       const failed=h.issues.some(x=>noTorque.has(x.id)&&matches(x.id));
@@ -259,7 +263,9 @@ export class FlightDamage {
     if(this.samples.length>30)this.samples.shift();
     const h=this.hangar,cmd=state.motorCmd||[];
     const active=cmd.some(x=>x>.001)&&!h.powerOff;
-    this.used=Math.max(this.used+Math.max(0,state.batteryCurrentA||0)*dt/3.6,state.fcTelemetry?.batteryMah||0);
+    this.used=this.energy ? this.energy.sample(state,dt)
+      : Math.max(this.used+Math.max(0,state.batteryCurrentA||0)*dt/3.6,state.fcTelemetry?.batteryMah||0);
+    if((active||this.energy)&&this.used>=this.capacity)this.add('bat','D40','Заряд исчерпан');
     if(active){
       this.recent=this.clock;
       h.seconds+=dt;
@@ -272,7 +278,6 @@ export class FlightDamage {
         this.check(load);
         this.nextCheck++;
       }
-      if(this.used>=this.capacity)this.add('bat','D40','Заряд исчерпан');
     }
     if(this.thermal!==null){
       const t=this.clock-this.thermal;
@@ -309,7 +314,9 @@ export class FlightDamage {
         result['p'+i]={propDamage:{prop:i,thrustScale:r.thrust*scale,imbalanceKgm:imbalance}};
       }
     });
-    if(this.has('D35')||this.has('D36'))result.pack={weakCell:{cell:0,rOffsetOhm:.012,vOffsetV:this.has('D36') ? .23:.04}};
+    if(this.has('D35')||this.has('D36'))result.pack={weakCell:{
+      cell:this.energy?.weakCell??0,rOffsetOhm:this.priorWeak?0:.012,vOffsetV:this.has('D36') ? .23:.04,
+    }};
     if(this.has('F28')||this.has('F29'))result.gyro={gyroFault:{biasRadps:{x:.026,y:-.01,z:.008},noiseScale:this.has('F28')?6:1.5}};
     if(this.has('V28')||this.has('V30'))result.radio={radioLinkLoss:{}};
     if(this.has('V39')||this.has('V29'))result.down={downlinkLoss:{fraction:1}};

@@ -14,6 +14,7 @@ import { prepareWorld } from './world.mjs';
 import { modelId, mspPort, neutral } from './contract.mjs';
 import { accepts, parseDrive } from '../../src/hangar/driveConfig.js';
 import { FlightDamage } from './damage.mjs';
+import { EnergyAccount, parseEnergy } from './energy.mjs';
 
 // This is an allow-list, not a way to select native commands or paths.
 // Every OFS process gets a private cwd. Rewrite only while idle, between loads.
@@ -111,6 +112,7 @@ export class Engine {
   sampleDamage(state, failed) {
     if (!this.damage) return;
     this.damage.tick(state);
+    if (this.damage.energy) state.energy = this.damage.energy.snapshot();
     this.syncDamage()?.catch(failed);
     const stamp = this.damage.snapshot();
     if (stamp) state.hangar = stamp;
@@ -124,9 +126,9 @@ export class Engine {
 
   // A distinct entry point prevents older engines with a three-argument load()
   // from silently discarding an installed camera/VTX and starting factory HD.
-  async loadWorkshop({ id, build }, world, realtime = true) {
+  async loadWorkshop({ id, build, energy }, world, realtime = true) {
     if (!build || build.id !== id) throw Error('SITL · missing Workshop build');
-    const boot = await this.load(id, world, realtime, build);
+    const boot = await this.load(id, world, realtime, build, energy);
     const issues = profileIssues(build, boot.profile);
     if (issues.length) throw Error('SITL · profile mismatch · ' + issues.join(', '));
     // Check an actual FC sample, not just the requested video setting. An
@@ -140,12 +142,19 @@ export class Engine {
     return boot;
   }
 
-  async load(id, data, realtime = true, build) {
+  async load(id, data, realtime = true, build, energy) {
     this.stopStreams();
     if (this.updating) await this.updating;
     const droneId = modelId(id);
     const drive = driveInput(droneId, build, data.driveLab);
     const stand = this.paths.driveFirmwareStand === true;
+    const pack = parseEnergy(energy,build);
+    if (stand && pack) throw Error('Energy Lab · личная АКБ недоступна на стенде прошивки');
+    let account = this.damage?.energy;
+    if (this.damage && JSON.stringify(account?.pack) !== JSON.stringify(pack)) {
+      throw Error('Energy Lab · замена АКБ требует нового вылета');
+    }
+    if (pack) account ??= new EnergyAccount(pack);
     if (stand && (realtime || !drive || !this.paths.am32)) throw Error('AM32 · требуется автономный стенд');
     for (const name of ['drive4.in','drive4.out']) await rm(join(this.work, name), {force:true});
     if (drive) await writeFile(join(this.work,'drive4.in'), drive.payload, {flag:'wx', mode:0o600});
@@ -155,7 +164,7 @@ export class Engine {
       : await videoStorage(this.paths.data, droneId);
     await mkdir(dir, {recursive:true, mode:0o700});
     const worldPath = await prepareWorld({dir, data});
-    const quadPath = await prepareQuad({dir, palSeed, build, ofs:this.paths.ofs, droneId, groundOffset:data.groundOffset});
+    const quadPath = await prepareQuad({dir, palSeed, build, energy:account?.model(), ofs:this.paths.ofs, droneId, groundOffset:data.groundOffset});
     const reply = await this.call('load', {
       quadPath, worldPath, seed:42, mode:realtime ? 2 : 1, overrunPolicy:1,
       openLoopFc:false, stabilize:false, keepAlive:true,
@@ -191,16 +200,18 @@ export class Engine {
     if (build?.hangar?.enabled) {
       // The socket validates an immutable airframe. A new spawn is not a
       // repair, and calibration time must not contribute to component wear.
-      this.damage ??= new FlightDamage(build);
+      this.damage ??= new FlightDamage(build,account);
       this.damage.start(state);
       this.hangar = this.damage.hangar;
       this.applied = {};
       await this.syncDamage();
       state.hangar = this.damage.snapshot(true);
+      if (account) state.energy = account.snapshot();
     } else {
       this.hangar = this.damage = undefined;
     }
     const profile = profileInfo(droneId, build);
+    if (pack) profile.energy = pack;
     if (drive) profile.driveLab = drive.profile;
     return {port, state, hz:reply.baseHz, profile};
   }

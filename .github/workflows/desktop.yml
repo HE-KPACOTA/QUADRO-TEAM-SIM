@@ -67,13 +67,13 @@ jobs:
       - run: npm run bf:doctor
       - run: npm run drive:verify
       - run: npm test --prefix desktop-mac
-      - run: node --test desktop-runtime/worker.test.mjs tools/betaflight/windows.test.mjs
+      - run: node --test desktop-runtime/worker.test.mjs tools/betaflight/windows.test.mjs desktop-win/check-runtime.test.mjs
       - name: Check existing menus in Chromium
         if: runner.os == 'macOS'
         run: |
           npm run qa:install
           node --test tools/betaflight/bench.test.mjs
-          npx playwright test desktop-integrity.spec.js bench.spec.js drive-lab.spec.js
+          npx playwright test desktop-integrity.spec.js bench.spec.js drive-lab.spec.js energy-lab.spec.js
       - name: Package and verify Apple Silicon disk image
         if: runner.os == 'macOS'
         env:
@@ -166,5 +166,5 @@ jobs:
           test "$(git rev-parse HEAD)" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
           test "$(git rev-parse HEAD)" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)"
           gh release create "$GITHUB_REF_NAME" artifacts/* --verify-tag --draft \
-            --title "QUADRO.TEAM SIM · $GITHUB_REF_NAME · Drive Lab v4 · UCRT64" \
+            --title "QUADRO.TEAM SIM · $GITHUB_REF_NAME · Energy Lab" \
             --notes-file docs/desktop/RELEASE.md

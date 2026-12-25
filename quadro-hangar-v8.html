@@ -9650,7 +9650,7 @@ function issue(k,id,t,why=''){
  p.defects.push({id,found:false});note(t,a[4],why||'Зарегистрировано отклонение · '+labels[k],true,k);part=k
 }
 const trouble=k=>!!s.p[k]?.defects.length,allBad=()=>keys.filter(trouble),tests=()=>keys.filter(k=>s.p[k].test),critical=k=>s.p[k].defects.some(x=>by(x.id)[10]!=='warn'),blocked=()=>!A.stats.full||!A.stats.ok||!!s.workOrder||allBad().some(critical)||tests().length>0;
-const stamp=()=>blocked()?'Допуск закрыт':allBad().length?'Нужен осмотр':'Допуск открыт',status=()=>blocked()?'gbad':allBad().length?'gwarn':'gok';
+const stamp=()=>window.energyFor?.(craft)?.why?'Проверить АКБ':blocked()?'Допуск закрыт':allBad().length?'Нужен осмотр':'Допуск открыт',status=()=>window.energyFor?.(craft)?.why?'gwarn':blocked()?'gbad':allBad().length?'gwarn':'gok';
 function flightTime(n,load){
  s.total+=n;for(let k of keys){let p=s.p[k];p.secs+=n;p.stress+=n*load;p.cycles++}
 }
@@ -9838,7 +9838,7 @@ function checkName(k){
  return ({motor:'Выбег и биение',esc:'Отклик каналов',prop:'Геометрия лопастей',frame:'Геометрия рамы',bat:'Банки и разъём',bec:'Питание по ветвям',wire:'Контакт под вибрацией',vtx:'Видеотракт',imu:'Сигнал без движения',fc:'Порты и ресурсы',fw:'Совместимость образа',lens:'Тестовая сетка',rx:'Команды и телеметрия',rc:'Каналы стиков',cam:'Изображение и крепление',gps:'Данные навигации',aux:'Проверка периферии'})[kind(k)]
 }
 
-const mainRoutes={overview:'Обзор',production:'Производство',optics:'Камера',rotors:'Винты',radio:'Видео и RC',betaflight:'Betaflight',drive:'Drive Lab',incidents:'Аварии',diagnostics:'Диагностика',journal:'Вылеты и ТО',check:'Допуск'}
+const mainRoutes={overview:'Обзор',production:'Производство',optics:'Камера',rotors:'Винты',radio:'Видео и RC',betaflight:'Betaflight',drive:'Drive Lab',energy:'АКБ',incidents:'Аварии',diagnostics:'Диагностика',journal:'Вылеты и ТО',check:'Допуск'}
 function header(){
  const custom=Object.keys(own).filter(k=>!factoryKeys.includes(k))
  const section=placeTool||([2,3,4,5].includes(tab)?'diagnostics':Object.keys(routeTabs).find(x=>routeTabs[x]===tab))
@@ -9888,7 +9888,7 @@ function overview(){
  <div class="ghead"><div><div class="gtag">${mode==='sample'?'Тренировка':isPersonal(craft)?'Моя сборка':'Заводская модель'} · ${plate(s.b)?'DXF · ':''}${num(A.mm||0,A.mm%1?1:0)} мм · ${!o.cam?'Без камеры':hd?'HDZero':'Аналог'}</div><h2>${title}</h2></div>
  <div class="gflex">${seg({map:'Схема',bill:'Состав'},worktab,'view')}${btn('ws:layout','3D ↗')}</div></div>
  ${worktab==='map'?'<div id="gboard"></div>':buildList()}
- <div class="ghead"><div class="gflex">${['bat','prop','esc'].filter(k=>o[k]).map(k=>'<span class="qbadge">'+html(o[k].name)+'</span>').join('')}</div><small>${n1(A.stats.mass)} г ${A.stats.massPartial?'· неполная масса':''}</small></div>
+ <div class="ghead"><div class="gflex">${['bat','prop','esc'].filter(k=>o[k]).map(k=>'<span class="qbadge">'+html(o[k].name)+'</span>').join('')}</div><small>${n1(A.stats.mass+(window.energyFor?.(craft)?.offset||0))} г ${A.stats.massPartial?'· неполная масса':''}</small></div>
  <div class="gsep"></div>${stats([['Вылеты',s.n],['Налёт, мин:с',secs(s.total)],['Удары',s.hits],['Без ТО, мин:с',secs(s.total-s.service)],['Отклонения',count,count?'gwarn':'gok']])}</div>
  <div class="ghead gbox quick"><div><b>${html(readFrame())}</b><small>${extras().length?'Обвес · '+extras().length+' шт. · '+n1(plasticMass())+' г':'Рамы DXF, печать STL и примерка обвеса'}</small></div>${btn('dest:production','Производство →')}</div></div>
  <div class="ggap">
@@ -9935,7 +9935,7 @@ function production(){
 
 function preflight(){
  const {c,v,r}=readouts(),o=A.stats.o
- const issues=allBad(),test=tests(),mass=A.stats.mass
+ const issues=allBad(),test=tests(),energy=window.energyFor?.(craft),mass=A.stats.mass+(energy?.offset||0)
  const criticalK=issues.find(critical)||issues[0]||test[0]
  const ok=!!A.stats.full&&!!A.stats.ok
  const row=(action,name,good,val)=>btn('dest:'+action,`<em class="${good?'pass':''}">${good?'✓':'!'}</em><span><b>${name}</b><small>${val}</small></span><i>›</i>`,'u-link u-test')
@@ -9951,10 +9951,10 @@ function preflight(){
  <small>Проба делит нагрузку поровну между приводами. Учитывается масса, состояние лопастей и отказы привода. Для нестандартных моторов используется опорная тяга профиля. Это оценка без расчёта регуляторов Betaflight.</small>
  </div><div class="gbox ggap">
  <div class="ghead"><h3>Итог проверки</h3>${btn('dest:diagnostics','К диагностике')}</div>
- ${blocked()?call('Требуется обслуживание',criticalK?'Начните с узла «'+html(labels[criticalK])+'». После ремонта выполните контроль.':'Проверьте сборку и цепи питания.','b'):!link||!rc?call('Проверьте выбранную точку связи','Проверьте расстояние, препятствия, питание и состояние каналов на стенде. Доступность канала на стенде не меняет исправность деталей.','w'):call('Доступен учебный вылет',v.training?'Помехи отключены хотя бы на одном канале. Персональный режим тренировки.':'Выберите продолжительность и режим полёта в журнале.','o')}
+ ${energy?.why?call('Проверьте АКБ',energy.why,'b'):blocked()?call('Требуется обслуживание',criticalK?'Начните с узла «'+html(labels[criticalK])+'». После ремонта выполните контроль.':'Проверьте сборку и цепи питания.','b'):!link||!rc?call('Проверьте выбранную точку связи','Проверьте расстояние, препятствия, питание и состояние каналов на стенде. Доступность канала на стенде не меняет исправность деталей.','w'):call('Доступен учебный вылет',v.training?'Помехи отключены хотя бы на одном канале. Персональный режим тренировки.':'Выберите продолжительность и режим полёта в журнале.','o')}
  <div class="gflex">${btn('dest:journal','Вылеты и ТО →','gmain')+btn('ws:test','Проверка сборки')+btn('dest:recordings','Архив SITL')}</div></div></div>
  <div class="gbox u-links"><div class="ghead"><h3>Контроль перед вылетом</h3></div>
- ${row('production','Рама и обвес',o.frame&&!troubleIf('frame'),html(readFrame())+' · STL на раме '+extras().length)}
+ ${energy?row('energy','Аккумулятор',!energy.why,energy.why||energy.label):''}${row('production','Рама и обвес',o.frame&&!troubleIf('frame'),html(readFrame())+' · STL на раме '+extras().length)}
  ${row('workshop','Комплектация и монтаж',ok,A.stats.num+' из 9 узлов · пайка '+badgeText())}
  ${row('optics','Оптика',c.installed&&!c.defect,c.installed?html(c.defect||c.name)+' · '+c.tilt+'°':'Нет камеры')}
  ${row('rotors','Приводы и лопасти',r.length&&!issues.some(k=>rotor(kind(k))),o.prop?html(o.prop.name)+' · целых лопастей '+r.reduce((n,x)=>n+x.geometry.filter(b=>b.extent===100&&!b.bend&&!b.crack&&!b.drift&&!b.twist).length,0)+' из '+A.blades*4:'Винты отсутствуют')}
@@ -9969,12 +9969,12 @@ function updateReserve(){
  const view=$('u-motors');if(!view)return
  const {r}=readouts(),profile=A.model
  const loss=r.reduce((a,x)=>a+(x.removedMass||0),0)
- const mass=A.stats.mass-loss
+ const mass=A.stats.mass-loss+(window.energyFor?.(craft)?.offset||0)
  const r0=profile.thrustToWeight*profile.massG/Math.max(1,mass)*(A.stats.o.motor?.pull||1)*(A.stats.o.prop?.pull||1)
  $('u-ratio').textContent=num(demand/100,2)+'×'
  if(!r.length||!A.stats.full||!Number.isFinite(r0)||mass<=0||A.stats.massPartial){view.textContent='Для пробы требуется полная сборка с известной массой.';return}
  const failed=k=>s.p[k]?.defects.some(v=>['D39','D40','D41','D46','D12'].includes(v.id))
- const power=['bat','wire','esc1','esc2','esc3','esc4'].some(failed)
+ const power=!!window.energyFor?.(craft)?.why||['bat','wire','esc1','esc2','esc3','esc4'].some(failed)
  let limit=Infinity,idx=0
  view.innerHTML=r.map((m,i)=>{
  const n=i+1,ids=['motor'+n,'esc'+n].flatMap(k=>s.p[k]?.defects.map(x=>x.id)||[])
@@ -9984,7 +9984,7 @@ function updateReserve(){
  const pct=cap>0?demand/cap:101,ok=pct<=100
  return `<div class="u-drive"><b>M${n}</b><small>${m.blades} из ${A.blades} лоп.</small><div><i style="width:${Math.min(pct,100)}%;background:${!ok?'#dd1636':pct>85?'#dca03a':'#139b82'}"></i></div><b>${cap>0?num(pct)+'%':'Нет тяги'}</b></div>`
  }).join('')
- $('u-decision').innerHTML=limit*100<demand?call('Не хватает тяги на M'+idx,'Расчётный предел по слабейшему приводу '+num(limit,2)+'× веса. Проверьте мотор, ESC и геометрию винта.','b'):call('Есть запас для выбранной нагрузки','Порог слабейшего привода '+num(limit,2)+'× веса. Результат пробы не отменяет замечания диагностики.','o')
+ $('u-decision').innerHTML=window.energyFor?.(craft)?.why?call('Проверка тяги приостановлена',window.energyFor(craft).why,'w'):limit*100<demand?call('Не хватает тяги на M'+idx,'Расчётный предел по слабейшему приводу '+num(limit,2)+'× веса. Проверьте мотор, ESC и геометрию винта.','b'):call('Есть запас для выбранной нагрузки','Порог слабейшего привода '+num(limit,2)+'× веса. Результат пробы не отменяет замечания диагностики.','o')
 }
 
 
@@ -10166,15 +10166,15 @@ function cascade(){
 
 
 
-function render(){
+function render(passive=false){
  if(window.quadroBenchUI?.active)return
  window.quadroBenchUI?.reset()
- nameContext();save();try{localStorage.setItem(key+'.last',craft)}catch{}
+ nameContext();if(passive!==true){save();try{localStorage.setItem(key+'.last',craft)}catch{}}
  bindFlight()
  const headerUI=header()
- if(placeTool){root.innerHTML=headerUI;return}
+ if(placeTool){root.innerHTML=headerUI;window.energyUI?.sync({tab:placeTool,craft,ctx:labContext,mode});return}
  const sub=tab>=0&&tab<=5?toolstrip():''
- root.innerHTML=headerUI+sub+'<div id="gview">'+[panel,journal,list,bench,cascade,history,overview,production,preflight,()=>'',()=>''][tab]()+'</div>'+
+ root.innerHTML=headerUI+sub+'<div id="gview">'+[panel,journal,list,bench,cascade,history,overview,production,preflight,()=>'',()=>'',()=>'<div id="energyMount"></div>'][tab]()+'</div>'+
  `<div class="ghead gfoot"><small>QUADRO.TEAM SIM　 /　Ангар PRO · 08 · ${storage?'Личные борты сохраняются в этом браузере':'Нет локального сохранения'} · Учебные случаи временные</small>${btn('guide','Справка','gsub')}</div>`
  if(tab===10)window.quadroBenchUI.drive($('gview'),{...labContext,storage})
  if(tab===9){
@@ -10191,10 +10191,11 @@ function render(){
  }
  if(tab===2)showList(true);if(tab===3)plot()
  if(tab===8)updateReserve()
+ window.energyUI?.sync({tab,craft,ctx:labContext,mode})
 }
 
 // Общая точка входа для инструментов и выбранной версии борта
-const routeTabs={overview:6,diagnostics:0,journal:1,faults:2,recordings:3,cascade:4,resource:5,production:7,check:8,betaflight:9,drive:10}
+const routeTabs={overview:6,diagnostics:0,journal:1,faults:2,recordings:3,cascade:4,resource:5,production:7,check:8,betaflight:9,drive:10,energy:11}
 const toolsMap={optics:0,rotors:1,radio:2,incidents:3}
 let placeTool='',labContext=null,engineReady=false
 const plate=b=>b?.cutFrame&&b.p?.[0]===0&&b.real?.frame?.cutId===b.cutFrame.id?b.cutFrame:null
@@ -10203,7 +10204,7 @@ const plasticMass=()=>extras().reduce((a,p)=>a+p.mass,0)
 const trackKey=()=>plate(s.b)?.printFrameKey||plate(s.b)?.id||(['vader','void','pyro'].includes(s.b.id)&&!s.b.real.frame&&s.b.p[0]===0?'bench-'+s.b.id:'')
 const safeInfo=(fn,fallback=null)=>{try{return fn()||fallback}catch(e){console.warn(e);return fallback}}
 function bindFlight(){
- const newCtx={A,s,craft,hd,mode,part,save,blocked,open:navigate,review:k=>navigate('diagnostics',k),updatePlastic,
+ const newCtx={A,s,craft,hd,mode,part,save,blocked,open:navigate,refreshEnergy:()=>render(true),review:k=>navigate('diagnostics',k),updatePlastic,
   note(t,d,k){note('СТЕНД',String(t),d||'',false,k||'')},
   issue(k,id,why){if(!keys.includes(k)||!by(id))return false;issue(k,id,'СТЕНД',why);save();return true},
   refresh(){if(placeTool){nameContext();save();Object.assign(labContext,{A,s,craft,hd,mode,part});updateTop()}else render()},
@@ -10404,7 +10405,7 @@ function compareFlight(n){
 function actExtra(action,v){
  if(action==='demand'){demand=+v;render();return true}
  if(action==='dest'||action==='door'){navigate(v,action==='door'?part:undefined);return true}
- if(action==='craft'){endTool();switchTo(v);tab=6;render();return true}
+ if(action==='craft'){const keep=tab===11&&!placeTool;endTool();switchTo(v);tab=keep?11:6;render();return true}
  if(action==='mode'&&placeTool){let to=placeTool;endTool();mode=v;worktab='map';getState();navigate(to);return true}
  if(action==='ws'){navigate('workshop',v);return true}
  if(action==='blade'){navigate('rotors',part);return true}
@@ -10500,6 +10501,7 @@ window.__opened=new WeakMap();window.__dispatchFrame=s=>JSON.stringify([s.b,s.n,
 window.hangarSession = {
   async select(initial) {
     await window.printReady;
+    await window.energyUI?.ready;
     let id=initial.slot || initial.preset;
     if(initial.imported) {
       // Copy the chosen v4 revision. Never write into the classic workshop vault.
@@ -10525,9 +10527,10 @@ window.hangarSession = {
   printOrigin(){return placeTool||Object.keys(routeTabs).find(k=>routeTabs[k]===tab)||'overview'},
   status() {
     if(window.quadroBenchUI?.locked)return {ok:false,busy:true,hint:window.quadroBenchUI.hint,mode,craft,name:s.b.name||A.model.name};
-    const busy=!!(pending||$('dialog').open||!$('plastic').hidden||!$('cutstudio').hidden);
-    const ok=mode==='mine'&&!busy&&!blocked()&&storage;
-    const hint=busy?'Вернитесь из редактора к борту':mode!=='mine'?'Учебная копия · вернитесь к своему борту':!storage?'Запись недоступна':blocked()?'Нужна проверка или ремонт':!A.stats.o.vtx?'Проверьте VTX':'Сборка готова';
+    const battery=window.energyFor?.(craft);
+    const busy=!!(window.energyUI?.busy||pending||$('dialog').open||!$('plastic').hidden||!$('cutstudio').hidden);
+    const ok=mode==='mine'&&!busy&&!blocked()&&storage&&!battery?.why;
+    const hint=busy?'Вернитесь из редактора к борту':mode!=='mine'?'Учебная копия · вернитесь к своему борту':!storage?'Запись недоступна':blocked()?'Нужна проверка или ремонт':battery?.why?battery.why:!A.stats.o.vtx?'Проверьте VTX':'Сборка готова';
     return {ok,hint,busy,mode,craft,name:s.b.name||A.model.name};
   },
   leave(fn) {
@@ -10552,7 +10555,8 @@ window.hangarSession = {
       wear:Object.fromEntries(keys.map(k=>{const {secs,hits,stress,rev}=s.p[k];return [k,{secs,hits,stress,rev}]})),
       rotors:r.map(({thrust,torque,shake,geometry})=>({thrust,torque,shake,geometry})),
     };
-    return copy({setup,b:s.b,card:flightCard(),slot:craft,name:s.b.name||A.model.name});
+    const energy=window.energyUI?.snapshot();
+    return copy({setup,b:s.b,card:flightCard(),slot:craft,name:s.b.name||A.model.name,...(energy?{energy}:{})});
   },
   publish(version) {
     s.dispatch=copy(version);window.__opened.set(s,window.__dispatchFrame(s));

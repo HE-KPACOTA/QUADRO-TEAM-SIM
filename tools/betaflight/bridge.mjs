@@ -359,6 +359,7 @@ export async function serve(ws,paths,{hosted=false}={}) {
             // actual stopped clock, even when the last 120 Hz sample preceded it.
             const final = await engine.call('getState');
             if (engine.damage) {
+              if (engine.damage.energy) engine.sampleDamage(final,stop);
               final.hangar = engine.damage.snapshot(true);
               pendingDamage = null;
             }
